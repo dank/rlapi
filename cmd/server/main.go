@@ -9,7 +9,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -21,53 +20,25 @@ const rankPlayerID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0"
 
 var rankNames = []string{
 	"Unranked",
-	"Bronze I",
-	"Bronze II",
-	"Bronze III",
-	"Silver I",
-	"Silver II",
-	"Silver III",
-	"Gold I",
-	"Gold II",
-	"Gold III",
-	"Platinum I",
-	"Platinum II",
-	"Platinum III",
-	"Diamond I",
-	"Diamond II",
-	"Diamond III",
-	"Champion I",
-	"Champion II",
-	"Champion III",
-	"Grand Champion I",
-	"Grand Champion II",
-	"Grand Champion III",
+	"Bronze I", "Bronze II", "Bronze III",
+	"Silver I", "Silver II", "Silver III",
+	"Gold I", "Gold II", "Gold III",
+	"Platinum I", "Platinum II", "Platinum III",
+	"Diamond I", "Diamond II", "Diamond III",
+	"Champion I", "Champion II", "Champion III",
+	"Grand Champion I", "Grand Champion II", "Grand Champion III",
 	"Supersonic Legend",
 }
 
 var shortRankNames = []string{
 	"U",
-	"B I",
-	"B II",
-	"B III",
-	"S I",
-	"S II",
-	"S III",
-	"G I",
-	"G II",
-	"G III",
-	"P I",
-	"P II",
-	"P III",
-	"D I",
-	"D II",
-	"D III",
-	"C I",
-	"C II",
-	"C III",
-	"GC I",
-	"GC II",
-	"GC III",
+	"B I", "B II", "B III",
+	"S I", "S II", "S III",
+	"G I", "G II", "G III",
+	"P I", "P II", "P III",
+	"D I", "D II", "D III",
+	"C I", "C II", "C III",
+	"GC I", "GC II", "GC III",
 	"SSL",
 }
 
@@ -354,7 +325,6 @@ const dashboardHTML = `<!DOCTYPE html>
   color-scheme: dark;
   --bg: #10131d;
   --panel: #191e2b;
-  --panel2: #202738;
   --border: #30394d;
   --text: #f3f5fa;
   --muted: #9ba8bd;
@@ -677,7 +647,6 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	// Visual dashboard.
 	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
@@ -766,7 +735,6 @@ func main() {
 		})
 	}))
 
-	// Full data endpoint: unchanged.
 	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
 		playerID := strings.TrimSpace(r.URL.Query().Get("playerId"))
 
@@ -801,7 +769,6 @@ func main() {
 		writeJSON(w, 200, result)
 	})
 
-	// Nightbot endpoint: abbreviated ranks, 1s and 2s only.
 	mux.HandleFunc("GET /get-rank", func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
 		defer app.mu.Unlock()
