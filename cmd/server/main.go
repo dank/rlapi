@@ -412,16 +412,16 @@ const dashboardHTML = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#161318">
+<meta name="theme-color" content="#080D18">
 <title>Rocket League Stats</title>
 <style>
 :root {
   color-scheme: dark;
-  --bg:#161318; --panel:#211C24; --panel2:#29212B; --border:#4A3842;
-  --text:#F7F1EE; --muted:#9D8D99; --accent:#E5B2BD; --accent-dark:#161318;
-  --glow:#49313f; --feature-glow:#69445355; --avatar-start:#48333f;
-  --loader-bg:#161318; --loader-accent:#E5B2BD; --loader-muted:#9D8D99;
-  --loader-ring:#765461;
+  --bg:#080D18; --panel:#111B2B; --panel2:#17263A; --border:#294563;
+  --text:#EDF5FF; --muted:#91A9C4; --accent:#58A9FF; --accent-dark:#07111F;
+  --glow:#102D50; --feature-glow:#2476C755; --avatar-start:#1C4168;
+  --loader-bg:#080D18; --loader-accent:#58A9FF; --loader-muted:#91A9C4;
+  --loader-ring:#294563;
 }
 * { box-sizing:border-box; }
 body {
@@ -480,7 +480,7 @@ button:disabled { opacity:.55; cursor:wait; }
     linear-gradient(135deg,var(--panel2),var(--panel) 75%);
 }
 .featured::after {
-  content:"\273F"; position:absolute; right:20px; top:10px; font-size:100px;
+  content:var(--featured-mark,""); position:absolute; right:20px; top:10px; font-size:100px;
   color:var(--accent); opacity:.07; pointer-events:none;
 }
 .featured-label { color:var(--accent); font-size:11px; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
@@ -572,8 +572,8 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
 </style>
 </head>
 <body>
-<div id="loadingScreen" role="status" aria-live="polite" data-loader-theme="sakura">
-  <div class="loader-flower" aria-hidden="true">&#10047;</div>
+<div id="loadingScreen" role="status" aria-live="polite" data-loader-theme="blue">
+  <div class="loader-flower" aria-hidden="true">&#10022;</div>
   <div class="loader-spinner" aria-hidden="true"></div>
   <div class="loader-pulse" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="loader-orbit" aria-hidden="true"></div>
@@ -681,16 +681,16 @@ const THEMES = {
     glow:"#102D50",featureGlow:"#2476C755",avatarStart:"#1C4168"
   }
 };
-const defaultPrefs = {theme:"sakura"};
+const defaultPrefs = {theme:"blue"};
 let prefs = {...defaultPrefs};
 function readPrefs() {
   try {
-    const saved=JSON.parse(localStorage.getItem("rlStatsAppearance")||"null");
+    const saved=JSON.parse(localStorage.getItem("rlStatsAppearanceV2")||"null");
     if(saved && (saved.theme==="sakura" || saved.theme==="blue")) prefs.theme=saved.theme;
   } catch (_) {}
 }
 function savePrefs() {
-  try { localStorage.setItem("rlStatsAppearance",JSON.stringify(prefs)); } catch (_) {}
+  try { localStorage.setItem("rlStatsAppearanceV2",JSON.stringify(prefs)); } catch (_) {}
 }
 function setVars(values) {
   const root=document.documentElement;
@@ -705,7 +705,8 @@ function applyTheme(name) {
     "--text":t.text,"--muted":t.muted,"--accent":t.accent,"--accent-dark":t.accentDark,
     "--glow":t.glow,"--feature-glow":t.featureGlow,"--avatar-start":t.avatarStart,
     "--loader-bg":t.bg,"--loader-accent":t.accent,"--loader-muted":t.muted,
-    "--loader-ring":t.border,"--loader-glow":t.glow
+    "--loader-ring":t.border,"--loader-glow":t.glow,
+    "--featured-mark":selected==="sakura"?"'\\\\273F'":"''"
   });
   const flower=document.querySelector(".loader-flower");
   if(flower) flower.textContent=selected==="blue"?"\u2726":"\u273F";
