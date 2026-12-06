@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -188,7 +189,7 @@ func (a *App) restoreAuth() {
 	}
 
 	if err := json.Unmarshal(data, &result); err != nil {
-		log.Printf("Could not parse saved authentication")
+		log.Println("Could not parse saved authentication")
 		return
 	}
 
@@ -289,24 +290,28 @@ func writeText(w http.ResponseWriter, status int, message string) {
 }
 
 func formatRank(skill rlapi.Skill) string {
+	// Convert the SDK's internal rating to the displayed Rocket League rating.
+	mmr := int(math.Round(skill.MMR*20 + 100))
+
 	if skill.Tier < 0 || skill.Tier >= len(rankNames) {
-		return fmt.Sprintf("Unknown (WS: %+d)", skill.WinStreak)
+		return fmt.Sprintf("Unknown | %d MMR | WS: %+d", mmr, skill.WinStreak)
 	}
 
 	rank := rankNames[skill.Tier]
 
 	if skill.Tier == 0 {
-		return fmt.Sprintf("Unranked (WS: %+d)", skill.WinStreak)
+		return fmt.Sprintf("Unranked | %d MMR | WS: %+d", mmr, skill.WinStreak)
 	}
 
 	if skill.Division < 0 || skill.Division >= len(divisionNames) {
-		return fmt.Sprintf("%s (WS: %+d)", rank, skill.WinStreak)
+		return fmt.Sprintf("%s | %d MMR | WS: %+d", rank, mmr, skill.WinStreak)
 	}
 
 	return fmt.Sprintf(
-		"%s Div %s (WS: %+d)",
+		"%s Div %s | %d MMR | WS: %+d",
 		rank,
 		divisionNames[skill.Division],
+		mmr,
 		skill.WinStreak,
 	)
 }
@@ -407,6 +412,7 @@ func main() {
 		})
 	}))
 
+	// Full data endpoint: preserves all playlists and all returned fields.
 	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
 		playerID := strings.TrimSpace(r.URL.Query().Get("playerId"))
 
@@ -441,7 +447,7 @@ func main() {
 		writeJSON(w, 200, result)
 	})
 
-	// Nightbot rank endpoint: only 1s and 2s for the configured Epic ID.
+	// Nightbot endpoint: only 1s and 2s, with rank, division, MMR and win streak.
 	mux.HandleFunc("GET /get-rank", func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
 		defer app.mu.Unlock()
@@ -488,7 +494,7 @@ func main() {
 
 		writeText(
 			w,
-			200,
+			http.StatusOK,
 			fmt.Sprintf("1s: %s | 2s: %s", onesText, twosText),
 		)
 	})
