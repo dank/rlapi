@@ -25,6 +25,9 @@ const (
 	psySigKey    = "c338bd36fb8c42b1a431d30add939fc7"
 	pingInterval = 20 * time.Second
 	pongTimeout  = 10 * time.Second
+
+	httpTimeout      = 30 * time.Second
+	websocketTimeout = 30 * time.Second
 )
 
 type psyNetError struct {
@@ -36,7 +39,6 @@ func (e psyNetError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Type, e.Message)
 }
 
-// PsyNet represents the HTTP API client, see PsyNetRPC for the WebSocket client.
 type PsyNet struct {
 	client      *http.Client
 	requestID   *requestIDCounter
@@ -69,7 +71,7 @@ func generatePsySig(body []byte) string {
 
 func NewPsyNet() *PsyNet {
 	return &PsyNet{
-		client:      &http.Client{},
+		client:      &http.Client{Timeout: httpTimeout},
 		requestID:   &requestIDCounter{},
 		logger:      slog.Default(),
 		gameVersion: gameVersion,
@@ -82,7 +84,7 @@ func NewPsyNet() *PsyNet {
 // Deprecated: Use NewPsyNet and SetLogger instead.
 func NewPsyNetWithLogger(logger *slog.Logger) *PsyNet {
 	return &PsyNet{
-		client:      &http.Client{},
+		client:      &http.Client{Timeout: httpTimeout},
 		requestID:   &requestIDCounter{},
 		logger:      logger,
 		gameVersion: gameVersion,
@@ -96,24 +98,20 @@ func (p *PsyNet) SetLogger(logger *slog.Logger) {
 	p.logger = logger
 }
 
-// SetVersion overrides the default game version and feature set.
 func (p *PsyNet) SetVersion(gameVersion, featureSet string) {
 	p.gameVersion = gameVersion
 	p.featureSet = featureSet
 	p.buildID = strconv.Itoa(int(decodeBuildID(gameVersion)))
 }
 
-// GetVersion returns the current game version and feature set.
 func (p *PsyNet) GetVersion() (gameVersion, featureSet string) {
 	return p.gameVersion, p.featureSet
 }
 
-// SetBuildSecret overrides the default PsyBuildSecret sent with HTTP requests.
 func (p *PsyNet) SetBuildSecret(buildSecret string) {
 	p.buildSecret = buildSecret
 }
 
-// GetBuildSecret returns the current build secret.
 func (p *PsyNet) GetBuildSecret() string {
 	return p.buildSecret
 }
@@ -121,7 +119,10 @@ func (p *PsyNet) GetBuildSecret() string {
 func (p *PsyNet) establishSocket(url string, playerID PlayerID, psyToken string, sessionID string) (*PsyNetRPC, error) {
 	p.logger.Debug("establishing websocket connection", slog.String("url", url))
 
-	dialer := websocket.Dialer{}
+	dialer := websocket.Dialer{
+		HandshakeTimeout: websocketTimeout,
+	}
+
 	conn, _, err := dialer.Dial(url, http.Header{
 		"PsyBuildID":     []string{p.buildID},
 		"User-Agent":     []string{fmt.Sprintf("RL Win/%s gzip", p.gameVersion)},
@@ -144,7 +145,7 @@ func (p *PsyNet) postJSON(path []string, params interface{}, result interface{})
 		return fmt.Errorf("failed to marshal params: %w", err)
 	}
 
-	p.logger.Debug("sending http request", slog.String("url", url), slog.String("body", string(body)))
+	p.logger.Debug("sending http request", slog.String("url", url))
 
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
@@ -174,12 +175,13 @@ func (p *PsyNet) postJSON(path []string, params interface{}, result interface{})
 		return fmt.Errorf("failed to read response body: %w", err)
 	}
 
-	p.logger.Debug("received http response", slog.String("status", resp.Status), slog.String("body", string(respBytes)))
+	p.logger.Debug("received http response", slog.String("status", resp.Status))
 
 	var wrapper struct {
 		Result json.RawMessage `json:"Result"`
 		Error  *psyNetError    `json:"Error"`
 	}
+
 	if err := json.Unmarshal(respBytes, &wrapper); err != nil {
 		return fmt.Errorf("failed to unmarshal wrapper: %w", err)
 	}
