@@ -1356,7 +1356,7 @@ func main() {
 		"GET /badges/",
 		http.StripPrefix(
 			"/badges/",
-			http.FileServer(http.Dir("./badges")),
+			http.FileServer(http.Dir("./badge")),
 		),
 	)
 
