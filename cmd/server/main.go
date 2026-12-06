@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +43,32 @@ var rankNames = []string{
 	"Grand Champion II",
 	"Grand Champion III",
 	"Supersonic Legend",
+}
+
+var shortRankNames = []string{
+	"U",
+	"B I",
+	"B II",
+	"B III",
+	"S I",
+	"S II",
+	"S III",
+	"G I",
+	"G II",
+	"G III",
+	"P I",
+	"P II",
+	"P III",
+	"D I",
+	"D II",
+	"D III",
+	"C I",
+	"C II",
+	"C III",
+	"GC I",
+	"GC II",
+	"GC III",
+	"SSL",
 }
 
 var divisionNames = []string{"I", "II", "III", "IV"}
@@ -290,17 +317,16 @@ func writeText(w http.ResponseWriter, status int, message string) {
 }
 
 func formatRank(skill rlapi.Skill) string {
-	// Convert the SDK's internal rating to the displayed Rocket League rating.
 	mmr := int(math.Round(skill.MMR*20 + 100))
 
-	if skill.Tier < 0 || skill.Tier >= len(rankNames) {
+	if skill.Tier < 0 || skill.Tier >= len(shortRankNames) {
 		return fmt.Sprintf("Unknown | %d MMR | WS: %+d", mmr, skill.WinStreak)
 	}
 
-	rank := rankNames[skill.Tier]
+	rank := shortRankNames[skill.Tier]
 
-	if skill.Tier == 0 {
-		return fmt.Sprintf("Unranked | %d MMR | WS: %+d", mmr, skill.WinStreak)
+	if skill.Tier == 0 || skill.Tier == 22 {
+		return fmt.Sprintf("%s | %d MMR | WS: %+d", rank, mmr, skill.WinStreak)
 	}
 
 	if skill.Division < 0 || skill.Division >= len(divisionNames) {
@@ -316,6 +342,331 @@ func formatRank(skill rlapi.Skill) string {
 	)
 }
 
+const dashboardHTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10131d">
+<title>Rocket League Stats</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #10131d;
+  --panel: #191e2b;
+  --panel2: #202738;
+  --border: #30394d;
+  --text: #f3f5fa;
+  --muted: #9ba8bd;
+  --accent: #58a6ff;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+main {
+  width: min(1100px, 100%);
+  margin: auto;
+  padding: 28px 18px 50px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 25px;
+}
+h1 { margin: 0; font-size: clamp(25px, 5vw, 36px); }
+.subtitle { color: var(--muted); margin-top: 7px; font-size: 14px; }
+button {
+  background: var(--accent);
+  color: #081321;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 17px;
+  font-weight: 750;
+  font-size: 14px;
+  cursor: pointer;
+  min-height: 44px;
+}
+button:disabled { opacity: .55; cursor: wait; }
+.status {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 12px 0 20px;
+}
+.reward {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 26px;
+}
+.reward-box, .card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+}
+.reward-box { padding: 17px; }
+.label {
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.value { font-size: 25px; font-weight: 800; margin-top: 8px; }
+h2 { font-size: 19px; margin: 28px 0 13px; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.card { padding: 17px; min-width: 0; }
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+.playlist { font-size: 12px; color: var(--muted); }
+.rank { font-size: 20px; font-weight: 800; margin-top: 6px; }
+.mmr { font-size: 26px; font-weight: 850; margin-top: 15px; }
+.mmr small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  margin-top: 15px;
+  padding-top: 13px;
+}
+.stat-value { font-weight: 700; margin-top: 5px; overflow-wrap: anywhere; }
+.stat-label { color: var(--muted); font-size: 11px; }
+.error {
+  background: #48252b;
+  border: 1px solid #a34b58;
+  color: #ffdce0;
+  padding: 14px;
+  border-radius: 10px;
+  margin: 15px 0;
+}
+footer {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  margin-top: 35px;
+}
+@media (max-width: 560px) {
+  main { padding: 22px 13px 40px; }
+  .grid { grid-template-columns: 1fr; }
+  .reward { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Rocket League Stats</h1>
+    <div class="subtitle">Player statistics and competitive playlists</div>
+  </div>
+  <button id="refresh" type="button">Refresh stats</button>
+</header>
+
+<div class="status" id="status">Loading player statistics...</div>
+<div id="error"></div>
+
+<section id="rewards" class="reward" hidden></section>
+
+<h2>Competitive playlists</h2>
+<section id="playlists" class="grid"></section>
+
+<footer>
+  Data provided by the Rocket League API.
+  <br>Refresh to retrieve the latest available statistics.
+</footer>
+</main>
+
+<script>
+const rankNames = [
+  "Unranked",
+  "Bronze I", "Bronze II", "Bronze III",
+  "Silver I", "Silver II", "Silver III",
+  "Gold I", "Gold II", "Gold III",
+  "Platinum I", "Platinum II", "Platinum III",
+  "Diamond I", "Diamond II", "Diamond III",
+  "Champion I", "Champion II", "Champion III",
+  "Grand Champion I", "Grand Champion II", "Grand Champion III",
+  "Supersonic Legend"
+];
+
+const playlistNames = {
+  10: "1v1 Duel",
+  11: "2v2 Doubles",
+  13: "3v3 Standard"
+};
+
+function number(value, decimals) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  return n.toFixed(decimals === undefined ? 0 : decimals);
+}
+
+function rankName(tier) {
+  const t = Number(tier);
+  return Number.isInteger(t) && t >= 0 && t < rankNames.length
+    ? rankNames[t]
+    : "Unknown rank";
+}
+
+function divisionName(division) {
+  const names = ["I", "II", "III", "IV"];
+  const d = Number(division);
+  return Number.isInteger(d) && d >= 0 && d < 4
+    ? "Div " + names[d]
+    : "";
+}
+
+function displayMMR(skill) {
+  const internal = Number(skill.MMR);
+  if (!Number.isFinite(internal)) return "—";
+  return String(Math.round(internal * 20 + 100));
+}
+
+function playlistName(id) {
+  return playlistNames[id] || ("Playlist " + id);
+}
+
+function element(tag, className, content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (content !== undefined) node.textContent = content;
+  return node;
+}
+
+function makeStat(label, value) {
+  const wrapper = element("div");
+  wrapper.appendChild(element("div", "stat-label", label));
+  wrapper.appendChild(element("div", "stat-value", value));
+  return wrapper;
+}
+
+function makeCard(skill) {
+  const card = element("article", "card");
+  const top = element("div", "card-top");
+  const left = element("div");
+
+  left.appendChild(element("div", "playlist", playlistName(skill.Playlist)));
+  left.appendChild(element("div", "rank", rankName(skill.Tier)));
+
+  const division = Number(skill.Tier) === 0 || Number(skill.Tier) === 22
+    ? ""
+    : divisionName(skill.Division);
+
+  if (division) {
+    left.appendChild(element("div", "playlist", division));
+  }
+
+  top.appendChild(left);
+  card.appendChild(top);
+
+  const mmr = element("div", "mmr");
+  mmr.appendChild(document.createTextNode(displayMMR(skill) + " "));
+  mmr.appendChild(element("small", "", "MMR"));
+  card.appendChild(mmr);
+
+  const stats = element("div", "stats");
+
+  stats.appendChild(makeStat("Win streak", number(skill.WinStreak)));
+  stats.appendChild(makeStat("Matches played", number(skill.MatchesPlayed)));
+  stats.appendChild(makeStat("Placement matches", number(skill.PlacementMatchesPlayed)));
+  stats.appendChild(makeStat("Mu", number(skill.Mu, 2)));
+  stats.appendChild(makeStat("Sigma", number(skill.Sigma, 3)));
+
+  card.appendChild(stats);
+  return card;
+}
+
+function showRewards(level, wins) {
+  const rewards = document.getElementById("rewards");
+  rewards.replaceChildren();
+
+  rewards.appendChild(makeRewardBox("Season reward level", level));
+  rewards.appendChild(makeRewardBox("Season level wins", wins));
+  rewards.hidden = false;
+}
+
+function makeRewardBox(label, value) {
+  const box = element("div", "reward-box");
+  box.appendChild(element("div", "label", label));
+  box.appendChild(element("div", "value", number(value)));
+  return box;
+}
+
+async function loadStats() {
+  const button = document.getElementById("refresh");
+  const status = document.getElementById("status");
+  const error = document.getElementById("error");
+  const playlists = document.getElementById("playlists");
+
+  button.disabled = true;
+  status.textContent = "Fetching player statistics...";
+  error.replaceChildren();
+
+  try {
+    const response = await fetch(
+      "/get-skills?playerId=" +
+      encodeURIComponent("Epic|db7d4a06fec3433bb3d2248a5c28ba10|0"),
+      { cache: "no-store" }
+    );
+
+    if (!response.ok) {
+      throw new Error("API returned HTTP " + response.status);
+    }
+
+    const data = await response.json();
+
+    if (!Array.isArray(data.Skills)) {
+      throw new Error("The API response did not contain a Skills list.");
+    }
+
+    playlists.replaceChildren();
+
+    const skills = data.Skills.slice().sort(
+      (a, b) => Number(a.Playlist) - Number(b.Playlist)
+    );
+
+    skills.forEach(skill => playlists.appendChild(makeCard(skill)));
+
+    if (data.RewardLevels) {
+      showRewards(
+        data.RewardLevels.SeasonLevel,
+        data.RewardLevels.SeasonLevelWins
+      );
+    }
+
+    status.textContent =
+      "Loaded " + skills.length + " playlists · Updated " +
+      new Date().toLocaleTimeString();
+  } catch (err) {
+    error.appendChild(
+      element("div", "error", "Could not load statistics: " + err.message)
+    );
+    status.textContent = "Statistics unavailable. Try refreshing.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document.getElementById("refresh").addEventListener("click", loadStats);
+loadStats();
+</script>
+</body>
+</html>`
+
 func main() {
 	app := &App{
 		egs:       rlapi.NewEGS(),
@@ -326,12 +677,15 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]string{
-			"service": "Rocket League MMR API",
-			"status":  "online",
-		})
-	})
+	// Visual dashboard.
+	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, dashboardHTML)
+	}
+
+	mux.HandleFunc("GET /", dashboardHandler)
+	mux.HandleFunc("GET /stats", dashboardHandler)
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
@@ -412,7 +766,7 @@ func main() {
 		})
 	}))
 
-	// Full data endpoint: preserves all playlists and all returned fields.
+	// Full data endpoint: unchanged.
 	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
 		playerID := strings.TrimSpace(r.URL.Query().Get("playerId"))
 
@@ -447,7 +801,7 @@ func main() {
 		writeJSON(w, 200, result)
 	})
 
-	// Nightbot endpoint: only 1s and 2s, with rank, division, MMR and win streak.
+	// Nightbot endpoint: abbreviated ranks, 1s and 2s only.
 	mux.HandleFunc("GET /get-rank", func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
 		defer app.mu.Unlock()
