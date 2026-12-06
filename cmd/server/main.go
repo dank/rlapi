@@ -18,18 +18,6 @@ import (
 
 const rankPlayerID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0"
 
-var rankNames = []string{
-	"Unranked",
-	"Bronze I", "Bronze II", "Bronze III",
-	"Silver I", "Silver II", "Silver III",
-	"Gold I", "Gold II", "Gold III",
-	"Platinum I", "Platinum II", "Platinum III",
-	"Diamond I", "Diamond II", "Diamond III",
-	"Champion I", "Champion II", "Champion III",
-	"Grand Champion I", "Grand Champion II", "Grand Champion III",
-	"Supersonic Legend",
-}
-
 var shortRankNames = []string{
 	"U",
 	"B I", "B II", "B III",
@@ -356,8 +344,9 @@ main {
 
 header {
   text-align: center;
-  margin-bottom: 28px;
+  margin-bottom: 18px;
   position: relative;
+  padding: 0 150px;
 }
 
 h1 {
@@ -373,11 +362,75 @@ h1 {
   margin-top: 9px;
 }
 
+.profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  margin-top: 17px;
+}
+
+.avatar {
+  width: 43px;
+  height: 43px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(145deg, #48333f, #29212B);
+  border: 1px solid #765461;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.avatar svg {
+  width: 25px;
+  height: 25px;
+}
+
+.player-name {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.player-caption {
+  color: var(--muted);
+  font-size: 10px;
+  margin-top: 3px;
+  text-align: left;
+}
+
+.tracker-link {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel2);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 800;
+  transition: .2s;
+}
+
+.tracker-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+
 .header-actions {
   display: flex;
   justify-content: center;
   gap: 10px;
-  margin-top: 20px;
+  margin-top: 17px;
 }
 
 button {
@@ -415,7 +468,7 @@ button:disabled {
   text-align: center;
   color: var(--muted);
   font-size: 12px;
-  margin: 15px 0 22px;
+  margin: 13px 0 22px;
 }
 
 .error {
@@ -454,6 +507,31 @@ button:disabled {
   border-radius: 17px;
   padding: 20px;
   min-width: 0;
+}
+
+.reward-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.reward-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 15px;
+}
+
+.reward-box .stat-value {
+  font-size: 23px;
+}
+
+.reward-note {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  margin-top: 10px;
+  grid-column: 1 / -1;
 }
 
 .featured {
@@ -495,15 +573,17 @@ button:disabled {
 }
 
 .rank-emblem {
-  width: 82px;
-  height: 82px;
-  border-radius: 20px;
+  width: 100px;
+  height: 100px;
   flex-shrink: 0;
-  background: #392C37;
-  border: 1px solid #765461;
   display: grid;
   place-items: center;
-  font-size: 29px;
+}
+
+.rank-emblem svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 .featured-mode {
@@ -539,7 +619,7 @@ button:disabled {
 
 .featured-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   border-top: 1px solid var(--border);
   margin-top: 22px;
@@ -580,15 +660,14 @@ button:disabled {
 }
 
 .mode-emblem {
-  width: 53px;
-  height: 53px;
-  border-radius: 13px;
+  width: 65px;
+  height: 65px;
   flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  background: #392C37;
-  border: 1px solid var(--border);
-  font-size: 21px;
+}
+
+.mode-emblem svg {
+  width: 100%;
+  height: 100%;
 }
 
 .mode-name {
@@ -634,6 +713,12 @@ button:disabled {
   font-size: 14px;
 }
 
+.unavailable {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 15px;
+}
+
 .additional-area {
   text-align: center;
   margin-top: 18px;
@@ -644,26 +729,9 @@ button:disabled {
   text-align: left;
 }
 
-.additional-grid[hidden] {
-  display: none;
-}
-
-.reward-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 25px;
-}
-
-.reward-box {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 13px;
-  padding: 15px;
-}
-
-.reward-box .stat-value {
-  font-size: 23px;
+.additional-grid[hidden],
+[hidden] {
+  display: none !important;
 }
 
 footer {
@@ -674,9 +742,22 @@ footer {
   line-height: 1.8;
 }
 
-@media(max-width: 600px) {
+@media(max-width: 700px) {
   main {
     padding: 27px 13px 45px;
+  }
+
+  header {
+    padding: 0;
+  }
+
+  .tracker-link {
+    position: static;
+    margin-top: 15px;
+  }
+
+  .header-actions {
+    margin-top: 13px;
   }
 
   .mode-grid {
@@ -692,8 +773,8 @@ footer {
   }
 
   .rank-emblem {
-    width: 68px;
-    height: 68px;
+    width: 78px;
+    height: 78px;
   }
 
   .featured-stats {
@@ -729,7 +810,31 @@ footer {
 
 <header>
   <h1>ROCKET LEAGUE STATS</h1>
+
+  <div class="profile-row">
+    <div class="avatar" aria-label="Player avatar placeholder">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="8" r="4" fill="currentColor" opacity=".9"/>
+        <path d="M4 21c0-4.2 3.4-7 8-7s8 2.8 8 7" fill="currentColor" opacity=".65"/>
+      </svg>
+    </div>
+
+    <div>
+      <div class="player-name">Unknown</div>
+      <div class="player-caption">Epic Games player</div>
+    </div>
+  </div>
+
   <div class="subtitle">Competitive profile · Midnight Sakura</div>
+
+  <a
+    class="tracker-link"
+    href="https://rocketleague.tracker.network/rocket-league/profile/epic/db7d4a06-fec3-433b-b3d2-248a5c28ba10/overview"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    Tracker.gg Stats <span aria-hidden="true">↗</span>
+  </a>
 
   <div class="header-actions">
     <button class="primary-btn" id="refresh" type="button">
@@ -737,6 +842,27 @@ footer {
     </button>
   </div>
 </header>
+
+<div class="section-heading">
+  <h2>Season rewards</h2>
+  <span></span>
+</div>
+
+<section class="reward-grid" id="rewards">
+  <div class="reward-box">
+    <div class="stat-label">Season reward level</div>
+    <div class="stat-value" id="rewardLevel">—</div>
+  </div>
+
+  <div class="reward-box">
+    <div class="stat-label">Reward-level wins</div>
+    <div class="stat-value" id="rewardWins">—</div>
+  </div>
+
+  <div class="reward-note">
+    Reward-level wins are a separate API field, not your total match wins.
+  </div>
+</section>
 
 <div class="status" id="status">Loading player statistics...</div>
 <div id="error"></div>
@@ -750,7 +876,7 @@ footer {
   <div class="featured-label">Highest currently detected rank</div>
 
   <div class="featured-content">
-    <div class="rank-emblem" id="peakEmblem">✦</div>
+    <div class="rank-emblem" id="peakEmblem"></div>
 
     <div>
       <div class="featured-mode" id="peakMode">Loading...</div>
@@ -772,10 +898,6 @@ footer {
       <div class="stat-label">Win streak</div>
       <div class="stat-value" id="peakStreak">—</div>
     </div>
-    <div>
-      <div class="stat-label">Playlist ID</div>
-      <div class="stat-value" id="peakPlaylist">—</div>
-    </div>
   </div>
 </section>
 
@@ -787,14 +909,12 @@ footer {
 <section class="mode-grid" id="mainModes"></section>
 
 <div class="additional-area">
-  <button class="secondary-btn" id="additionalButton" type="button">
+  <button class="secondary-btn" id="additionalButton" type="button" hidden>
     ＋ Additional game modes
   </button>
 
   <section class="mode-grid additional-grid" id="additionalModes" hidden></section>
 </div>
-
-<section class="reward-grid" id="rewards" hidden></section>
 
 <footer>
   Live competitive statistics from Rocket League.<br>
@@ -827,11 +947,17 @@ const playlistNames = {
 
 const mainPlaylistIDs = [10, 11, 13];
 
-const modeIcons = {
-  10: "⚔",
-  11: "✦",
-  13: "♛"
-};
+const rankColors = [
+  ["#858B96", "#D7DCE5"],
+  ["#92552F", "#D18B5B"],
+  ["#87929D", "#DCE4EB"],
+  ["#A77B25", "#F3D37B"],
+  ["#348E91", "#9BE5E2"],
+  ["#286DA8", "#8DCEFF"],
+  ["#7541A9", "#C49AF4"],
+  ["#A53E3E", "#F29A8C"],
+  ["#A9AEBB", "#F8F5FF"]
+];
 
 function getNumber(value) {
   const n = Number(value);
@@ -840,6 +966,11 @@ function getNumber(value) {
 
 function formatNumber(value) {
   return getNumber(value).toLocaleString();
+}
+
+function formatStreak(value) {
+  const n = getNumber(value);
+  return n > 0 ? "+" + n : String(n);
 }
 
 function rankName(tier) {
@@ -876,7 +1007,7 @@ function displayMMR(skill) {
 }
 
 function playlistName(id) {
-  return playlistNames[id] || ("Playlist " + id);
+  return playlistNames[Number(id)] || "Additional mode";
 }
 
 function createElement(tag, className, text) {
@@ -898,23 +1029,86 @@ function makeStat(label, value) {
   return wrapper;
 }
 
+function rankGroup(tier) {
+  if (tier === 0) return 0;
+  if (tier >= 1 && tier <= 3) return 1;
+  if (tier >= 4 && tier <= 6) return 2;
+  if (tier >= 7 && tier <= 9) return 3;
+  if (tier >= 10 && tier <= 12) return 4;
+  if (tier >= 13 && tier <= 15) return 5;
+  if (tier >= 16 && tier <= 18) return 6;
+  if (tier >= 19 && tier <= 21) return 7;
+  if (tier === 22) return 8;
+  return 0;
+}
+
+function rankBadgeSVG(tier) {
+  const safeTier = Number.isInteger(Number(tier)) &&
+    Number(tier) >= 0 && Number(tier) <= 22
+      ? Number(tier)
+      : 0;
+
+  const group = rankGroup(safeTier);
+  const colors = rankColors[group];
+  const primary = colors[0];
+  const highlight = colors[1];
+
+  const level = safeTier === 0 || safeTier === 22
+    ? (safeTier === 22 ? "SSL" : "U")
+    : String(((safeTier - 1) % 3) + 1);
+
+  const stars = safeTier === 0 ? 1 :
+    safeTier === 22 ? 5 :
+    ((safeTier - 1) % 3) + 1;
+
+  let starMarkup = "";
+
+  for (let i = 0; i < stars; i++) {
+    const x = 50 + (i - (stars - 1) / 2) * 17;
+    starMarkup += '<path d="M' + x + ' 14 l3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5-4.5-4.5 6-1z" fill="' + highlight + '"/>';
+  }
+
+  return `
+  <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+       role="img" aria-label="${rankName(safeTier)} rank badge">
+    <defs>
+      <linearGradient id="rankGrad${safeTier}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${highlight}"/>
+        <stop offset="100%" stop-color="${primary}"/>
+      </linearGradient>
+    </defs>
+    <path d="M50 4 L88 23 L82 69 L50 96 L18 69 L12 23 Z"
+          fill="#17131A" stroke="${primary}" stroke-width="3"/>
+    <path d="M50 10 L81 26 L76 65 L50 87 L24 65 L19 26 Z"
+          fill="url(#rankGrad${safeTier})" opacity=".22"
+          stroke="${highlight}" stroke-width="1.5"/>
+    <path d="M50 19 L73 31 L69 61 L50 77 L31 61 L27 31 Z"
+          fill="#211C24" stroke="${primary}" stroke-width="2"/>
+    ${starMarkup}
+    <path d="M35 39 L50 32 L65 39 L62 60 L50 69 L38 60 Z"
+          fill="${primary}" opacity=".28" stroke="${highlight}" stroke-width="1.5"/>
+    <text x="50" y="54" text-anchor="middle"
+          font-size="${safeTier === 22 ? 10 : 17}"
+          font-weight="900" fill="${highlight}">${level}</text>
+    <path d="M24 76 L50 89 L76 76" fill="none"
+          stroke="${highlight}" stroke-width="2" opacity=".8"/>
+  </svg>`;
+}
+
 function getRankScore(skill) {
-  return (
-    getNumber(skill.Tier) * 1000000 +
-    getNumber(skill.Division) * 10000 +
-    getNumber(skill.MMR)
-  );
+  const tier = getNumber(skill.Tier);
+  const division = getNumber(skill.Division);
+  const mmr = getNumber(skill.MMR);
+
+  return tier * 1000000 + division * 10000 + mmr;
 }
 
 function makeModeCard(skill) {
   const card = createElement("article", "card mode-card");
   const top = createElement("div", "mode-top");
 
-  const icon = createElement(
-    "div",
-    "mode-emblem",
-    modeIcons[skill.Playlist] || "✦"
-  );
+  const icon = createElement("div", "mode-emblem");
+  icon.innerHTML = rankBadgeSVG(Number(skill.Tier));
 
   const details = createElement("div");
 
@@ -951,10 +1145,35 @@ function makeModeCard(skill) {
   );
 
   stats.appendChild(
-    makeStat("Win streak", formatNumber(skill.WinStreak))
+    makeStat("Win streak", formatStreak(skill.WinStreak))
   );
 
   card.appendChild(stats);
+
+  return card;
+}
+
+function makeUnavailableCard(name) {
+  const card = createElement("article", "card mode-card");
+  const top = createElement("div", "mode-top");
+
+  const emblem = createElement("div", "mode-emblem");
+  emblem.innerHTML = rankBadgeSVG(0);
+
+  const details = createElement("div");
+  details.appendChild(createElement("div", "mode-name", name));
+  details.appendChild(createElement("div", "mode-rank", "Unavailable"));
+  details.appendChild(
+    createElement("div", "mode-division", "No playlist data returned")
+  );
+
+  top.appendChild(emblem);
+  top.appendChild(details);
+  card.appendChild(top);
+
+  card.appendChild(
+    createElement("div", "unavailable", "Try refreshing the statistics.")
+  );
 
   return card;
 }
@@ -976,44 +1195,24 @@ function updateFeatured(skill) {
     formatNumber(skill.MatchesPlayed);
 
   document.getElementById("peakStreak").textContent =
-    formatNumber(skill.WinStreak);
+    formatStreak(skill.WinStreak);
 
-  document.getElementById("peakPlaylist").textContent =
-    skill.Playlist;
+  document.getElementById("peakEmblem").innerHTML =
+    rankBadgeSVG(Number(skill.Tier));
 }
 
 function updateRewards(data) {
-  const rewards = document.getElementById("rewards");
+  const levels = data && data.RewardLevels;
 
-  if (!data || !data.RewardLevels) {
-    rewards.hidden = true;
-    return;
-  }
+  document.getElementById("rewardLevel").textContent =
+    levels && levels.SeasonLevel !== undefined
+      ? formatNumber(levels.SeasonLevel)
+      : "—";
 
-  rewards.replaceChildren();
-
-  const level = data.RewardLevels.SeasonLevel;
-  const wins = data.RewardLevels.SeasonLevelWins;
-
-  const levelBox = createElement("div", "reward-box");
-  levelBox.appendChild(
-    createElement("div", "stat-label", "Season reward level")
-  );
-  levelBox.appendChild(
-    createElement("div", "stat-value", formatNumber(level))
-  );
-
-  const winsBox = createElement("div", "reward-box");
-  winsBox.appendChild(
-    createElement("div", "stat-label", "Season level wins")
-  );
-  winsBox.appendChild(
-    createElement("div", "stat-value", formatNumber(wins))
-  );
-
-  rewards.appendChild(levelBox);
-  rewards.appendChild(winsBox);
-  rewards.hidden = false;
+  document.getElementById("rewardWins").textContent =
+    levels && levels.SeasonLevelWins !== undefined
+      ? formatNumber(levels.SeasonLevelWins)
+      : "—";
 }
 
 function renderSkills(skills, data) {
@@ -1027,16 +1226,42 @@ function renderSkills(skills, data) {
     (a, b) => Number(a.Playlist) - Number(b.Playlist)
   );
 
-  const mainSkills = [];
-  const additionalSkills = [];
+  const byPlaylist = new Map();
 
   sorted.forEach(skill => {
-    if (mainPlaylistIDs.includes(Number(skill.Playlist))) {
-      mainSkills.push(skill);
+    byPlaylist.set(Number(skill.Playlist), skill);
+  });
+
+  mainPlaylistIDs.forEach(id => {
+    const skill = byPlaylist.get(id);
+
+    if (skill) {
+      mainModes.appendChild(makeModeCard(skill));
     } else {
-      additionalSkills.push(skill);
+      mainModes.appendChild(
+        makeUnavailableCard(playlistName(id))
+      );
     }
   });
+
+  const additionalSkills = sorted.filter(
+    skill => !mainPlaylistIDs.includes(Number(skill.Playlist))
+  );
+
+  additionalSkills.forEach(skill => {
+    additionalModes.appendChild(makeModeCard(skill));
+  });
+
+  const button = document.getElementById("additionalButton");
+
+  if (additionalSkills.length === 0) {
+    button.hidden = true;
+    additionalModes.hidden = true;
+  } else {
+    button.hidden = false;
+    button.textContent =
+      "＋ Additional game modes (" + additionalSkills.length + ")";
+  }
 
   const ranked = sorted
     .filter(skill => Number(skill.Tier) > 0)
@@ -1046,24 +1271,14 @@ function renderSkills(skills, data) {
     updateFeatured(ranked[0]);
   } else if (sorted.length > 0) {
     updateFeatured(sorted[0]);
-  }
-
-  mainSkills.forEach(skill => {
-    mainModes.appendChild(makeModeCard(skill));
-  });
-
-  additionalSkills.forEach(skill => {
-    additionalModes.appendChild(makeModeCard(skill));
-  });
-
-  const additionalButton = document.getElementById("additionalButton");
-
-  if (additionalSkills.length === 0) {
-    additionalButton.hidden = true;
   } else {
-    additionalButton.hidden = false;
-    additionalButton.textContent =
-      "＋ Additional game modes (" + additionalSkills.length + ")";
+    document.getElementById("peakMode").textContent = "No rank data";
+    document.getElementById("peakRank").textContent = "Unavailable";
+    document.getElementById("peakDivision").textContent = "";
+    document.getElementById("peakMMR").textContent = "—";
+    document.getElementById("peakMatches").textContent = "—";
+    document.getElementById("peakStreak").textContent = "—";
+    document.getElementById("peakEmblem").innerHTML = rankBadgeSVG(0);
   }
 
   updateRewards(data);
