@@ -580,10 +580,10 @@ button:disabled {
   place-items: center;
 }
 
-.rank-emblem svg {
+.rank-emblem img {
   width: 100%;
   height: 100%;
-  overflow: visible;
+  object-fit: contain;
 }
 
 .featured-mode {
@@ -665,9 +665,10 @@ button:disabled {
   flex-shrink: 0;
 }
 
-.mode-emblem svg {
+.mode-emblem img {
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 
 .mode-name {
@@ -939,6 +940,18 @@ const rankNames = [
   "Supersonic Legend"
 ];
 
+const rankBadgeFiles = [
+  "unranked.png",
+  "B1.png", "B2.png", "B3.png",
+  "S1.png", "S2.png", "S3.png",
+  "Gold1.png", "Gold2.png", "Gold3.png",
+  "P1.png", "P2.png", "P3.png",
+  "D1.png", "D2.png", "D3.png",
+  "C1.png", "C2.png", "C3.png",
+  "GC1.png", "GC2.png", "GC3.png",
+  "SSL.png"
+];
+
 const playlistNames = {
   10: "1v1 Duel",
   11: "2v2 Doubles",
@@ -946,18 +959,6 @@ const playlistNames = {
 };
 
 const mainPlaylistIDs = [10, 11, 13];
-
-const rankColors = [
-  ["#858B96", "#D7DCE5"],
-  ["#92552F", "#D18B5B"],
-  ["#87929D", "#DCE4EB"],
-  ["#A77B25", "#F3D37B"],
-  ["#348E91", "#9BE5E2"],
-  ["#286DA8", "#8DCEFF"],
-  ["#7541A9", "#C49AF4"],
-  ["#A53E3E", "#F29A8C"],
-  ["#A9AEBB", "#F8F5FF"]
-];
 
 function getNumber(value) {
   const n = Number(value);
@@ -981,6 +982,41 @@ function rankName(tier) {
   }
 
   return rankNames[t];
+}
+
+function rankBadgeURL(tier) {
+  const t = Number(tier);
+
+  if (!Number.isInteger(t) || t < 0 || t >= rankBadgeFiles.length) {
+    return "/badges/unranked.png";
+  }
+
+  return "/badges/" + rankBadgeFiles[t];
+}
+
+function rankBadgeImage(tier, className) {
+  const img = document.createElement("img");
+
+  img.className = className || "";
+  img.alt = rankName(tier) + " rank badge";
+  img.src = rankBadgeURL(tier);
+  img.loading = "lazy";
+  img.decoding = "async";
+
+  img.onerror = function() {
+    this.onerror = null;
+    this.style.display = "none";
+
+    const fallback = createElement(
+      "span",
+      "badge-fallback",
+      "Badge unavailable"
+    );
+
+    this.parentNode.appendChild(fallback);
+  };
+
+  return img;
 }
 
 function divisionName(skill) {
@@ -1029,83 +1065,6 @@ function makeStat(label, value) {
   return wrapper;
 }
 
-function rankGroup(tier) {
-  if (tier === 0) return 0;
-  if (tier >= 1 && tier <= 3) return 1;
-  if (tier >= 4 && tier <= 6) return 2;
-  if (tier >= 7 && tier <= 9) return 3;
-  if (tier >= 10 && tier <= 12) return 4;
-  if (tier >= 13 && tier <= 15) return 5;
-  if (tier >= 16 && tier <= 18) return 6;
-  if (tier >= 19 && tier <= 21) return 7;
-  if (tier === 22) return 8;
-  return 0;
-}
-
-function rankBadgeSVG(tier) {
-  const safeTier = Math.max(0, Math.min(22, Number(tier) || 0));
-
-  const colors = rankColors[rankGroup(safeTier)];
-  const primary = colors[0];
-  const highlight = colors[1];
-
-  const level = safeTier === 0
-    ? "U"
-    : safeTier === 22
-      ? "SSL"
-      : String(((safeTier - 1) % 3) + 1);
-
-  const stars = safeTier === 0 ? 1 :
-    safeTier === 22 ? 5 :
-    ((safeTier - 1) % 3) + 1;
-
-  let starMarkup = "";
-
-  for (let i = 0; i < stars; i++) {
-    const x = 50 + (i - (stars - 1) / 2) * 17;
-
-    starMarkup +=
-      '<path d="M' + x + ' 14 l3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5-4.5-4.5 6-1z" fill="' +
-      highlight + '"/>';
-  }
-
-  return '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' +
-    rankName(safeTier) +
-    ' rank badge">' +
-
-    '<defs>' +
-      '<linearGradient id="rankGrad' + safeTier + '" x1="0" y1="0" x2="1" y2="1">' +
-        '<stop offset="0%" stop-color="' + highlight + '"/>' +
-        '<stop offset="100%" stop-color="' + primary + '"/>' +
-      '</linearGradient>' +
-    '</defs>' +
-
-    '<path d="M50 4 L88 23 L82 69 L50 96 L18 69 L12 23 Z" fill="#17131A" stroke="' +
-      primary + '" stroke-width="3"/>' +
-
-    '<path d="M50 10 L81 26 L76 65 L50 87 L24 65 L19 26 Z" fill="url(#rankGrad' +
-      safeTier + ')" opacity=".22" stroke="' + highlight + '" stroke-width="1.5"/>' +
-
-    '<path d="M50 19 L73 31 L69 61 L50 77 L31 61 L27 31 Z" fill="#211C24" stroke="' +
-      primary + '" stroke-width="2"/>' +
-
-    starMarkup +
-
-    '<path d="M35 39 L50 32 L65 39 L62 60 L50 69 L38 60 Z" fill="' +
-      primary + '" opacity=".28" stroke="' + highlight + '" stroke-width="1.5"/>' +
-
-    '<text x="50" y="54" text-anchor="middle" font-size="' +
-      (safeTier === 22 ? 10 : 17) +
-      '" font-weight="900" fill="' + highlight + '">' +
-      level +
-    '</text>' +
-
-    '<path d="M24 76 L50 89 L76 76" fill="none" stroke="' +
-      highlight + '" stroke-width="2" opacity=".8"/>' +
-
-  '</svg>';
-}
-
 function getRankScore(skill) {
   const tier = getNumber(skill.Tier);
   const division = getNumber(skill.Division);
@@ -1119,7 +1078,7 @@ function makeModeCard(skill) {
   const top = createElement("div", "mode-top");
 
   const icon = createElement("div", "mode-emblem");
-  icon.innerHTML = rankBadgeSVG(Number(skill.Tier));
+  icon.appendChild(rankBadgeImage(Number(skill.Tier)));
 
   const details = createElement("div");
 
@@ -1169,7 +1128,7 @@ function makeUnavailableCard(name) {
   const top = createElement("div", "mode-top");
 
   const emblem = createElement("div", "mode-emblem");
-  emblem.innerHTML = rankBadgeSVG(0);
+  emblem.appendChild(rankBadgeImage(0));
 
   const details = createElement("div");
   details.appendChild(createElement("div", "mode-name", name));
@@ -1208,8 +1167,8 @@ function updateFeatured(skill) {
   document.getElementById("peakStreak").textContent =
     formatStreak(skill.WinStreak);
 
-  document.getElementById("peakEmblem").innerHTML =
-    rankBadgeSVG(Number(skill.Tier));
+  const emblem = document.getElementById("peakEmblem");
+  emblem.replaceChildren(rankBadgeImage(Number(skill.Tier)));
 }
 
 function updateRewards(data) {
@@ -1289,7 +1248,10 @@ function renderSkills(skills, data) {
     document.getElementById("peakMMR").textContent = "—";
     document.getElementById("peakMatches").textContent = "—";
     document.getElementById("peakStreak").textContent = "—";
-    document.getElementById("peakEmblem").innerHTML = rankBadgeSVG(0);
+
+    document.getElementById("peakEmblem").replaceChildren(
+      rankBadgeImage(0)
+    );
   }
 
   updateRewards(data);
@@ -1387,6 +1349,16 @@ func main() {
 
 	mux.HandleFunc("GET /", dashboardHandler)
 	mux.HandleFunc("GET /stats", dashboardHandler)
+
+	// Serve the actual Rocket League PNG rank badges.
+	// Put the badges folder beside the application's working directory.
+	mux.Handle(
+		"GET /badges/",
+		http.StripPrefix(
+			"/badges/",
+			http.FileServer(http.Dir("./badges")),
+		),
+	)
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
