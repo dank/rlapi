@@ -15,6 +15,36 @@ import (
 	"github.com/dank/rlapi"
 )
 
+const rankPlayerID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0"
+
+var rankNames = []string{
+	"Unranked",
+	"Bronze I",
+	"Bronze II",
+	"Bronze III",
+	"Silver I",
+	"Silver II",
+	"Silver III",
+	"Gold I",
+	"Gold II",
+	"Gold III",
+	"Platinum I",
+	"Platinum II",
+	"Platinum III",
+	"Diamond I",
+	"Diamond II",
+	"Diamond III",
+	"Champion I",
+	"Champion II",
+	"Champion III",
+	"Grand Champion I",
+	"Grand Champion II",
+	"Grand Champion III",
+	"Supersonic Legend",
+}
+
+var divisionNames = []string{"I", "II", "III", "IV"}
+
 type App struct {
 	mu           sync.Mutex
 	egs          *rlapi.EGS
@@ -252,6 +282,35 @@ func writeJSON(w http.ResponseWriter, status int, value interface{}) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+func writeText(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprint(w, message)
+}
+
+func formatRank(skill rlapi.Skill) string {
+	if skill.Tier < 0 || skill.Tier >= len(rankNames) {
+		return fmt.Sprintf("Unknown (WS: %+d)", skill.WinStreak)
+	}
+
+	rank := rankNames[skill.Tier]
+
+	if skill.Tier == 0 {
+		return fmt.Sprintf("Unranked (WS: %+d)", skill.WinStreak)
+	}
+
+	if skill.Division < 0 || skill.Division >= len(divisionNames) {
+		return fmt.Sprintf("%s (WS: %+d)", rank, skill.WinStreak)
+	}
+
+	return fmt.Sprintf(
+		"%s Div %s (WS: %+d)",
+		rank,
+		divisionNames[skill.Division],
+		skill.WinStreak,
+	)
+}
+
 func main() {
 	app := &App{
 		egs:       rlapi.NewEGS(),
@@ -380,6 +439,58 @@ func main() {
 		}
 
 		writeJSON(w, 200, result)
+	})
+
+	// Nightbot rank endpoint: only 1s and 2s for the configured Epic ID.
+	mux.HandleFunc("GET /get-rank", func(w http.ResponseWriter, r *http.Request) {
+		app.mu.Lock()
+		defer app.mu.Unlock()
+
+		if err := app.ensureAuthLocked(); err != nil {
+			writeText(w, 503, "Rank unavailable: authentication error")
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+
+		result, err := app.rpc.GetPlayerSkill(ctx, rlapi.PlayerID(rankPlayerID))
+		if err != nil {
+			writeText(w, 502, "Rank unavailable: Rocket League API error")
+			return
+		}
+
+		var ones, twos rlapi.Skill
+		foundOnes := false
+		foundTwos := false
+
+		for _, skill := range result.Skills {
+			switch skill.Playlist {
+			case 10:
+				ones = skill
+				foundOnes = true
+			case 11:
+				twos = skill
+				foundTwos = true
+			}
+		}
+
+		onesText := "Unavailable"
+		twosText := "Unavailable"
+
+		if foundOnes {
+			onesText = formatRank(ones)
+		}
+
+		if foundTwos {
+			twosText = formatRank(twos)
+		}
+
+		writeText(
+			w,
+			200,
+			fmt.Sprintf("1s: %s | 2s: %s", onesText, twosText),
+		)
 	})
 
 	port := os.Getenv("PORT")
