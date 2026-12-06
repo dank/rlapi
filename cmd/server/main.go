@@ -1043,19 +1043,16 @@ function rankGroup(tier) {
 }
 
 function rankBadgeSVG(tier) {
-  const safeTier = Number.isInteger(Number(tier)) &&
-    Number(tier) >= 0 && Number(tier) <= 22
-      ? Number(tier)
-      : 0;
-
-  const group = rankGroup(safeTier);
-  const colors = rankColors[group];
+  const safeTier = Math.max(0, Math.min(22, Number(tier) || 0));
+  const colors = rankColors(safeTier);
   const primary = colors[0];
   const highlight = colors[1];
 
-  const level = safeTier === 0 || safeTier === 22
-    ? (safeTier === 22 ? "SSL" : "U")
-    : String(((safeTier - 1) % 3) + 1);
+  const level = safeTier === 0
+    ? "U"
+    : safeTier === 22
+      ? "SSL"
+      : String(((safeTier - 1) % 3) + 1);
 
   const stars = safeTier === 0 ? 1 :
     safeTier === 22 ? 5 :
@@ -1065,8 +1062,48 @@ function rankBadgeSVG(tier) {
 
   for (let i = 0; i < stars; i++) {
     const x = 50 + (i - (stars - 1) / 2) * 17;
-    starMarkup += '<path d="M' + x + ' 14 l3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5-4.5-4.5 6-1z" fill="' + highlight + '"/>';
+
+    starMarkup +=
+      '<path d="M' + x + ' 14 l3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5-4.5-4.5 6-1z" fill="' +
+      highlight + '"/>';
   }
+
+  return '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' +
+    rankName(safeTier) +
+    ' rank badge">' +
+
+    '<defs>' +
+      '<linearGradient id="rankGrad' + safeTier + '" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0%" stop-color="' + highlight + '"/>' +
+        '<stop offset="100%" stop-color="' + primary + '"/>' +
+      '</linearGradient>' +
+    '</defs>' +
+
+    '<path d="M50 4 L88 23 L82 69 L50 96 L18 69 L12 23 Z" fill="#17131A" stroke="' +
+      primary + '" stroke-width="3"/>' +
+
+    '<path d="M50 10 L81 26 L76 65 L50 87 L24 65 L19 26 Z" fill="url(#rankGrad' +
+      safeTier + ')" opacity=".22" stroke="' + highlight + '" stroke-width="1.5"/>' +
+
+    '<path d="M50 19 L73 31 L69 61 L50 77 L31 61 L27 31 Z" fill="#211C24" stroke="' +
+      primary + '" stroke-width="2"/>' +
+
+    starMarkup +
+
+    '<path d="M35 39 L50 32 L65 39 L62 60 L50 69 L38 60 Z" fill="' +
+      primary + '" opacity=".28" stroke="' + highlight + '" stroke-width="1.5"/>' +
+
+    '<text x="50" y="54" text-anchor="middle" font-size="' +
+      (safeTier === 22 ? 10 : 17) +
+      '" font-weight="900" fill="' + highlight + '">' +
+      level +
+    '</text>' +
+
+    '<path d="M24 76 L50 89 L76 76" fill="none" stroke="' +
+      highlight + '" stroke-width="2" opacity=".8"/>' +
+
+  '</svg>';
+}
 
   return `
   <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
