@@ -45,8 +45,19 @@ type App struct {
 	authError    string
 }
 
+type HistoricalPeak struct {
+	PlayerID        string  `json:"player_id"`
+	PlaylistID      int     `json:"playlist_id"`
+	PeakMMR         float64 `json:"peak_mmr"`
+	Tier            int     `json:"tier"`
+	Division        int     `json:"division"`
+	Season          string  `json:"season"`
+	FirstRecordedAt string  `json:"first_recorded_at"`
+}
+
 var bridgeClient = &http.Client{Timeout: 20 * time.Second}
 
+// Existing authentication bridge.
 func bridge(method, token string) ([]byte, error) {
 	url := os.Getenv("AUTH_BRIDGE_URL")
 	secret := os.Getenv("AUTH_BRIDGE_SECRET")
@@ -96,6 +107,129 @@ func bridge(method, token string) ([]byte, error) {
 func saveToken(token string) error {
 	_, err := bridge(http.MethodPost, token)
 	return err
+}
+
+// Historical peak bridge.
+// Uses the same Cloudflare Worker and secret as authentication.
+func peakBridge(method, playerID string, payload interface{}) ([]byte, error) {
+	baseURL := strings.TrimRight(os.Getenv("AUTH_BRIDGE_URL"), "/")
+	secret := os.Getenv("AUTH_BRIDGE_SECRET")
+
+	if baseURL == "" || secret == "" {
+		return nil, fmt.Errorf("peak bridge is not configured")
+	}
+
+	baseURL = strings.TrimSuffix(baseURL, "/internal/auth")
+	endpoint := baseURL + "/internal/peaks"
+
+	var body io.Reader
+
+	if method == http.MethodGet {
+		endpoint += "?player_id=" + playerID
+	}
+
+	if method == http.MethodPost {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		body = strings.NewReader(string(data))
+	}
+
+	req, err := http.NewRequest(method, endpoint, body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+secret)
+
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	resp, err := bridgeClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("peak bridge returned HTTP %d: %s", resp.StatusCode, string(data))
+	}
+
+	return data, nil
+}
+
+func recordAndLoadPeaks(playerID string, skills []rlapi.Skill) []HistoricalPeak {
+	season := strings.TrimSpace(os.Getenv("RL_SEASON"))
+
+	if season == "" {
+		season = "Season unspecified"
+	}
+
+	// Only track the three main competitive playlists.
+	for _, skill := range skills {
+		if skill.Playlist != 10 &&
+			skill.Playlist != 11 &&
+			skill.Playlist != 13 {
+			continue
+		}
+
+		// Do not record unranked playlists as historical peaks.
+		if skill.Tier <= 0 {
+			continue
+		}
+
+		mmr := skill.MMR*20 + 100
+
+		if math.IsNaN(mmr) || math.IsInf(mmr, 0) || mmr < 0 {
+			continue
+		}
+
+		payload := map[string]interface{}{
+			"player_id":   playerID,
+			"playlist_id": skill.Playlist,
+			"mmr":         mmr,
+			"tier":        skill.Tier,
+			"division":    skill.Division,
+			"season":      season,
+		}
+
+		if _, err := peakBridge(http.MethodPost, playerID, payload); err != nil {
+			log.Printf(
+				"Could not save historical peak for playlist %d: %v",
+				skill.Playlist,
+				err,
+			)
+		}
+	}
+
+	data, err := peakBridge(http.MethodGet, playerID, nil)
+	if err != nil {
+		log.Printf("Could not load historical peaks: %v", err)
+		return []HistoricalPeak{}
+	}
+
+	var response struct {
+		Success bool             `json:"success"`
+		Peaks   []HistoricalPeak `json:"peaks"`
+	}
+
+	if err := json.Unmarshal(data, &response); err != nil {
+		log.Printf("Could not parse historical peaks: %v", err)
+		return []HistoricalPeak{}
+	}
+
+	if response.Peaks == nil {
+		return []HistoricalPeak{}
+	}
+
+	return response.Peaks
 }
 
 func (a *App) connectLocked() error {
@@ -617,6 +751,13 @@ button:disabled {
   font-weight: 600;
 }
 
+.featured-record {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 8px;
+  line-height: 1.6;
+}
+
 .featured-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -743,6 +884,64 @@ footer {
   line-height: 1.8;
 }
 
+/* Initial loading screen */
+#loadingScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 50% 40%, #49313f 0%, transparent 55%),
+    #161318;
+  transition: opacity .45s ease, visibility .45s ease;
+}
+
+#loadingScreen.loader-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loader-flower {
+  color: var(--accent);
+  font-size: 46px;
+  animation: flowerPulse 1.2s ease-in-out infinite;
+}
+
+.loader-spinner {
+  width: 38px;
+  height: 38px;
+  border: 3px solid #765461;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  margin-top: 20px;
+  animation: spin .9s linear infinite;
+}
+
+.loader-title {
+  margin-top: 23px;
+  font-size: 16px;
+  font-weight: 850;
+  letter-spacing: .15em;
+}
+
+.loader-subtitle {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 9px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes flowerPulse {
+  50% { transform: scale(1.16); opacity: .65; }
+}
+
 @media(max-width: 700px) {
   main {
     padding: 27px 13px 45px;
@@ -787,6 +986,15 @@ footer {
   }
 }
 
+@media(prefers-reduced-motion: reduce) {
+  #loadingScreen,
+  .loader-flower,
+  .loader-spinner {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 @media(prefers-reduced-motion: no-preference) {
   .card {
     animation: appear .45s ease both;
@@ -807,6 +1015,14 @@ footer {
 </head>
 
 <body>
+
+<div id="loadingScreen" role="status" aria-live="polite">
+  <div class="loader-flower">✿</div>
+  <div class="loader-spinner"></div>
+  <div class="loader-title">ROCKET LEAGUE STATS</div>
+  <div class="loader-subtitle">Loading your competitive profile...</div>
+</div>
+
 <main>
 
 <header>
@@ -869,12 +1085,12 @@ footer {
 <div id="error"></div>
 
 <div class="section-heading">
-  <h2>Current highest rank</h2>
+  <h2>Historical highest rank</h2>
   <span></span>
 </div>
 
 <section class="card featured" id="featured">
-  <div class="featured-label">Highest currently detected rank</div>
+  <div class="featured-label">Highest recorded competitive peak</div>
 
   <div class="featured-content">
     <div class="rank-emblem" id="peakEmblem"></div>
@@ -887,16 +1103,19 @@ footer {
         <span id="peakMMR">—</span>
         <small>MMR</small>
       </div>
+      <div class="featured-record" id="peakRecord">
+        Waiting for historical records...
+      </div>
     </div>
   </div>
 
   <div class="featured-stats">
     <div>
-      <div class="stat-label">Matches played</div>
+      <div class="stat-label">Current matches played</div>
       <div class="stat-value" id="peakMatches">—</div>
     </div>
     <div>
-      <div class="stat-label">Win streak</div>
+      <div class="stat-label">Current win streak</div>
       <div class="stat-value" id="peakStreak">—</div>
     </div>
   </div>
@@ -919,7 +1138,7 @@ footer {
 
 <footer>
   Live competitive statistics from Rocket League.<br>
-  Historical peak tracking will be added separately.
+  Historical peaks are recorded from the first successful website check.
 </footer>
 
 </main>
@@ -944,7 +1163,7 @@ const rankBadgeFiles = [
   "unranked.png",
   "B1.png", "B2.png", "B3.png",
   "S1.png", "S2.png", "S3.png",
-  "Gold1.png", "Gold2.png", "Gold3.png",
+  "G1.png", "G2.png", "G3.png",
   "P1.png", "P2.png", "P3.png",
   "D1.png", "D2.png", "D3.png",
   "C1.png", "C2.png", "C3.png",
@@ -1034,12 +1253,35 @@ function divisionName(skill) {
   return "Division " + names[division];
 }
 
+function peakDivisionName(peak) {
+  const tier = Number(peak.tier);
+  const division = Number(peak.division);
+
+  if (tier === 0 || tier === 22) return "";
+
+  const names = ["I", "II", "III", "IV"];
+
+  if (!Number.isInteger(division) || division < 0 || division > 3) {
+    return "";
+  }
+
+  return "Division " + names[division];
+}
+
 function displayMMR(skill) {
   const mmr = Number(skill.MMR);
 
   if (!Number.isFinite(mmr)) return "—";
 
   return Math.round(mmr * 20 + 100).toLocaleString();
+}
+
+function displayPeakMMR(peak) {
+  const mmr = Number(peak.peak_mmr);
+
+  if (!Number.isFinite(mmr)) return "—";
+
+  return Math.round(mmr).toLocaleString();
 }
 
 function playlistName(id) {
@@ -1069,6 +1311,14 @@ function getRankScore(skill) {
   const tier = getNumber(skill.Tier);
   const division = getNumber(skill.Division);
   const mmr = getNumber(skill.MMR);
+
+  return tier * 1000000 + division * 10000 + mmr;
+}
+
+function getPeakScore(peak) {
+  const tier = getNumber(peak.tier);
+  const division = getNumber(peak.division);
+  const mmr = getNumber(peak.peak_mmr);
 
   return tier * 1000000 + division * 10000 + mmr;
 }
@@ -1148,7 +1398,80 @@ function makeUnavailableCard(name) {
   return card;
 }
 
-function updateFeatured(skill) {
+function formatRecordedDate(value) {
+  if (!value) return "Date unavailable";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Date unavailable";
+  }
+
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric"
+  });
+}
+
+function updateFeatured(peak, currentSkill) {
+  const playlist = Number(peak.playlist_id);
+
+  document.getElementById("peakMode").textContent =
+    playlistName(playlist);
+
+  document.getElementById("peakRank").textContent =
+    rankName(peak.tier);
+
+  document.getElementById("peakDivision").textContent =
+    peakDivisionName(peak);
+
+  document.getElementById("peakMMR").textContent =
+    displayPeakMMR(peak);
+
+  document.getElementById("peakRecord").textContent =
+    (peak.season || "Season unspecified") +
+    " · First recorded " +
+    formatRecordedDate(peak.first_recorded_at);
+
+  document.getElementById("peakMatches").textContent =
+    currentSkill
+      ? formatNumber(currentSkill.MatchesPlayed)
+      : "—";
+
+  document.getElementById("peakStreak").textContent =
+    currentSkill
+      ? formatStreak(currentSkill.WinStreak)
+      : "—";
+
+  const emblem = document.getElementById("peakEmblem");
+  emblem.replaceChildren(rankBadgeImage(Number(peak.tier)));
+}
+
+function updateFeaturedFallback(skills) {
+  const ranked = skills
+    .filter(skill => Number(skill.Tier) > 0)
+    .sort((a, b) => getRankScore(b) - getRankScore(a));
+
+  const skill = ranked[0] || skills[0];
+
+  if (!skill) {
+    document.getElementById("peakMode").textContent = "No rank data";
+    document.getElementById("peakRank").textContent = "Unavailable";
+    document.getElementById("peakDivision").textContent = "";
+    document.getElementById("peakMMR").textContent = "—";
+    document.getElementById("peakRecord").textContent =
+      "No historical record is available yet.";
+    document.getElementById("peakMatches").textContent = "—";
+    document.getElementById("peakStreak").textContent = "—";
+
+    document.getElementById("peakEmblem").replaceChildren(
+      rankBadgeImage(0)
+    );
+
+    return;
+  }
+
   document.getElementById("peakMode").textContent =
     playlistName(skill.Playlist);
 
@@ -1161,14 +1484,18 @@ function updateFeatured(skill) {
   document.getElementById("peakMMR").textContent =
     displayMMR(skill);
 
+  document.getElementById("peakRecord").textContent =
+    "Historical record not available. Showing current rank.";
+
   document.getElementById("peakMatches").textContent =
     formatNumber(skill.MatchesPlayed);
 
   document.getElementById("peakStreak").textContent =
     formatStreak(skill.WinStreak);
 
-  const emblem = document.getElementById("peakEmblem");
-  emblem.replaceChildren(rankBadgeImage(Number(skill.Tier)));
+  document.getElementById("peakEmblem").replaceChildren(
+    rankBadgeImage(Number(skill.Tier))
+  );
 }
 
 function updateRewards(data) {
@@ -1233,31 +1560,53 @@ function renderSkills(skills, data) {
       "＋ Additional game modes (" + additionalSkills.length + ")";
   }
 
-  const ranked = sorted
-    .filter(skill => Number(skill.Tier) > 0)
-    .sort((a, b) => getRankScore(b) - getRankScore(a));
+  const peaks = Array.isArray(data.HistoricalPeaks)
+    ? data.HistoricalPeaks
+    : [];
 
-  if (ranked.length > 0) {
-    updateFeatured(ranked[0]);
-  } else if (sorted.length > 0) {
-    updateFeatured(sorted[0]);
+  const validPeaks = peaks.filter(peak =>
+    [10, 11, 13].includes(Number(peak.playlist_id)) &&
+    Number(peak.tier) > 0
+  );
+
+  if (validPeaks.length > 0) {
+    validPeaks.sort((a, b) => getPeakScore(b) - getPeakScore(a));
+
+    const bestPeak = validPeaks[0];
+    const currentSkill = byPlaylist.get(Number(bestPeak.playlist_id));
+
+    updateFeatured(bestPeak, currentSkill);
   } else {
-    document.getElementById("peakMode").textContent = "No rank data";
-    document.getElementById("peakRank").textContent = "Unavailable";
-    document.getElementById("peakDivision").textContent = "";
-    document.getElementById("peakMMR").textContent = "—";
-    document.getElementById("peakMatches").textContent = "—";
-    document.getElementById("peakStreak").textContent = "—";
-
-    document.getElementById("peakEmblem").replaceChildren(
-      rankBadgeImage(0)
-    );
+    updateFeaturedFallback(sorted);
   }
 
   updateRewards(data);
 }
 
-async function loadStats() {
+const loadingStartedAt = performance.now();
+let initialLoadFinished = false;
+
+async function finishInitialLoading() {
+  if (initialLoadFinished) return;
+
+  initialLoadFinished = true;
+
+  const minimumDuration = 2500;
+  const elapsed = performance.now() - loadingStartedAt;
+  const remaining = Math.max(0, minimumDuration - elapsed);
+
+  if (remaining > 0) {
+    await new Promise(resolve => setTimeout(resolve, remaining));
+  }
+
+  const loader = document.getElementById("loadingScreen");
+
+  if (loader) {
+    loader.classList.add("loader-hidden");
+  }
+}
+
+async function loadStats(initial = false) {
   const button = document.getElementById("refresh");
   const status = document.getElementById("status");
   const error = document.getElementById("error");
@@ -1307,10 +1656,16 @@ async function loadStats() {
     status.textContent = "Statistics unavailable. Try refreshing.";
   } finally {
     button.disabled = false;
+
+    if (initial) {
+      await finishInitialLoading();
+    }
   }
 }
 
-document.getElementById("refresh").addEventListener("click", loadStats);
+document.getElementById("refresh").addEventListener("click", () => {
+  loadStats(false);
+});
 
 document.getElementById("additionalButton").addEventListener("click", () => {
   const section = document.getElementById("additionalModes");
@@ -1325,7 +1680,7 @@ document.getElementById("additionalButton").addEventListener("click", () => {
     : "＋ Additional game modes";
 });
 
-loadStats();
+loadStats(true);
 </script>
 
 </body>
@@ -1350,8 +1705,7 @@ func main() {
 	mux.HandleFunc("GET /", dashboardHandler)
 	mux.HandleFunc("GET /stats", dashboardHandler)
 
-	// Serve the actual Rocket League PNG rank badges.
-	// Put the badges folder beside the application's working directory.
+	// Serve the Rocket League PNG rank badges.
 	mux.Handle(
 		"GET /badges/",
 		http.StripPrefix(
@@ -1454,23 +1808,51 @@ func main() {
 		}
 
 		app.mu.Lock()
-		defer app.mu.Unlock()
 
 		if err := app.ensureAuthLocked(); err != nil {
+			app.mu.Unlock()
 			writeJSON(w, 503, map[string]string{"error": err.Error()})
 			return
 		}
 
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
-		defer cancel()
 
 		result, err := app.rpc.GetPlayerSkill(ctx, rlapi.PlayerID(playerID))
+
+		cancel()
+		app.mu.Unlock()
+
 		if err != nil {
 			writeJSON(w, 502, map[string]string{"error": err.Error()})
 			return
 		}
 
-		writeJSON(w, 200, result)
+		// Save and retrieve historical peaks outside the authentication lock.
+		peaks := recordAndLoadPeaks(playerID, result.Skills)
+
+		// Preserve the SDK's original response and add HistoricalPeaks.
+		raw, err := json.Marshal(result)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "Could not encode player statistics"})
+			return
+		}
+
+		var response map[string]json.RawMessage
+
+		if err := json.Unmarshal(raw, &response); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "Could not prepare player statistics"})
+			return
+		}
+
+		peaksJSON, err := json.Marshal(peaks)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "Could not encode historical peaks"})
+			return
+		}
+
+		response["HistoricalPeaks"] = peaksJSON
+
+		writeJSON(w, 200, response)
 	})
 
 	mux.HandleFunc("GET /get-rank", func(w http.ResponseWriter, r *http.Request) {
