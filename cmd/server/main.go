@@ -318,149 +318,495 @@ const dashboardHTML = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#10131d">
+<meta name="theme-color" content="#161318">
 <title>Rocket League Stats</title>
+
 <style>
 :root {
   color-scheme: dark;
-  --bg: #10131d;
-  --panel: #191e2b;
-  --border: #30394d;
-  --text: #f3f5fa;
-  --muted: #9ba8bd;
-  --accent: #58a6ff;
+  --bg: #161318;
+  --panel: #211C24;
+  --panel2: #29212B;
+  --border: #4A3842;
+  --text: #F7F1EE;
+  --muted: #9D8D99;
+  --accent: #E5B2BD;
+  --accent-dark: #161318;
 }
-* { box-sizing: border-box; }
+
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse at 50% -20%, #49313f 0%, transparent 55%),
+    var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: Inter, "Plus Jakarta Sans",
+    -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
+
 main {
-  width: min(1100px, 100%);
+  width: min(1050px, 100%);
   margin: auto;
-  padding: 28px 18px 50px;
+  padding: 35px 20px 60px;
 }
+
 header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 25px;
+  text-align: center;
+  margin-bottom: 28px;
+  position: relative;
 }
-h1 { margin: 0; font-size: clamp(25px, 5vw, 36px); }
-.subtitle { color: var(--muted); margin-top: 7px; font-size: 14px; }
-button {
-  background: var(--accent);
-  color: #081321;
-  border: 0;
-  border-radius: 10px;
-  padding: 12px 17px;
-  font-weight: 750;
-  font-size: 14px;
-  cursor: pointer;
-  min-height: 44px;
+
+h1 {
+  font-size: clamp(24px, 5vw, 36px);
+  letter-spacing: .13em;
+  margin: 0;
+  font-weight: 850;
 }
-button:disabled { opacity: .55; cursor: wait; }
-.status {
+
+.subtitle {
   color: var(--muted);
   font-size: 13px;
-  margin: 12px 0 20px;
+  margin-top: 9px;
 }
-.reward {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 26px;
+
+.header-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
 }
-.reward-box, .card {
-  background: var(--panel);
+
+button {
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 18px;
+  min-height: 44px;
+  font-weight: 750;
+  cursor: pointer;
+  font-size: 13px;
+  transition: opacity .2s, transform .2s;
+}
+
+button:active {
+  transform: scale(.97);
+}
+
+button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.primary-btn {
+  background: var(--accent);
+  color: var(--accent-dark);
+}
+
+.secondary-btn {
+  background: var(--panel2);
   border: 1px solid var(--border);
-  border-radius: 15px;
+  color: var(--text);
 }
-.reward-box { padding: 17px; }
-.label {
+
+.status {
+  text-align: center;
   color: var(--muted);
   font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: .08em;
+  margin: 15px 0 22px;
 }
-.value { font-size: 25px; font-weight: 800; margin-top: 8px; }
-h2 { font-size: 19px; margin: 28px 0 13px; }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 13px;
-}
-.card { padding: 17px; min-width: 0; }
-.card-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  align-items: flex-start;
-}
-.playlist { font-size: 12px; color: var(--muted); }
-.rank { font-size: 20px; font-weight: 800; margin-top: 6px; }
-.mmr { font-size: 26px; font-weight: 850; margin-top: 15px; }
-.mmr small { color: var(--muted); font-size: 12px; font-weight: 500; }
-.stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  border-top: 1px solid var(--border);
-  margin-top: 15px;
-  padding-top: 13px;
-}
-.stat-value { font-weight: 700; margin-top: 5px; overflow-wrap: anywhere; }
-.stat-label { color: var(--muted); font-size: 11px; }
+
 .error {
   background: #48252b;
   border: 1px solid #a34b58;
   color: #ffdce0;
   padding: 14px;
   border-radius: 10px;
-  margin: 15px 0;
+  margin-bottom: 18px;
+  font-size: 13px;
 }
-footer {
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 28px 0 13px;
+}
+
+.section-heading h2 {
+  font-size: 15px;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.section-heading span {
+  height: 1px;
+  flex: 1;
+  background: var(--border);
+}
+
+.card {
+  background: linear-gradient(145deg, #29212B, #211C24);
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  padding: 20px;
+  min-width: 0;
+}
+
+.featured {
+  position: relative;
+  overflow: hidden;
+  padding: 25px;
+  border-color: #765461;
+  background:
+    radial-gradient(ellipse at 100% 0%, #69445355, transparent 55%),
+    linear-gradient(135deg, #30232E, #211C24 75%);
+}
+
+.featured::after {
+  content: "✿";
+  position: absolute;
+  right: 20px;
+  top: 10px;
+  font-size: 100px;
+  color: #E5B2BD;
+  opacity: .07;
+  pointer-events: none;
+}
+
+.featured-label {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+
+.featured-content {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 18px;
+  position: relative;
+  z-index: 1;
+}
+
+.rank-emblem {
+  width: 82px;
+  height: 82px;
+  border-radius: 20px;
+  flex-shrink: 0;
+  background: #392C37;
+  border: 1px solid #765461;
+  display: grid;
+  place-items: center;
+  font-size: 29px;
+}
+
+.featured-mode {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.featured-rank {
+  font-size: clamp(23px, 5vw, 33px);
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.featured-division {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 5px;
+}
+
+.featured-mmr {
+  font-size: 28px;
+  font-weight: 900;
+  margin-top: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.featured-mmr small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.featured-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  margin-top: 22px;
+  padding-top: 17px;
+  position: relative;
+  z-index: 1;
+}
+
+.stat-label {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+
+.stat-value {
+  font-size: 16px;
+  font-weight: 800;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.mode-card {
+  padding: 18px;
+}
+
+.mode-top {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.mode-emblem {
+  width: 53px;
+  height: 53px;
+  border-radius: 13px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: #392C37;
+  border: 1px solid var(--border);
+  font-size: 21px;
+}
+
+.mode-name {
   color: var(--muted);
   font-size: 12px;
-  text-align: center;
-  margin-top: 35px;
+  margin-bottom: 5px;
 }
-@media (max-width: 560px) {
-  main { padding: 22px 13px 40px; }
-  .grid { grid-template-columns: 1fr; }
-  .reward { grid-template-columns: 1fr 1fr; }
+
+.mode-rank {
+  font-size: 18px;
+  font-weight: 850;
+}
+
+.mode-division {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.mode-mmr {
+  font-size: 25px;
+  font-weight: 900;
+  margin-top: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mode-mmr small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.mode-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+  border-top: 1px solid var(--border);
+  margin-top: 15px;
+  padding-top: 14px;
+}
+
+.mode-stats .stat-value {
+  font-size: 14px;
+}
+
+.additional-area {
+  text-align: center;
+  margin-top: 18px;
+}
+
+.additional-grid {
+  margin-top: 15px;
+  text-align: left;
+}
+
+.additional-grid[hidden] {
+  display: none;
+}
+
+.reward-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 25px;
+}
+
+.reward-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 15px;
+}
+
+.reward-box .stat-value {
+  font-size: 23px;
+}
+
+footer {
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 38px;
+  line-height: 1.8;
+}
+
+@media(max-width: 600px) {
+  main {
+    padding: 27px 13px 45px;
+  }
+
+  .mode-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .featured {
+    padding: 20px;
+  }
+
+  .featured-content {
+    gap: 14px;
+  }
+
+  .rank-emblem {
+    width: 68px;
+    height: 68px;
+  }
+
+  .featured-stats {
+    gap: 7px;
+  }
+
+  .stat-value {
+    font-size: 14px;
+  }
+}
+
+@media(prefers-reduced-motion: no-preference) {
+  .card {
+    animation: appear .45s ease both;
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 }
 </style>
 </head>
+
 <body>
 <main>
+
 <header>
-  <div>
-    <h1>Rocket League Stats</h1>
-    <div class="subtitle">Player statistics and competitive playlists</div>
+  <h1>ROCKET LEAGUE STATS</h1>
+  <div class="subtitle">Competitive profile · Midnight Sakura</div>
+
+  <div class="header-actions">
+    <button class="primary-btn" id="refresh" type="button">
+      ↻ Refresh stats
+    </button>
   </div>
-  <button id="refresh" type="button">Refresh stats</button>
 </header>
 
 <div class="status" id="status">Loading player statistics...</div>
 <div id="error"></div>
 
-<section id="rewards" class="reward" hidden></section>
+<div class="section-heading">
+  <h2>Current highest rank</h2>
+  <span></span>
+</div>
 
-<h2>Competitive playlists</h2>
-<section id="playlists" class="grid"></section>
+<section class="card featured" id="featured">
+  <div class="featured-label">Highest currently detected rank</div>
+
+  <div class="featured-content">
+    <div class="rank-emblem" id="peakEmblem">✦</div>
+
+    <div>
+      <div class="featured-mode" id="peakMode">Loading...</div>
+      <div class="featured-rank" id="peakRank">—</div>
+      <div class="featured-division" id="peakDivision"></div>
+      <div class="featured-mmr">
+        <span id="peakMMR">—</span>
+        <small>MMR</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="featured-stats">
+    <div>
+      <div class="stat-label">Matches played</div>
+      <div class="stat-value" id="peakMatches">—</div>
+    </div>
+    <div>
+      <div class="stat-label">Win streak</div>
+      <div class="stat-value" id="peakStreak">—</div>
+    </div>
+    <div>
+      <div class="stat-label">Playlist ID</div>
+      <div class="stat-value" id="peakPlaylist">—</div>
+    </div>
+  </div>
+</section>
+
+<div class="section-heading">
+  <h2>Main competitive modes</h2>
+  <span></span>
+</div>
+
+<section class="mode-grid" id="mainModes"></section>
+
+<div class="additional-area">
+  <button class="secondary-btn" id="additionalButton" type="button">
+    ＋ Additional game modes
+  </button>
+
+  <section class="mode-grid additional-grid" id="additionalModes" hidden></section>
+</div>
+
+<section class="reward-grid" id="rewards" hidden></section>
 
 <footer>
-  Data provided by the Rocket League API.
-  <br>Refresh to retrieve the latest available statistics.
+  Live competitive statistics from Rocket League.<br>
+  Historical peak tracking will be added separately.
 </footer>
+
 </main>
 
 <script>
+const PLAYER_ID =
+  "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0";
+
 const rankNames = [
   "Unranked",
   "Bronze I", "Bronze II", "Bronze III",
@@ -479,108 +825,254 @@ const playlistNames = {
   13: "3v3 Standard"
 };
 
-function number(value, decimals) {
+const mainPlaylistIDs = [10, 11, 13];
+
+const modeIcons = {
+  10: "⚔",
+  11: "✦",
+  13: "♛"
+};
+
+function getNumber(value) {
   const n = Number(value);
-  if (!Number.isFinite(n)) return "—";
-  return n.toFixed(decimals === undefined ? 0 : decimals);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function formatNumber(value) {
+  return getNumber(value).toLocaleString();
 }
 
 function rankName(tier) {
   const t = Number(tier);
-  return Number.isInteger(t) && t >= 0 && t < rankNames.length
-    ? rankNames[t]
-    : "Unknown rank";
+
+  if (!Number.isInteger(t) || t < 0 || t >= rankNames.length) {
+    return "Unknown rank";
+  }
+
+  return rankNames[t];
 }
 
-function divisionName(division) {
+function divisionName(skill) {
+  const tier = Number(skill.Tier);
+  const division = Number(skill.Division);
+
+  if (tier === 0 || tier === 22) return "";
+
   const names = ["I", "II", "III", "IV"];
-  const d = Number(division);
-  return Number.isInteger(d) && d >= 0 && d < 4
-    ? "Div " + names[d]
-    : "";
+
+  if (!Number.isInteger(division) || division < 0 || division > 3) {
+    return "";
+  }
+
+  return "Division " + names[division];
 }
 
 function displayMMR(skill) {
-  const internal = Number(skill.MMR);
-  if (!Number.isFinite(internal)) return "—";
-  return String(Math.round(internal * 20 + 100));
+  const mmr = Number(skill.MMR);
+
+  if (!Number.isFinite(mmr)) return "—";
+
+  return Math.round(mmr * 20 + 100).toLocaleString();
 }
 
 function playlistName(id) {
   return playlistNames[id] || ("Playlist " + id);
 }
 
-function element(tag, className, content) {
+function createElement(tag, className, text) {
   const node = document.createElement(tag);
+
   if (className) node.className = className;
-  if (content !== undefined) node.textContent = content;
+
+  if (text !== undefined) {
+    node.textContent = String(text);
+  }
+
   return node;
 }
 
 function makeStat(label, value) {
-  const wrapper = element("div");
-  wrapper.appendChild(element("div", "stat-label", label));
-  wrapper.appendChild(element("div", "stat-value", value));
+  const wrapper = createElement("div");
+  wrapper.appendChild(createElement("div", "stat-label", label));
+  wrapper.appendChild(createElement("div", "stat-value", value));
   return wrapper;
 }
 
-function makeCard(skill) {
-  const card = element("article", "card");
-  const top = element("div", "card-top");
-  const left = element("div");
+function getRankScore(skill) {
+  return (
+    getNumber(skill.Tier) * 1000000 +
+    getNumber(skill.Division) * 10000 +
+    getNumber(skill.MMR)
+  );
+}
 
-  left.appendChild(element("div", "playlist", playlistName(skill.Playlist)));
-  left.appendChild(element("div", "rank", rankName(skill.Tier)));
+function makeModeCard(skill) {
+  const card = createElement("article", "card mode-card");
+  const top = createElement("div", "mode-top");
 
-  const division = Number(skill.Tier) === 0 || Number(skill.Tier) === 22
-    ? ""
-    : divisionName(skill.Division);
+  const icon = createElement(
+    "div",
+    "mode-emblem",
+    modeIcons[skill.Playlist] || "✦"
+  );
+
+  const details = createElement("div");
+
+  details.appendChild(
+    createElement("div", "mode-name", playlistName(skill.Playlist))
+  );
+
+  details.appendChild(
+    createElement("div", "mode-rank", rankName(skill.Tier))
+  );
+
+  const division = divisionName(skill);
 
   if (division) {
-    left.appendChild(element("div", "playlist", division));
+    details.appendChild(
+      createElement("div", "mode-division", division)
+    );
   }
 
-  top.appendChild(left);
+  top.appendChild(icon);
+  top.appendChild(details);
   card.appendChild(top);
 
-  const mmr = element("div", "mmr");
+  const mmr = createElement("div", "mode-mmr");
   mmr.appendChild(document.createTextNode(displayMMR(skill) + " "));
-  mmr.appendChild(element("small", "", "MMR"));
+  mmr.appendChild(createElement("small", "", "MMR"));
+
   card.appendChild(mmr);
 
-  const stats = element("div", "stats");
+  const stats = createElement("div", "mode-stats");
 
-  stats.appendChild(makeStat("Win streak", number(skill.WinStreak)));
-  stats.appendChild(makeStat("Matches played", number(skill.MatchesPlayed)));
-  stats.appendChild(makeStat("Placement matches", number(skill.PlacementMatchesPlayed)));
-  stats.appendChild(makeStat("Mu", number(skill.Mu, 2)));
-  stats.appendChild(makeStat("Sigma", number(skill.Sigma, 3)));
+  stats.appendChild(
+    makeStat("Matches played", formatNumber(skill.MatchesPlayed))
+  );
+
+  stats.appendChild(
+    makeStat("Win streak", formatNumber(skill.WinStreak))
+  );
 
   card.appendChild(stats);
+
   return card;
 }
 
-function showRewards(level, wins) {
+function updateFeatured(skill) {
+  document.getElementById("peakMode").textContent =
+    playlistName(skill.Playlist);
+
+  document.getElementById("peakRank").textContent =
+    rankName(skill.Tier);
+
+  document.getElementById("peakDivision").textContent =
+    divisionName(skill);
+
+  document.getElementById("peakMMR").textContent =
+    displayMMR(skill);
+
+  document.getElementById("peakMatches").textContent =
+    formatNumber(skill.MatchesPlayed);
+
+  document.getElementById("peakStreak").textContent =
+    formatNumber(skill.WinStreak);
+
+  document.getElementById("peakPlaylist").textContent =
+    skill.Playlist;
+}
+
+function updateRewards(data) {
   const rewards = document.getElementById("rewards");
+
+  if (!data || !data.RewardLevels) {
+    rewards.hidden = true;
+    return;
+  }
+
   rewards.replaceChildren();
 
-  rewards.appendChild(makeRewardBox("Season reward level", level));
-  rewards.appendChild(makeRewardBox("Season level wins", wins));
+  const level = data.RewardLevels.SeasonLevel;
+  const wins = data.RewardLevels.SeasonLevelWins;
+
+  const levelBox = createElement("div", "reward-box");
+  levelBox.appendChild(
+    createElement("div", "stat-label", "Season reward level")
+  );
+  levelBox.appendChild(
+    createElement("div", "stat-value", formatNumber(level))
+  );
+
+  const winsBox = createElement("div", "reward-box");
+  winsBox.appendChild(
+    createElement("div", "stat-label", "Season level wins")
+  );
+  winsBox.appendChild(
+    createElement("div", "stat-value", formatNumber(wins))
+  );
+
+  rewards.appendChild(levelBox);
+  rewards.appendChild(winsBox);
   rewards.hidden = false;
 }
 
-function makeRewardBox(label, value) {
-  const box = element("div", "reward-box");
-  box.appendChild(element("div", "label", label));
-  box.appendChild(element("div", "value", number(value)));
-  return box;
+function renderSkills(skills, data) {
+  const mainModes = document.getElementById("mainModes");
+  const additionalModes = document.getElementById("additionalModes");
+
+  mainModes.replaceChildren();
+  additionalModes.replaceChildren();
+
+  const sorted = skills.slice().sort(
+    (a, b) => Number(a.Playlist) - Number(b.Playlist)
+  );
+
+  const mainSkills = [];
+  const additionalSkills = [];
+
+  sorted.forEach(skill => {
+    if (mainPlaylistIDs.includes(Number(skill.Playlist))) {
+      mainSkills.push(skill);
+    } else {
+      additionalSkills.push(skill);
+    }
+  });
+
+  const ranked = sorted
+    .filter(skill => Number(skill.Tier) > 0)
+    .sort((a, b) => getRankScore(b) - getRankScore(a));
+
+  if (ranked.length > 0) {
+    updateFeatured(ranked[0]);
+  } else if (sorted.length > 0) {
+    updateFeatured(sorted[0]);
+  }
+
+  mainSkills.forEach(skill => {
+    mainModes.appendChild(makeModeCard(skill));
+  });
+
+  additionalSkills.forEach(skill => {
+    additionalModes.appendChild(makeModeCard(skill));
+  });
+
+  const additionalButton = document.getElementById("additionalButton");
+
+  if (additionalSkills.length === 0) {
+    additionalButton.hidden = true;
+  } else {
+    additionalButton.hidden = false;
+    additionalButton.textContent =
+      "＋ Additional game modes (" + additionalSkills.length + ")";
+  }
+
+  updateRewards(data);
 }
 
 async function loadStats() {
   const button = document.getElementById("refresh");
   const status = document.getElementById("status");
   const error = document.getElementById("error");
-  const playlists = document.getElementById("playlists");
 
   button.disabled = true;
   status.textContent = "Fetching player statistics...";
@@ -588,13 +1080,19 @@ async function loadStats() {
 
   try {
     const response = await fetch(
-      "/get-skills?playerId=" +
-      encodeURIComponent("Epic|db7d4a06fec3433bb3d2248a5c28ba10|0"),
+      "/get-skills?playerId=" + encodeURIComponent(PLAYER_ID),
       { cache: "no-store" }
     );
 
     if (!response.ok) {
-      throw new Error("API returned HTTP " + response.status);
+      let message = "API returned HTTP " + response.status;
+
+      try {
+        const body = await response.json();
+        if (body.error) message = body.error;
+      } catch (_) {}
+
+      throw new Error(message);
     }
 
     const data = await response.json();
@@ -603,28 +1101,21 @@ async function loadStats() {
       throw new Error("The API response did not contain a Skills list.");
     }
 
-    playlists.replaceChildren();
-
-    const skills = data.Skills.slice().sort(
-      (a, b) => Number(a.Playlist) - Number(b.Playlist)
-    );
-
-    skills.forEach(skill => playlists.appendChild(makeCard(skill)));
-
-    if (data.RewardLevels) {
-      showRewards(
-        data.RewardLevels.SeasonLevel,
-        data.RewardLevels.SeasonLevelWins
-      );
-    }
+    renderSkills(data.Skills, data);
 
     status.textContent =
-      "Loaded " + skills.length + " playlists · Updated " +
-      new Date().toLocaleTimeString();
+      "Updated " + new Date().toLocaleTimeString() +
+      " · " + data.Skills.length + " playlists loaded";
+
   } catch (err) {
     error.appendChild(
-      element("div", "error", "Could not load statistics: " + err.message)
+      createElement(
+        "div",
+        "error",
+        "Could not load statistics: " + err.message
+      )
     );
+
     status.textContent = "Statistics unavailable. Try refreshing.";
   } finally {
     button.disabled = false;
@@ -632,8 +1123,23 @@ async function loadStats() {
 }
 
 document.getElementById("refresh").addEventListener("click", loadStats);
+
+document.getElementById("additionalButton").addEventListener("click", () => {
+  const section = document.getElementById("additionalModes");
+  const button = document.getElementById("additionalButton");
+
+  const opening = section.hidden;
+
+  section.hidden = !opening;
+
+  button.textContent = opening
+    ? "− Hide additional game modes"
+    : "＋ Additional game modes";
+});
+
 loadStats();
 </script>
+
 </body>
 </html>`
 
