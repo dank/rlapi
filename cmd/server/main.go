@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"log"
@@ -538,6 +539,77 @@ func themeUnlockHandler(limiter *unlockLimiter) http.HandlerFunc {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Steam profile (display name + avatar for the dashboard header)
+// ---------------------------------------------------------------------------
+
+const (
+	steamProfileID       = "76561198841328944"
+	defaultProfileName   = "SQQP JR."
+	defaultProfileAvatar = "https://avatars.fastly.steamstatic.com/0ff7d5dfc5c1241a2ba30e49a36cfcc87426a366_full.jpg"
+)
+
+type profileInfo struct {
+	Name   string `json:"name"`
+	Avatar string `json:"avatar"`
+}
+
+var (
+	profileMu      sync.Mutex
+	profileCache   = profileInfo{Name: defaultProfileName, Avatar: defaultProfileAvatar}
+	profileFetched time.Time
+	steamClient    = &http.Client{Timeout: 8 * time.Second}
+)
+
+func fetchSteamProfile() (profileInfo, error) {
+	resp, err := steamClient.Get("https://steamcommunity.com/profiles/" + steamProfileID + "/?xml=1")
+	if err != nil {
+		return profileInfo{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return profileInfo{}, fmt.Errorf("steam returned HTTP %d", resp.StatusCode)
+	}
+
+	var doc struct {
+		Name   string `xml:"steamID"`
+		Avatar string `xml:"avatarFull"`
+	}
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&doc); err != nil {
+		return profileInfo{}, err
+	}
+
+	name := strings.TrimSpace(doc.Name)
+	avatar := strings.TrimSpace(doc.Avatar)
+	if name == "" {
+		return profileInfo{}, fmt.Errorf("steam profile has no name (is it public?)")
+	}
+	if u, err := url.Parse(avatar); err != nil || u.Scheme != "https" || !strings.HasSuffix(u.Hostname(), ".steamstatic.com") {
+		avatar = defaultProfileAvatar
+	}
+	return profileInfo{Name: name, Avatar: avatar}, nil
+}
+
+// playerProfileHandler always answers 200 with usable data: live Steam values
+// when available (cached 30 min), otherwise the last good / default values.
+func playerProfileHandler(w http.ResponseWriter, r *http.Request) {
+	profileMu.Lock()
+	defer profileMu.Unlock()
+
+	if time.Since(profileFetched) > 30*time.Minute {
+		if info, err := fetchSteamProfile(); err == nil {
+			profileCache = info
+			profileFetched = time.Now()
+		} else {
+			log.Printf("Could not refresh Steam profile: %v", err)
+			profileFetched = time.Now().Add(-25 * time.Minute) // retry in ~5 minutes
+		}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(profileCache)
+}
+
 // assetsHandler serves ./assets without directory listings.
 func assetsHandler() http.Handler {
 	files := http.StripPrefix("/assets/", http.FileServer(http.Dir("./assets")))
@@ -653,7 +725,9 @@ h1 { font-size:clamp(24px,5vw,36px); letter-spacing:.13em; margin:0; font-weight
   background:linear-gradient(145deg,var(--avatar-start),var(--panel2));
   border:1px solid var(--accent); color:var(--accent); flex-shrink:0;
 }
+.avatar { position:relative; }
 .avatar svg { width:25px; height:25px; }
+.avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
 .player-name { font-size:15px; font-weight:800; }
 .profile-meta { text-align:left; }
 .tracker-link {
@@ -942,14 +1016,15 @@ body:not(.revealed) .reveal-item { opacity:0; }
   <button class="theme-toggle" id="themeToggle" type="button" aria-haspopup="dialog">Change Theme</button>
   <div class="profile-wrap">
     <div class="card profile-card reveal-item" style="--i:1">
-      <div class="avatar" aria-label="Player avatar placeholder">
+      <div class="avatar" id="avatar">
+        <img id="avatarImg" src="https://avatars.fastly.steamstatic.com/0ff7d5dfc5c1241a2ba30e49a36cfcc87426a366_full.jpg" alt="Player avatar" referrerpolicy="no-referrer" onerror="this.style.display='none'">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="12" cy="8" r="4" fill="currentColor" opacity=".9"/>
           <path d="M4 21c0-4.2 3.4-7 8-7s8 2.8 8 7" fill="currentColor" opacity=".65"/>
         </svg>
       </div>
       <div class="profile-meta">
-        <div class="player-name">Unknown</div>
+        <div class="player-name" id="playerName">SQQP JR.</div>
         <div class="subtitle">Competitive profile</div>
       </div>
     </div>
@@ -1435,7 +1510,22 @@ async function loadStats(initial=false) {
   }
 }
 
+async function loadProfile() {
+  try {
+    const response=await fetch("/player-profile",{cache:"default"});
+    if(!response.ok) return;
+    const info=await response.json();
+    if(info.name) document.getElementById("playerName").textContent=info.name;
+    if(info.avatar) {
+      const img=document.getElementById("avatarImg");
+      img.style.display="";
+      img.src=info.avatar;
+    }
+  } catch (_) { /* keep the built-in name and avatar */ }
+}
+
 initAppearance();
+loadProfile();
 document.getElementById("refresh").addEventListener("click",()=>loadStats(false));
 loadStats(true);
 </script>
@@ -1460,6 +1550,7 @@ func main() {
 
 	mux.HandleFunc("GET /", dashboardHandler)
 	mux.HandleFunc("GET /stats", dashboardHandler)
+	mux.HandleFunc("GET /player-profile", playerProfileHandler)
 
 	mux.Handle("GET /badges/", http.StripPrefix(
 		"/badges/",
