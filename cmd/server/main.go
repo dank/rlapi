@@ -69,8 +69,6 @@ type App struct {
 	refreshToken string
 	accessToken  string
 	accountID    string
-	deviceID     string
-	deviceSecret string
 	expiresAt    time.Time
 	authState    string
 	authError    string
@@ -130,84 +128,11 @@ func bridge(method, token string) ([]byte, error) {
 	return data, nil
 }
 
-type AuthBridgeData struct {
-	RefreshToken    string `json:"refresh_token"`
-	AccountID       string `json:"account_id"`
-	DeviceID        string `json:"device_id"`
-	DeviceSecret    string `json:"device_secret"`
-	EpicRefreshToken string `json:"epic_refresh_token"`
-	EOSRefreshToken  string `json:"eos_refresh_token"`
-}
-
-func getAuthFromBridge() (*AuthBridgeData, error) {
-	data, err := bridge(http.MethodGet, "")
-	if err != nil {
-		return nil, err
-	}
-
-	var authData AuthBridgeData
-	if err := json.Unmarshal(data, &authData); err != nil {
-		return nil, fmt.Errorf("could not parse saved authentication: %w", err)
-	}
-
-	// Support the EOS-specific field if refresh_token is empty.
-	if authData.RefreshToken == "" {
-		authData.RefreshToken = authData.EOSRefreshToken
-	}
-
-	return &authData, nil
-}
-
 func saveToken(token string) error {
 	_, err := bridge(http.MethodPost, token)
 	return err
 }
 
-func saveDeviceCredentials(accountID, deviceID, deviceSecret, epicRefreshToken string) error {
-	endpoint := os.Getenv("AUTH_BRIDGE_URL")
-	secret := os.Getenv("AUTH_BRIDGE_SECRET")
-
-	if endpoint == "" || secret == "" {
-		return fmt.Errorf("authentication bridge is not configured")
-	}
-
-	payload := map[string]string{
-		"account_id":         accountID,
-		"device_id":          deviceID,
-		"device_secret":      deviceSecret,
-		"epic_refresh_token": epicRefreshToken,
-	}
-
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
-
-	req, err := http.NewRequest(
-		http.MethodPost,
-		endpoint,
-		strings.NewReader(string(data)),
-	)
-	if err != nil {
-		return err
-	}
-
-	req.Header.Set("Authorization", "Bearer "+secret)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := bridgeClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("could not save Device Auth: HTTP %d: %s", resp.StatusCode, string(body))
-	}
-
-	return nil
-}
 // peakBridge calls the authenticated /internal/peaks endpoint on the same
 // Cloudflare Worker used by the authentication bridge.
 func peakBridge(method, playerID string, payload interface{}) ([]byte, error) {
@@ -350,9 +275,6 @@ func (a *App) acceptToken(token *rlapi.EOSTokenResponse) error {
 		return err
 	}
 
-	log.Printf("EOS refresh token expires in: %d seconds", token.RefreshExpiresIn)
-    log.Printf("EOS refresh token expires at: %s", token.RefreshExpiresAt)
-
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -368,227 +290,78 @@ func (a *App) acceptToken(token *rlapi.EOSTokenResponse) error {
 	}
 	return a.connectLocked()
 }
-// restoreDeviceAuth restores Epic authentication using saved device credentials.
-func (a *App) restoreDeviceAuth(accountID, deviceID, deviceSecret string) error {
-	if accountID == "" || deviceID == "" || deviceSecret == "" {
-		return fmt.Errorf("incomplete Epic Device Auth credentials")
-	}
 
-	device := &rlapi.EpicDeviceAuth{
-		AccountID:    accountID,
-		DeviceID:    deviceID,
-		DeviceSecret: deviceSecret,
-	}
-
-	epicToken, err := a.egs.AuthenticateWithDeviceAuth(device)
+func (a *App) restoreAuth() {
+	data, err := bridge(http.MethodGet, "")
 	if err != nil {
-		return fmt.Errorf("Epic Device Auth failed: %w", err)
-	}
-
-	if epicToken.AccessToken == "" {
-		return fmt.Errorf("Epic returned an empty access token")
-	}
-
-	exchangeCode, err := a.egs.GetExchangeCode(epicToken.AccessToken)
-	if err != nil {
-		return fmt.Errorf("failed to get EOS exchange code: %w", err)
-	}
-
-	eosToken, err := a.egs.ExchangeEOSToken(exchangeCode)
-	if err != nil {
-		return fmt.Errorf("failed to exchange EOS token: %w", err)
-	}
-
-	if err := a.acceptToken(eosToken); err != nil {
-		return fmt.Errorf("failed to connect to Rocket League: %w", err)
-	}
-
-	a.mu.Lock()
-	a.accountID = accountID
-	a.deviceID = deviceID
-	a.deviceSecret = deviceSecret
-	a.mu.Unlock()
-
-	return nil
-}
-
-// setAuthFailure records an authentication failure.
-func setAuthFailure(app *App, err error) {
-	app.mu.Lock()
-	app.authState = "failed"
-
-	if err != nil {
-		app.authError = err.Error()
-	} else {
-		app.authError = "Unknown authentication error"
-	}
-
-	app.mu.Unlock()
-
-	if err != nil {
-		log.Printf("Epic authentication failed: %v", err)
-	}
-}
-
-func refreshEOSFromBridge() (*rlapi.EOSTokenResponse, error) {
-	endpoint := os.Getenv("AUTH_BRIDGE_URL")
-	secret := os.Getenv("AUTH_BRIDGE_SECRET")
-
-	if endpoint == "" {
-		return nil, fmt.Errorf("AUTH_BRIDGE_URL is not configured")
-	}
-
-	if secret == "" {
-		return nil, fmt.Errorf("AUTH_BRIDGE_SECRET is not configured")
-	}
-
-	endpoint = strings.TrimSuffix(
-		strings.TrimRight(endpoint, "/"),
-		"/internal/auth",
-	)
-
-	endpoint += "/internal/refresh"
-
-	req, err := http.NewRequest(
-		http.MethodPost,
-		endpoint,
-		strings.NewReader("{}"),
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Set("Authorization", "Bearer "+secret)
-	req.Header.Set("Content-Type", "application/json")
-
-	client := &http.Client{
-		Timeout: 35 * time.Second,
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("Cloudflare refresh request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf(
-			"Cloudflare refresh failed (HTTP %d): %s",
-			resp.StatusCode,
-			string(body),
-		)
+		log.Printf("Could not load saved authentication: %v", err)
+		return
 	}
 
 	var result struct {
-		Success bool                   `json:"success"`
-		Token   rlapi.EOSTokenResponse `json:"token"`
-		Error   string                 `json:"error"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		log.Println("Could not parse saved authentication")
+		return
+	}
+	if result.RefreshToken == "" {
+		log.Println("No saved Epic authentication")
+		return
 	}
 
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("invalid Cloudflare response: %w", err)
+	token, err := a.egs.RefreshEOSToken(result.RefreshToken)
+	if err != nil {
+		log.Printf("Saved authentication could not be refreshed: %v", err)
+		return
+	}
+	if err := a.acceptToken(token); err != nil {
+		log.Printf("Could not connect to PsyNet: %v", err)
+		return
 	}
 
-	if !result.Success {
-		return nil, fmt.Errorf("Cloudflare refresh failed: %s", result.Error)
-	}
-
-	if result.Token.AccessToken == "" ||
-		result.Token.RefreshToken == "" {
-		return nil, fmt.Errorf("Cloudflare returned incomplete EOS tokens")
-	}
-
-	return &result.Token, nil
-}
-
-func (a *App) restoreAuth() {
-	authData, err := getAuthFromBridge()
-
-	if err == nil && authData != nil {
-
-		// First, try restoring persistent Epic Device Auth credentials.
-		if authData.AccountID != "" &&
-			authData.DeviceID != "" &&
-			authData.DeviceSecret != "" {
-
-			if err := a.restoreDeviceAuth(
-				authData.AccountID,
-				authData.DeviceID,
-				authData.DeviceSecret,
-			); err == nil {
-				log.Println("Epic authentication restored using Device Auth")
-				return
-			} else {
-				log.Printf("Device Auth restoration failed: %v", err)
-			}
-		}
-
-		// Restore using Cloudflare's centralized EOS refresh.
-		if authData.RefreshToken != "" {
-			token, err := refreshEOSFromBridge()
-
-			if err == nil {
-				if err := a.acceptToken(token); err == nil {
-					log.Println("Epic authentication restored using Cloudflare EOS refresh")
-					return
-				} else {
-					log.Printf("Failed to accept EOS token: %v", err)
-				}
-			} else {
-				log.Printf("Cloudflare EOS restoration failed: %v", err)
-			}
-		}
-
-	} else if err != nil {
-		log.Printf("Could not retrieve saved authentication: %v", err)
-	}
-
-	log.Println("No valid saved authentication found")
+	a.mu.Lock()
+	a.authState = "authenticated"
+	a.authError = ""
+	a.mu.Unlock()
+	log.Println("Epic authentication restored")
 }
 
 func (a *App) ensureAuthLocked() error {
+	if a.refreshToken == "" {
+		return fmt.Errorf("Epic authentication required")
+	}
 
-	// Refresh through Cloudflare when the access token
-	// expires in less than five minutes.
 	if time.Until(a.expiresAt) < 5*time.Minute {
-
-		token, err := refreshEOSFromBridge()
+		token, err := a.egs.RefreshEOSToken(a.refreshToken)
 		if err != nil {
+			return err
+		}
+		if token.RefreshToken == "" {
+			return fmt.Errorf("Epic returned an empty refresh token")
+		}
+		if err := saveToken(token.RefreshToken); err != nil {
 			return err
 		}
 
 		a.refreshToken = token.RefreshToken
 		a.accessToken = token.AccessToken
 		a.accountID = token.AccountID
-
-		a.expiresAt = time.Now().Add(
-			time.Duration(token.ExpiresIn) * time.Second,
-		)
+		a.expiresAt = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
 
 		if token.ExpiresAt != "" {
-			if parsed, err := time.Parse(
-				time.RFC3339,
-				token.ExpiresAt,
-			); err == nil {
+			if parsed, err := time.Parse(time.RFC3339, token.ExpiresAt); err == nil {
 				a.expiresAt = parsed
 			}
 		}
-
 		if err := a.connectLocked(); err != nil {
 			return err
 		}
 	}
 
-	// Reconnect if Rocket League RPC is disconnected.
 	if a.rpc == nil || !a.rpc.IsConnected() {
 		return a.connectLocked()
 	}
-
 	return nil
 }
 
@@ -639,16 +412,16 @@ const dashboardHTML = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#080D18">
+<meta name="theme-color" content="#161318">
 <title>Rocket League Stats</title>
 <style>
 :root {
   color-scheme: dark;
-  --bg:#080D18; --panel:#111B2B; --panel2:#17263A; --border:#294563;
-  --text:#EDF5FF; --muted:#91A9C4; --accent:#58A9FF; --accent-dark:#07111F;
-  --glow:#102D50; --feature-glow:#2476C755; --avatar-start:#1C4168;
-  --loader-bg:#080D18; --loader-accent:#58A9FF; --loader-muted:#91A9C4;
-  --loader-ring:#294563;
+  --bg:#161318; --panel:#211C24; --panel2:#29212B; --border:#4A3842;
+  --text:#F7F1EE; --muted:#9D8D99; --accent:#E5B2BD; --accent-dark:#161318;
+  --glow:#49313f; --feature-glow:#69445355; --avatar-start:#48333f;
+  --loader-bg:#161318; --loader-accent:#E5B2BD; --loader-muted:#9D8D99;
+  --loader-ring:#765461;
 }
 * { box-sizing:border-box; }
 body {
@@ -707,7 +480,7 @@ button:disabled { opacity:.55; cursor:wait; }
     linear-gradient(135deg,var(--panel2),var(--panel) 75%);
 }
 .featured::after {
-  content:var(--featured-mark,""); position:absolute; right:20px; top:10px; font-size:100px;
+  content:"â¿"; position:absolute; right:20px; top:10px; font-size:100px;
   color:var(--accent); opacity:.07; pointer-events:none;
 }
 .featured-label { color:var(--accent); font-size:11px; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
@@ -738,12 +511,20 @@ button:disabled { opacity:.55; cursor:wait; }
 .mode-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; border-top:1px solid var(--border); margin-top:15px; padding-top:14px; }
 .mode-stats .stat-value { font-size:14px; }
 .unavailable { color:var(--muted); font-size:13px; margin-top:15px; }
-.theme-toggle {
-  position:absolute; left:0; top:0; min-height:42px; padding:0 15px;
-  border:1px solid var(--border); border-radius:9px; background:var(--panel2);
-  color:var(--text); font-size:11px; font-weight:850; letter-spacing:.06em;
+.appearance {
+  width:min(620px,100%); margin:16px auto 0; text-align:left;
+  background:var(--panel); border:1px solid var(--border); border-radius:12px;
 }
-.theme-toggle:hover { border-color:var(--accent); color:var(--accent); }
+.appearance summary { cursor:pointer; padding:13px 15px; color:var(--text); font-size:12px; font-weight:800; }
+.appearance-content { padding:0 15px 15px; display:grid; grid-template-columns:1fr 1fr; gap:13px; }
+.setting { min-width:0; }
+.setting label { display:block; color:var(--muted); font-size:11px; margin-bottom:7px; }
+.setting select { width:100%; min-height:42px; border-radius:9px; padding:8px 10px; border:1px solid var(--border); background:var(--panel2); color:var(--text); font-size:13px; }
+.color-row { display:flex; gap:8px; align-items:center; }
+.color-row input[type=color] { width:44px; height:38px; padding:2px; border:1px solid var(--border); border-radius:8px; background:var(--panel2); }
+.custom-colors { display:flex; gap:13px; flex-wrap:wrap; grid-column:1/-1; }
+.custom-colors[hidden] { display:none !important; }
+.custom-color { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:11px; }
 footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px; line-height:1.8; }
 
 /* Independently configurable initial loading screen. */
@@ -778,8 +559,7 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
 @keyframes pulseRing { 0% { transform:scale(.35); opacity:0; } 35% { opacity:.8; } 100% { transform:scale(1); opacity:0; } }
 @media(max-width:700px) {
   main { padding:27px 13px 45px; }
-  header { padding:54px 0 0; }
-  .theme-toggle { top:0; left:0; }
+  header { padding:0; }
   .tracker-link { position:static; margin-top:15px; }
   .header-actions { margin-top:13px; }
   .mode-grid { grid-template-columns:1fr; }
@@ -788,6 +568,9 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
   .rank-emblem { width:78px; height:78px; }
   .featured-stats { gap:7px; }
   .stat-value { font-size:14px; }
+}
+@media(max-width:420px) {
+  .appearance-content { grid-template-columns:1fr; }
 }
 @media(prefers-reduced-motion:reduce) {
   #loadingScreen,.loader-flower,.loader-spinner,.loader-pulse span,.loader-orbit::after { animation:none !important; transition:none !important; }
@@ -799,8 +582,8 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
 </style>
 </head>
 <body>
-<div id="loadingScreen" role="status" aria-live="polite" data-loader-theme="blue">
-  <div class="loader-flower" aria-hidden="true">&#10022;</div>
+<div id="loadingScreen" role="status" aria-live="polite" data-loader-theme="sakura">
+  <div class="loader-flower" aria-hidden="true">â¿</div>
   <div class="loader-spinner" aria-hidden="true"></div>
   <div class="loader-pulse" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="loader-orbit" aria-hidden="true"></div>
@@ -811,7 +594,6 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
 <main>
 <header>
   <h1>ROCKET LEAGUE STATS</h1>
-  <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to blue theme">SAKURA THEME</button>
   <div class="profile-row">
     <div class="avatar" aria-label="Player avatar placeholder">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -823,18 +605,52 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
   </div>
   <div class="subtitle">Competitive profile</div>
   <a class="tracker-link" href="https://rocketleague.tracker.network/rocket-league/profile/epic/db7d4a06fec3433bb3d2248a5c28ba10/overview" target="_blank" rel="noopener noreferrer">
-    Tracker.gg Stats <span aria-hidden="true">&#8599;</span>
+    Tracker.gg Stats <span aria-hidden="true">â</span>
   </a>
   <div class="header-actions">
-    <button class="primary-btn" id="refresh" type="button">&#8635; Refresh stats</button>
+    <button class="primary-btn" id="refresh" type="button">â» Refresh stats</button>
   </div>
 
+  <details class="appearance">
+    <summary>Appearance settings Â· Website & loading screen</summary>
+    <div class="appearance-content">
+      <div class="setting">
+        <label for="themeSelect">Website theme</label>
+        <select id="themeSelect">
+          <option value="sakura">Midnight Sakura</option>
+          <option value="midnight">Midnight</option>
+          <option value="light">Light</option>
+          <option value="ocean">Ocean</option>
+          <option value="emerald">Emerald</option>
+          <option value="custom">Custom colors</option>
+        </select>
+      </div>
+      <div class="setting">
+        <label for="loaderSelect">Loading screen</label>
+        <select id="loaderSelect">
+          <option value="sakura">Sakura flower</option>
+          <option value="minimal">Minimal spinner</option>
+          <option value="pulse">Pulse rings</option>
+          <option value="orbit">Orbit animation</option>
+          <option value="custom">Custom colors</option>
+        </select>
+      </div>
+      <div class="custom-colors" id="websiteCustomColors" hidden>
+        <div class="custom-color">Website background <input id="customBg" type="color" value="#161318" aria-label="Website background color"></div>
+        <div class="custom-color">Website accent <input id="customAccent" type="color" value="#E5B2BD" aria-label="Website accent color"></div>
+      </div>
+      <div class="custom-colors" id="loaderCustomColors" hidden>
+        <div class="custom-color">Loader background <input id="customLoaderBg" type="color" value="#161318" aria-label="Loading screen background color"></div>
+        <div class="custom-color">Loader accent <input id="customLoaderAccent" type="color" value="#E5B2BD" aria-label="Loading screen accent color"></div>
+      </div>
+    </div>
+  </details>
 </header>
 
 <div class="section-heading"><h2>Season rewards</h2><span></span></div>
 <section class="reward-grid" id="rewards">
-  <div class="reward-box"><div class="stat-label">Season reward level</div><div class="stat-value" id="rewardLevel">&#8212;</div></div>
-  <div class="reward-box"><div class="stat-label">Reward-level wins</div><div class="stat-value" id="rewardWins">&#8212;</div></div>
+  <div class="reward-box"><div class="stat-label">Season reward level</div><div class="stat-value" id="rewardLevel">â</div></div>
+  <div class="reward-box"><div class="stat-label">Reward-level wins</div><div class="stat-value" id="rewardWins">â</div></div>
   <div class="reward-note">Reward-level wins are a separate API field, not your total match wins.</div>
 </section>
 
@@ -848,15 +664,15 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
     <div class="rank-emblem" id="peakEmblem"></div>
     <div>
       <div class="featured-mode" id="peakMode">Loading...</div>
-      <div class="featured-rank" id="peakRank">&#8212;</div>
+      <div class="featured-rank" id="peakRank">â</div>
       <div class="featured-division" id="peakDivision"></div>
-      <div class="featured-mmr"><span id="peakMMR">&#8212;</span> <small>MMR</small></div>
+      <div class="featured-mmr"><span id="peakMMR">â</span> <small>MMR</small></div>
       <div class="featured-record" id="peakRecord">Waiting for historical records...</div>
     </div>
   </div>
   <div class="featured-stats">
-    <div><div class="stat-label">Current matches played</div><div class="stat-value" id="peakMatches">&#8212;</div></div>
-    <div><div class="stat-label">Current win streak</div><div class="stat-value" id="peakStreak">&#8212;</div></div>
+    <div><div class="stat-label">Current matches played</div><div class="stat-value" id="peakMatches">â</div></div>
+    <div><div class="stat-label">Current win streak</div><div class="stat-value" id="peakStreak">â</div></div>
   </div>
 </section>
 
@@ -902,55 +718,111 @@ const THEMES = {
     text:"#F7F1EE",muted:"#9D8D99",accent:"#E5B2BD",accentDark:"#161318",
     glow:"#49313f",featureGlow:"#69445355",avatarStart:"#48333f"
   },
-  blue: {
-    bg:"#080D18",panel:"#111B2B",panel2:"#17263A",border:"#294563",
-    text:"#EDF5FF",muted:"#91A9C4",accent:"#58A9FF",accentDark:"#07111F",
-    glow:"#102D50",featureGlow:"#2476C755",avatarStart:"#1C4168"
+  midnight: {
+    bg:"#0D0F17",panel:"#171A25",panel2:"#202536",border:"#343B52",
+    text:"#F0F2FA",muted:"#929BB2",accent:"#A99BFF",accentDark:"#10111B",
+    glow:"#29264d",featureGlow:"#6656b044",avatarStart:"#34305b"
+  },
+  light: {
+    bg:"#F2F1F5",panel:"#FFFFFF",panel2:"#E8E6ED",border:"#D2CEDA",
+    text:"#24202B",muted:"#716B7A",accent:"#A64D76",accentDark:"#FFFFFF",
+    glow:"#E9C8D9",featureGlow:"#DCAACB55",avatarStart:"#E5D2DE"
+  },
+  ocean: {
+    bg:"#0C1720",panel:"#142633",panel2:"#1B3443",border:"#315365",
+    text:"#ECF8FC",muted:"#91ACB9",accent:"#70D6E8",accentDark:"#09202A",
+    glow:"#17485a",featureGlow:"#2C91A755",avatarStart:"#245064"
+  },
+  emerald: {
+    bg:"#101914",panel:"#19251E",panel2:"#223329",border:"#3B5947",
+    text:"#F0F7F0",muted:"#9CB1A1",accent:"#9AD6A7",accentDark:"#102016",
+    glow:"#254A31",featureGlow:"#5A9A6655",avatarStart:"#2A4934"
   }
 };
-const defaultPrefs = {theme:"blue"};
+const LOADER_THEMES = {
+  sakura:{bg:"#161318",accent:"#E5B2BD",muted:"#9D8D99",ring:"#765461",glow:"#49313f"},
+  minimal:{bg:"#101116",accent:"#E8E8F0",muted:"#9B9BA8",ring:"#454552",glow:"#28283B"},
+  pulse:{bg:"#101820",accent:"#70D6E8",muted:"#9CBAC4",ring:"#315365",glow:"#17485a"},
+  orbit:{bg:"#11120F",accent:"#A8DFAE",muted:"#9EAD9F",ring:"#45664B",glow:"#254A31"}
+};
+
+const defaultPrefs = {
+  theme:"sakura", loader:"sakura",
+  customBg:"#161318", customAccent:"#E5B2BD",
+  customLoaderBg:"#161318", customLoaderAccent:"#E5B2BD"
+};
 let prefs = {...defaultPrefs};
+
 function readPrefs() {
   try {
-    const saved=JSON.parse(localStorage.getItem("rlStatsAppearanceV2")||"null");
-    if(saved && (saved.theme==="sakura" || saved.theme==="blue")) prefs.theme=saved.theme;
+    const saved = JSON.parse(localStorage.getItem("rlStatsAppearance") || "null");
+    if (saved && typeof saved === "object") prefs = {...defaultPrefs,...saved};
   } catch (_) {}
 }
 function savePrefs() {
-  try { localStorage.setItem("rlStatsAppearanceV2",JSON.stringify(prefs)); } catch (_) {}
+  try { localStorage.setItem("rlStatsAppearance",JSON.stringify(prefs)); } catch (_) {}
 }
 function setVars(values) {
-  const root=document.documentElement;
-  Object.keys(values).forEach(key=>root.style.setProperty(key,values[key]));
+  const root = document.documentElement;
+  Object.keys(values).forEach(key => root.style.setProperty(key,values[key]));
 }
 function applyTheme(name) {
-  const selected=name==="blue"?"blue":"sakura";
-  prefs.theme=selected;
-  const t=THEMES[selected];
+  const selected = THEMES[name] ? name : "sakura";
+  prefs.theme = name;
+  const t = THEMES[selected];
   setVars({
     "--bg":t.bg,"--panel":t.panel,"--panel2":t.panel2,"--border":t.border,
     "--text":t.text,"--muted":t.muted,"--accent":t.accent,"--accent-dark":t.accentDark,
-    "--glow":t.glow,"--feature-glow":t.featureGlow,"--avatar-start":t.avatarStart,
-    "--loader-bg":t.bg,"--loader-accent":t.accent,"--loader-muted":t.muted,
-    "--loader-ring":t.border,"--loader-glow":t.glow,
-    "--featured-mark":selected==="sakura"?"'\\\\273F'":"''"
+    "--glow":t.glow,"--feature-glow":t.featureGlow,"--avatar-start":t.avatarStart
   });
-  const flower=document.querySelector(".loader-flower");
-  if(flower) flower.textContent=selected==="blue"?"\u2726":"\u273F";
-  const button=document.getElementById("themeToggle");
-  if(button) {
-    button.textContent=selected==="sakura"?"SAKURA THEME":"BLUE THEME";
-    button.setAttribute("aria-label",selected==="sakura"?"Switch to blue theme":"Switch to sakura theme");
+  if (name === "custom") {
+    setVars({"--bg":prefs.customBg,"--accent":prefs.customAccent});
   }
-  const loading=document.getElementById("loadingScreen");
-  if(loading) loading.dataset.loaderTheme=selected;
+  document.getElementById("websiteCustomColors").hidden = name !== "custom";
+  document.getElementById("themeSelect").value = name;
+  savePrefs();
+}
+function applyLoader(name) {
+  const selected = LOADER_THEMES[name] ? name : "sakura";
+  prefs.loader = name;
+  const t = LOADER_THEMES[selected];
+  const custom = name === "custom";
+  setVars({
+    "--loader-bg":custom ? prefs.customLoaderBg : t.bg,
+    "--loader-accent":custom ? prefs.customLoaderAccent : t.accent,
+    "--loader-muted":t.muted,
+    "--loader-ring":t.ring,
+    "--loader-glow":custom ? prefs.customLoaderBg : t.glow
+  });
+  document.getElementById("loadingScreen").dataset.loaderTheme =
+    custom ? "sakura" : selected;
+  document.getElementById("loaderCustomColors").hidden = !custom;
+  document.getElementById("loaderSelect").value = name;
   savePrefs();
 }
 function initAppearance() {
   readPrefs();
+  document.getElementById("customBg").value = prefs.customBg;
+  document.getElementById("customAccent").value = prefs.customAccent;
+  document.getElementById("customLoaderBg").value = prefs.customLoaderBg;
+  document.getElementById("customLoaderAccent").value = prefs.customLoaderAccent;
   applyTheme(prefs.theme);
-  document.getElementById("themeToggle").addEventListener("click",()=>{
-    applyTheme(prefs.theme==="sakura"?"blue":"sakura");
+  applyLoader(prefs.loader);
+
+  document.getElementById("themeSelect").addEventListener("change",e => applyTheme(e.target.value));
+  document.getElementById("loaderSelect").addEventListener("change",e => applyLoader(e.target.value));
+
+  document.getElementById("customBg").addEventListener("input",e => {
+    prefs.customBg=e.target.value; if(prefs.theme==="custom") applyTheme("custom"); else savePrefs();
+  });
+  document.getElementById("customAccent").addEventListener("input",e => {
+    prefs.customAccent=e.target.value; if(prefs.theme==="custom") applyTheme("custom"); else savePrefs();
+  });
+  document.getElementById("customLoaderBg").addEventListener("input",e => {
+    prefs.customLoaderBg=e.target.value; if(prefs.loader==="custom") applyLoader("custom"); else savePrefs();
+  });
+  document.getElementById("customLoaderAccent").addEventListener("input",e => {
+    prefs.customLoaderAccent=e.target.value; if(prefs.loader==="custom") applyLoader("custom"); else savePrefs();
   });
 }
 
@@ -1006,11 +878,11 @@ function peakDivisionName(peak) {
 }
 function displayMMR(skill) {
   const mmr=Number(skill.MMR);
-  return Number.isFinite(mmr)?Math.round(mmr*20+100).toLocaleString():"&#8212;";
+  return Number.isFinite(mmr)?Math.round(mmr*20+100).toLocaleString():"â";
 }
 function displayPeakMMR(peak) {
   const mmr=Number(peak.peak_mmr);
-  return Number.isFinite(mmr)?Math.round(mmr).toLocaleString():"&#8212;";
+  return Number.isFinite(mmr)?Math.round(mmr).toLocaleString():"â";
 }
 function playlistName(id) { return playlistNames[Number(id)]||"Competitive mode"; }
 function makeStat(label,value) {
@@ -1074,9 +946,9 @@ function updateFeatured(peak,currentSkill) {
   document.getElementById("peakDivision").textContent=peakDivisionName(peak);
   document.getElementById("peakMMR").textContent=displayPeakMMR(peak);
   document.getElementById("peakRecord").textContent=
-    (peak.season||"Season unknown")+" \u00b7 First recorded "+formatRecordedDate(peak.first_recorded_at);
-  document.getElementById("peakMatches").textContent=currentSkill?formatNumber(currentSkill.MatchesPlayed):"&#8212;";
-  document.getElementById("peakStreak").textContent=currentSkill?formatStreak(currentSkill.WinStreak):"&#8212;";
+    (peak.season||"Season unknown")+" Â· First recorded "+formatRecordedDate(peak.first_recorded_at);
+  document.getElementById("peakMatches").textContent=currentSkill?formatNumber(currentSkill.MatchesPlayed):"â";
+  document.getElementById("peakStreak").textContent=currentSkill?formatStreak(currentSkill.WinStreak):"â";
   document.getElementById("peakEmblem").replaceChildren(rankBadgeImage(Number(peak.tier)));
 }
 function updateFeaturedFallback(skills) {
@@ -1086,10 +958,10 @@ function updateFeaturedFallback(skills) {
     document.getElementById("peakMode").textContent="No rank data";
     document.getElementById("peakRank").textContent="Unavailable";
     document.getElementById("peakDivision").textContent="";
-    document.getElementById("peakMMR").textContent="&#8212;";
+    document.getElementById("peakMMR").textContent="â";
     document.getElementById("peakRecord").textContent="No historical record is available yet.";
-    document.getElementById("peakMatches").textContent="&#8212;";
-    document.getElementById("peakStreak").textContent="&#8212;";
+    document.getElementById("peakMatches").textContent="â";
+    document.getElementById("peakStreak").textContent="â";
     document.getElementById("peakEmblem").replaceChildren(rankBadgeImage(0));
     return;
   }
@@ -1105,9 +977,9 @@ function updateFeaturedFallback(skills) {
 function updateRewards(data) {
   const levels=data&&data.RewardLevels;
   document.getElementById("rewardLevel").textContent=
-    levels&&levels.SeasonLevel!==undefined?formatNumber(levels.SeasonLevel):"&#8212;";
+    levels&&levels.SeasonLevel!==undefined?formatNumber(levels.SeasonLevel):"â";
   document.getElementById("rewardWins").textContent=
-    levels&&levels.SeasonLevelWins!==undefined?formatNumber(levels.SeasonLevelWins):"&#8212;";
+    levels&&levels.SeasonLevelWins!==undefined?formatNumber(levels.SeasonLevelWins):"â";
 }
 function renderSkills(skills,data) {
   const mainModes=document.getElementById("mainModes");
@@ -1164,7 +1036,7 @@ async function loadStats(initial=false) {
     const data=await response.json();
     if(!Array.isArray(data.Skills)) throw new Error("The API response did not contain a Skills list.");
     renderSkills(data.Skills,data);
-    status.textContent="Updated "+new Date().toLocaleTimeString()+" \u00b7 "+data.Skills.length+" playlists loaded";
+    status.textContent="Updated "+new Date().toLocaleTimeString()+" Â· "+data.Skills.length+" playlists loaded";
   } catch(err) {
     error.appendChild(createElement("div","error","Could not load statistics: "+err.message));
     status.textContent="Statistics unavailable. Try refreshing.";
@@ -1191,7 +1063,7 @@ func main() {
 	mux := http.NewServeMux()
 
 	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = io.WriteString(w, dashboardHTML)
 	}
@@ -1212,249 +1084,54 @@ func main() {
 			"online": true, "authenticated": connected,
 		})
 	})
-// ==========================================
-// PERSISTENT EPIC DEVICE AUTH
-// ==========================================
 
-mux.HandleFunc("GET /auth/epic/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
-	app.mu.Lock()
-
-	if app.authState == "starting" ||
-    app.authState == "processing" {
-		app.mu.Unlock()
-		writeJSON(w, http.StatusConflict, map[string]string{
-			"error": "Another authentication process is running",
-		})
-		return
-	}
-
-	app.authState = "starting"
-	app.authError = ""
-	app.mu.Unlock()
-
-	authURL := app.egs.GetAuthURL()
-
-	if authURL == "" {
+	mux.HandleFunc("GET /auth/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
+		device, err := app.egs.AuthenticateWithDevice()
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
 		app.mu.Lock()
-		app.authState = "failed"
-		app.authError = "Could not generate Epic login URL"
+		app.device = device
+		app.authState = "awaiting_authorization"
+		app.authError = ""
 		app.mu.Unlock()
-
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "Could not generate Epic login URL",
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"verification_url": device.VerificationURI,
+			"user_code":        device.UserCode,
+			"expires_in":       device.ExpiresIn,
 		})
-		return
-	}
-
-	app.mu.Lock()
-	app.authState = "awaiting_authorization"
-	app.mu.Unlock()
-
-	writeJSON(w, http.StatusOK, map[string]string{
-		"auth_url": authURL,
-		"instructions": "Open auth_url, log in to Epic, and obtain the authorizationCode from the response.",
-	})
-}))
-
-mux.HandleFunc("POST /auth/epic/complete", adminOnly(func(w http.ResponseWriter, r *http.Request) {
-	var request struct {
-		AuthorizationCode string `json:"authorization_code"`
-	}
-
-	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
-
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "Invalid JSON request",
-		})
-		return
-	}
-
-	code := strings.TrimSpace(request.AuthorizationCode)
-	if code == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "Missing authorization_code",
-		})
-		return
-	}
-
-	app.mu.Lock()
-
-	if app.authState == "processing" {
-		app.mu.Unlock()
-		writeJSON(w, http.StatusConflict, map[string]string{
-			"error": "Authentication is already processing",
-		})
-		return
-	}
-
-	app.authState = "processing"
-	app.authError = ""
-	app.mu.Unlock()
-
-	// Exchange the authorization code for an Epic access token.
-	epicToken, err := app.egs.AuthenticateWithCode(code)
-	if err != nil {
-		setAuthFailure(app, err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{
-			"error": "Epic authorization-code exchange failed",
-		})
-		return
-	}
-
-	// Create persistent Device Auth credentials.
-	device, err := app.egs.CreateDeviceAuth(
-		epicToken.AccessToken,
-		epicToken.AccountID,
-	)
-	if err != nil {
-		setAuthFailure(app, err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{
-			"error": "Could not create Epic Device Auth credentials",
-		})
-		return
-	}
-
-	// Save the persistent credentials in Cloudflare D1.
-	if err := saveDeviceCredentials(
-		epicToken.AccountID,
-		device.DeviceID,
-		device.DeviceSecret,
-		epicToken.RefreshToken,
-	); err != nil {
-		setAuthFailure(app, err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{
-			"error": "Could not save Device Auth credentials",
-		})
-		return
-	}
-
-	// Exchange the Epic access token for the EOS token Rocket League needs.
-	exchangeCode, err := app.egs.GetExchangeCode(epicToken.AccessToken)
-	if err != nil {
-		setAuthFailure(app, err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{
-			"error": "Could not obtain EOS exchange code",
-		})
-		return
-	}
-
-	eosToken, err := app.egs.ExchangeEOSToken(exchangeCode)
-	if err != nil {
-		setAuthFailure(app, err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{
-			"error": "Could not exchange EOS token",
-		})
-		return
-	}
-
-	if err := app.acceptToken(eosToken); err != nil {
-		setAuthFailure(app, err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{
-			"error": "Could not connect to Rocket League",
-		})
-		return
-	}
-
-	app.mu.Lock()
-	app.accountID = epicToken.AccountID
-	app.deviceID = device.DeviceID
-	app.deviceSecret = device.DeviceSecret
-	app.authState = "authenticated"
-	app.authError = ""
-	app.mu.Unlock()
-
-	log.Println("Persistent Epic Device Auth successfully configured")
-
-	writeJSON(w, http.StatusOK, map[string]string{
-		"success": "true",
-		"message": "Epic Device Auth configured and Rocket League connected",
-	})
-}))
-	
-mux.HandleFunc("GET /auth/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
-    // Prevent multiple simultaneous Epic authorization sessions.
-    app.mu.Lock()
-
-    if app.authState == "starting" ||
-        app.authState == "awaiting_authorization" ||
-        app.authState == "processing" {
-
-        state := app.authState
-        app.mu.Unlock()
-
-        writeJSON(w, http.StatusConflict, map[string]string{
-            "error": "Authentication is already in progress",
-            "status": state,
-        })
-        return
-    }
-
-    app.authState = "starting"
-    app.authError = ""
-    app.mu.Unlock()
-
-    device, err := app.egs.AuthenticateWithDevice()
-    if err != nil {
-        app.mu.Lock()
-        app.authState = "failed"
-        app.authError = err.Error()
-        app.mu.Unlock()
-
-        writeJSON(w, http.StatusInternalServerError, map[string]string{
-            "error": err.Error(),
-        })
-        return
-    }
-
-    app.mu.Lock()
-    app.device = device
-    app.authState = "awaiting_authorization"
-    app.mu.Unlock()
-
-    go func() {
-        log.Println("Waiting for Epic authorization...")
-
-        token, err := app.egs.WaitForDeviceAuthorization(device)
-
-        if err == nil {
-            err = app.acceptToken(token)
-        }
-
-        app.mu.Lock()
-        defer app.mu.Unlock()
-
-        app.device = nil
-
-        if err != nil {
-            app.authState = "failed"
-            app.authError = err.Error()
-            log.Printf("Epic authorization failed: %v", err)
-            return
-        }
-
-        app.authState = "authenticated"
-        app.authError = ""
-
-        log.Println("Epic authentication successful!")
-    }()
-
-    writeJSON(w, http.StatusOK, map[string]interface{}{
-        "verification_url": device.VerificationURI,
-        "user_code": device.UserCode,
-        "expires_in": device.ExpiresIn,
-    })
-}))
+	}))
 
 	mux.HandleFunc("POST /auth/complete", adminOnly(func(w http.ResponseWriter, r *http.Request) {
-    app.mu.Lock()
-    defer app.mu.Unlock()
+		app.mu.Lock()
+		device := app.device
+		if device == nil || app.authState != "awaiting_authorization" {
+			app.mu.Unlock()
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Start authentication first"})
+			return
+		}
+		app.authState = "processing"
+		app.mu.Unlock()
 
-    writeJSON(w, http.StatusOK, map[string]string{
-        "status": app.authState,
-        "error":  app.authError,
-    })
-}))
+		go func() {
+			token, err := app.egs.WaitForDeviceAuthorization(device)
+			if err == nil {
+				err = app.acceptToken(token)
+			}
+			app.mu.Lock()
+			defer app.mu.Unlock()
+			app.device = nil
+			if err != nil {
+				app.authState = "failed"
+				app.authError = err.Error()
+				return
+			}
+			app.authState = "authenticated"
+			app.authError = ""
+		}()
+		writeJSON(w, http.StatusOK, map[string]string{"status": "processing"})
+	}))
 
 	mux.HandleFunc("GET /auth/status", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
