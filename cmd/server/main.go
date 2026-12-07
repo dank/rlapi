@@ -340,77 +340,66 @@ func (a *App) acceptToken(token *rlapi.EOSTokenResponse) error {
 	}
 	return a.connectLocked()
 }
+// restoreDeviceAuth restores Epic authentication using saved device credentials.
+func (a *App) restoreDeviceAuth(accountID, deviceID, deviceSecret string) error {
+	if accountID == "" || deviceID == "" || deviceSecret == "" {
+		return fmt.Errorf("incomplete Epic Device Auth credentials")
+	}
 
-func (a *App) restoreAuth() {
-	data, err := bridge(http.MethodGet, "")
+	device := &rlapi.EpicDeviceAuth{
+		AccountID:    accountID,
+		DeviceID:    deviceID,
+		DeviceSecret: deviceSecret,
+	}
+
+	epicToken, err := a.egs.AuthenticateWithDeviceAuth(device)
 	if err != nil {
-		log.Printf("Could not load saved authentication: %v", err)
-		return
+		return fmt.Errorf("Epic Device Auth failed: %w", err)
 	}
 
-	var result struct {
-		AccountID    string `json:"account_id"`
-		DeviceID     string `json:"device_id"`
-		DeviceSecret string `json:"device_secret"`
-		RefreshToken string `json:"refresh_token"`
+	if epicToken.AccessToken == "" {
+		return fmt.Errorf("Epic returned an empty access token")
 	}
 
-	if err := json.Unmarshal(data, &result); err != nil {
-		log.Printf("Could not parse saved authentication: %v", err)
-		return
-	}
-
-	// Try persistent Device Auth first.
-	if result.AccountID != "" &&
-		result.DeviceID != "" &&
-		result.DeviceSecret != "" {
-
-		log.Println("Attempting to restore Epic authentication using Device Auth...")
-
-		err := a.restoreDeviceAuth(
-			result.AccountID,
-			result.DeviceID,
-			result.DeviceSecret,
-		)
-
-		if err == nil {
-			a.mu.Lock()
-			a.authState = "authenticated"
-			a.authError = ""
-			a.mu.Unlock()
-
-			log.Println("Epic authentication restored using Device Auth")
-			return
-		}
-
-		log.Printf("Device Auth restoration failed: %v", err)
-	}
-
-	// Fall back to the existing EOS refresh-token method.
-	if result.RefreshToken == "" {
-		log.Println("No usable saved Epic authentication")
-		return
-	}
-
-	log.Println("Trying saved EOS refresh token...")
-
-	token, err := a.egs.RefreshEOSToken(result.RefreshToken)
+	exchangeCode, err := a.egs.GetExchangeCode(epicToken.AccessToken)
 	if err != nil {
-		log.Printf("Saved EOS authentication could not be refreshed: %v", err)
-		return
+		return fmt.Errorf("failed to get EOS exchange code: %w", err)
 	}
 
-	if err := a.acceptToken(token); err != nil {
-		log.Printf("Could not connect to PsyNet: %v", err)
-		return
+	eosToken, err := a.egs.ExchangeEOSToken(exchangeCode)
+	if err != nil {
+		return fmt.Errorf("failed to exchange EOS token: %w", err)
+	}
+
+	if err := a.acceptToken(eosToken); err != nil {
+		return fmt.Errorf("failed to connect to Rocket League: %w", err)
 	}
 
 	a.mu.Lock()
-	a.authState = "authenticated"
-	a.authError = ""
+	a.accountID = accountID
+	a.deviceID = deviceID
+	a.deviceSecret = deviceSecret
 	a.mu.Unlock()
 
-	log.Println("Epic authentication restored using EOS refresh token")
+	return nil
+}
+
+// setAuthFailure records an authentication failure.
+func setAuthFailure(app *App, err error) {
+	app.mu.Lock()
+	app.authState = "failed"
+
+	if err != nil {
+		app.authError = err.Error()
+	} else {
+		app.authError = "Unknown authentication error"
+	}
+
+	app.mu.Unlock()
+
+	if err != nil {
+		log.Printf("Epic authentication failed: %v", err)
+	}
 }
 
 func (a *App) ensureAuthLocked() error {
@@ -1078,7 +1067,9 @@ func main() {
 mux.HandleFunc("GET /auth/epic/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 	app.mu.Lock()
 
-	if app.authState == "processing" {
+	if app.authState == "starting" ||
+	app.authState == "awaiting_authorization" ||
+	app.authState == "processing" {
 		app.mu.Unlock()
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"error": "Another authentication process is running",
