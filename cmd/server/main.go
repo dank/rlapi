@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -407,34 +411,243 @@ func formatRank(skill rlapi.Skill) string {
 	return fmt.Sprintf("%s Div %s | %d MMR | WS: %+d", rank, divisionNames[skill.Division], mmr, skill.WinStreak)
 }
 
+// ---------------------------------------------------------------------------
+// Theme secret-key validation
+// ---------------------------------------------------------------------------
+
+const (
+	unlockWindow    = 10 * time.Minute // how long a failed attempt counts
+	unlockMaxPerIP  = 5                // failed attempts allowed per client in the window
+	unlockMaxGlobal = 40               // failed attempts allowed overall (backstop if IP headers are spoofed)
+)
+
+type unlockLimiter struct {
+	mu     sync.Mutex
+	perIP  map[string][]time.Time
+	global []time.Time
+}
+
+func newUnlockLimiter() *unlockLimiter {
+	return &unlockLimiter{perIP: make(map[string][]time.Time)}
+}
+
+func pruneAttempts(list []time.Time, now time.Time) []time.Time {
+	cut := 0
+	for cut < len(list) && now.Sub(list[cut]) >= unlockWindow {
+		cut++
+	}
+	return list[cut:]
+}
+
+// wait returns how long the client must wait before trying again (0 = allowed).
+func (l *unlockLimiter) wait(ip string, now time.Time) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.global = pruneAttempts(l.global, now)
+	attempts := pruneAttempts(l.perIP[ip], now)
+	if len(attempts) == 0 {
+		delete(l.perIP, ip)
+	} else {
+		l.perIP[ip] = attempts
+	}
+
+	var wait time.Duration
+	if len(attempts) >= unlockMaxPerIP {
+		wait = unlockWindow - now.Sub(attempts[0])
+	}
+	if len(l.global) >= unlockMaxGlobal {
+		if w := unlockWindow - now.Sub(l.global[0]); w > wait {
+			wait = w
+		}
+	}
+	return wait
+}
+
+func (l *unlockLimiter) fail(ip string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.perIP) > 10000 { // memory guard
+		l.perIP = make(map[string][]time.Time)
+	}
+	l.perIP[ip] = append(l.perIP[ip], now)
+	l.global = append(l.global, now)
+}
+
+func (l *unlockLimiter) reset(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.perIP, ip)
+}
+
+// clientIP prefers the proxy headers set by Cloudflare / the hosting platform.
+// Those headers can be spoofed when the app is reached directly, which is why
+// the limiter also has a global cap.
+func clientIP(r *http.Request) string {
+	if v := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); v != "" {
+		return v
+	}
+	if v := r.Header.Get("X-Forwarded-For"); v != "" {
+		return strings.TrimSpace(strings.Split(v, ",")[0])
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// themeUnlockHandler checks the submitted key against THEME_SECRET_CODE.
+// The secret never appears in the page or in any response.
+func themeUnlockHandler(limiter *unlockLimiter) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		secret := strings.TrimSpace(os.Getenv("THEME_SECRET_CODE"))
+		if secret == "" {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Theme unlock is not configured"})
+			return
+		}
+
+		ip := clientIP(r)
+		if wait := limiter.wait(ip, time.Now()); wait > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Too many attempts"})
+			return
+		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, 1024)
+		var body struct {
+			Code string `json:"code"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+			return
+		}
+
+		// Hash both values so the comparison is constant-time and length-independent.
+		given := sha256.Sum256([]byte(strings.TrimSpace(body.Code)))
+		wanted := sha256.Sum256([]byte(secret))
+		if subtle.ConstantTimeCompare(given[:], wanted[:]) != 1 {
+			limiter.fail(ip, time.Now())
+			time.Sleep(300 * time.Millisecond) // slows down guessing
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Incorrect secret key"})
+			return
+		}
+
+		limiter.reset(ip)
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}
+
+// assetsHandler serves ./assets without directory listings.
+func assetsHandler() http.Handler {
+	files := http.StripPrefix("/assets/", http.FileServer(http.Dir("./assets")))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		files.ServeHTTP(w, r)
+	})
+}
+
 const dashboardHTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#161318">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050505">
 <title>Rocket League Stats</title>
+<script>
+/* Apply the saved theme before first paint so there is no flash. */
+(function(){
+  var t="bw";
+  try{
+    if(sessionStorage.getItem("rlThemeUnlocked")==="1" && sessionStorage.getItem("rlTheme")==="kaoruko") t="kaoruko";
+  }catch(e){}
+  document.documentElement.setAttribute("data-theme",t);
+})();
+</script>
 <style>
+/* Registered colour properties let the whole palette animate between themes. */
+@property --bg { syntax:"<color>"; inherits:true; initial-value:#050505; }
+@property --panel { syntax:"<color>"; inherits:true; initial-value:#111111; }
+@property --panel2 { syntax:"<color>"; inherits:true; initial-value:#1c1c1c; }
+@property --border { syntax:"<color>"; inherits:true; initial-value:#2c2c2c; }
+@property --border-hover { syntax:"<color>"; inherits:true; initial-value:#6e6e6e; }
+@property --feature-border { syntax:"<color>"; inherits:true; initial-value:#555555; }
+@property --text { syntax:"<color>"; inherits:true; initial-value:#f4f4f4; }
+@property --muted { syntax:"<color>"; inherits:true; initial-value:#9b9b9b; }
+@property --accent { syntax:"<color>"; inherits:true; initial-value:#ffffff; }
+@property --accent-dark { syntax:"<color>"; inherits:true; initial-value:#0a0a0a; }
+@property --glow { syntax:"<color>"; inherits:true; initial-value:#1c1c1c; }
+@property --feature-glow { syntax:"<color>"; inherits:true; initial-value:#ffffff1a; }
+@property --avatar-start { syntax:"<color>"; inherits:true; initial-value:#2b2b2b; }
+@property --shadow { syntax:"<color>"; inherits:true; initial-value:#00000073; }
+@property --shadow-strong { syntax:"<color>"; inherits:true; initial-value:#000000bf; }
+
+/* Theme 1: Black & White (default) */
 :root {
-  color-scheme: dark;
-  --bg:#161318; --panel:#211C24; --panel2:#29212B; --border:#4A3842;
-  --text:#F7F1EE; --muted:#9D8D99; --accent:#E5B2BD; --accent-dark:#161318;
-  --glow:#49313f; --feature-glow:#69445355; --avatar-start:#48333f;
-  --loader-bg:#161318; --loader-accent:#E5B2BD; --loader-muted:#9D8D99;
-  --loader-ring:#765461;
+  color-scheme:dark;
+  --bg:#050505; --panel:rgba(17,17,17,.86); --panel2:rgba(28,28,28,.88);
+  --border:#2c2c2c; --border-hover:#6e6e6e; --feature-border:#555555;
+  --text:#f4f4f4; --muted:#9b9b9b; --accent:#ffffff; --accent-dark:#0a0a0a;
+  --glow:#1c1c1c; --feature-glow:rgba(255,255,255,.10); --avatar-start:#2b2b2b;
+  --shadow:rgba(0,0,0,.45); --shadow-strong:rgba(0,0,0,.75);
+  --error-bg:#2b1416; --error-border:#7a3a40; --error-text:#ffd9dc;
+  --ok-bg:#1d1d1d; --ok-border:#6e6e6e; --ok-text:#f4f4f4;
+  transition:
+    --bg 800ms ease, --panel 800ms ease, --panel2 800ms ease, --border 800ms ease,
+    --border-hover 800ms ease, --feature-border 800ms ease, --text 800ms ease,
+    --muted 800ms ease, --accent 800ms ease, --accent-dark 800ms ease, --glow 800ms ease,
+    --feature-glow 800ms ease, --avatar-start 800ms ease, --shadow 800ms ease,
+    --shadow-strong 800ms ease;
 }
+/* Theme 2: Kaoruko (unlocked with the secret key) */
+:root[data-theme="kaoruko"] {
+  color-scheme:light;
+  --bg:#fbeef0; --panel:rgba(255,248,249,.88); --panel2:rgba(253,234,239,.90);
+  --border:#ebc3cd; --border-hover:#d98ca1; --feature-border:#d79aab;
+  --text:#4b2f39; --muted:#8a6874; --accent:#b84f6d; --accent-dark:#ffffff;
+  --glow:#f8d4dc; --feature-glow:rgba(228,140,166,.30); --avatar-start:#f7d6de;
+  --shadow:rgba(184,79,109,.14); --shadow-strong:rgba(184,79,109,.30);
+  --error-bg:#ffe3e7; --error-border:#e39aa7; --error-text:#7a2a3a;
+  --ok-bg:#fff0f3; --ok-border:#d98ca1; --ok-text:#4b2f39;
+}
+
 * { box-sizing:border-box; }
+[hidden] { display:none !important; }
 body {
-  margin:0;
+  margin:0; min-height:100vh;
   background:radial-gradient(ellipse at 50% -20%,var(--glow) 0%,transparent 55%),var(--bg);
   color:var(--text);
   font-family:Inter,"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
-main { width:min(1050px,100%); margin:auto; padding:35px 20px 60px; }
+
+/* Theme artwork: two layers cross-fade when the theme changes. */
+.bg-layer {
+  position:fixed; inset:0; z-index:0; pointer-events:none; opacity:0;
+  background-repeat:no-repeat; transition:opacity 800ms ease;
+}
+.bg-bw {
+  background-image:linear-gradient(rgba(0,0,0,.38),rgba(0,0,0,.38)),url("/assets/bg-blackwhite.jpg");
+  background-size:auto,auto 100%; background-position:0 0,right bottom;
+}
+.bg-kaoruko {
+  background-image:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.16)),url("/assets/bg-kaoruko.jpg");
+  background-size:auto,cover; background-position:0 0,15% 100%;
+}
+@media(max-aspect-ratio:1/1) {
+  .bg-bw { background-size:auto,cover; background-position:0 0,center bottom; }
+}
+:root:not([data-theme="kaoruko"]) .bg-bw { opacity:1; }
+:root[data-theme="kaoruko"] .bg-kaoruko { opacity:1; }
+
+main { position:relative; z-index:1; width:min(1050px,100%); margin:auto; padding:35px 20px 60px; }
 header { text-align:center; margin-bottom:18px; position:relative; padding:0 150px; }
 h1 { font-size:clamp(24px,5vw,36px); letter-spacing:.13em; margin:0; font-weight:850; }
-.subtitle { color:var(--muted); font-size:13px; margin-top:9px; }
-.profile-row { display:flex; align-items:center; justify-content:center; gap:11px; margin-top:17px; }
+.subtitle { color:var(--muted); font-size:12px; margin-top:3px; }
+.profile-wrap { display:flex; justify-content:center; margin-top:17px; }
 .avatar {
   width:43px; height:43px; border-radius:50%; display:grid; place-items:center; overflow:hidden;
   background:linear-gradient(145deg,var(--avatar-start),var(--panel2));
@@ -442,48 +655,80 @@ h1 { font-size:clamp(24px,5vw,36px); letter-spacing:.13em; margin:0; font-weight
 }
 .avatar svg { width:25px; height:25px; }
 .player-name { font-size:15px; font-weight:800; }
+.profile-meta { text-align:left; }
 .tracker-link {
   position:absolute; right:0; top:0; display:inline-flex; align-items:center; justify-content:center;
   gap:7px; min-height:42px; padding:0 13px; border:1px solid var(--border); border-radius:10px;
   background:var(--panel2); color:var(--text); text-decoration:none; font-size:11px; font-weight:800;
-  transition:.2s;
+  transition:border-color .25s,color .25s,transform .25s;
 }
 .tracker-link:hover { border-color:var(--accent); color:var(--accent); transform:translateY(-1px); }
 .header-actions { display:flex; justify-content:center; gap:10px; margin-top:17px; }
 button {
   border:0; border-radius:10px; padding:12px 18px; min-height:44px; font-weight:750;
-  cursor:pointer; font-size:13px; transition:opacity .2s,transform .2s;
+  cursor:pointer; font-size:13px; font-family:inherit; transition:opacity .2s,transform .2s,border-color .25s,color .25s;
 }
 button:active { transform:scale(.97); }
 button:disabled { opacity:.55; cursor:wait; }
+button:focus-visible,input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .primary-btn { background:var(--accent); color:var(--accent-dark); }
+.primary-btn:hover:not(:disabled) { opacity:.88; }
 .secondary-btn { background:var(--panel2); border:1px solid var(--border); color:var(--text); }
+.secondary-btn:hover { border-color:var(--border-hover); }
+.theme-toggle {
+  position:absolute; left:0; top:0; min-height:42px; padding:0 15px;
+  border:1px solid var(--border); border-radius:10px; background:var(--panel2);
+  color:var(--text); font-size:11px; font-weight:850; letter-spacing:.06em; text-transform:uppercase;
+}
+.theme-toggle:hover { border-color:var(--accent); color:var(--accent); }
 .status { text-align:center; color:var(--muted); font-size:12px; margin:13px 0 22px; }
 .error {
-  background:#48252b; border:1px solid #a34b58; color:#ffdce0; padding:14px;
-  border-radius:10px; margin-bottom:18px; font-size:13px;
+  background:var(--error-bg); border:1px solid var(--error-border); color:var(--error-text);
+  padding:14px; border-radius:10px; margin-bottom:18px; font-size:13px;
 }
 .section-heading { display:flex; align-items:center; gap:10px; margin:28px 0 13px; }
 .section-heading h2 { font-size:15px; letter-spacing:.09em; text-transform:uppercase; margin:0; }
 .section-heading span { height:1px; flex:1; background:var(--border); }
-.card {
+
+.card, .reward-box {
   background:linear-gradient(145deg,var(--panel2),var(--panel));
-  border:1px solid var(--border); border-radius:17px; padding:20px; min-width:0;
+  border:1px solid var(--border); min-width:0;
+  box-shadow:0 6px 20px var(--shadow);
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  transition:transform .3s ease,box-shadow .3s ease,border-color .3s ease;
 }
+.card { border-radius:17px; padding:20px; }
+.profile-card { display:inline-flex; align-items:center; gap:12px; padding:10px 20px 10px 12px; border-radius:14px; }
 .reward-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.reward-box { background:var(--panel); border:1px solid var(--border); border-radius:13px; padding:15px; }
+.reward-box { border-radius:13px; padding:15px; }
 .reward-box .stat-value { font-size:23px; }
 .reward-note { color:var(--muted); font-size:11px; line-height:1.6; margin-top:10px; grid-column:1/-1; }
+@media(hover:hover) {
+  .card:hover,.reward-box:hover {
+    transform:translateY(-4px); border-color:var(--border-hover); box-shadow:0 16px 34px var(--shadow-strong);
+  }
+}
+
 .featured {
-  position:relative; overflow:hidden; padding:25px; border-color:var(--accent);
+  position:relative; overflow:hidden; padding:25px; border-color:var(--feature-border);
   background:radial-gradient(ellipse at 100% 0%,var(--feature-glow),transparent 55%),
     linear-gradient(135deg,var(--panel2),var(--panel) 75%);
 }
-.featured::after {
-  content:"\273F"; position:absolute; right:20px; top:10px; font-size:100px;
-  color:var(--accent); opacity:.07; pointer-events:none;
+.featured::before {
+  content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.08) 50%,transparent 65%);
+  transform:translateX(-130%);
 }
-.featured-label { color:var(--accent); font-size:11px; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
+/* Theme-specific decoration in the top-right corner (never affects layout). */
+.peak-art {
+  position:absolute; top:14px; right:14px; z-index:0; width:clamp(96px,16vw,160px); height:auto;
+  opacity:0; pointer-events:none; user-select:none; transition:opacity 800ms ease;
+  -webkit-mask-image:radial-gradient(ellipse closest-side,#000 55%,transparent 100%);
+  mask-image:radial-gradient(ellipse closest-side,#000 55%,transparent 100%);
+}
+:root:not([data-theme="kaoruko"]) .peak-art-bw { opacity:.14; mix-blend-mode:screen; }
+:root[data-theme="kaoruko"] .peak-art-kaoruko { opacity:.15; mix-blend-mode:multiply; }
+.featured-label { position:relative; z-index:1; color:var(--accent); font-size:11px; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
 .featured-content { display:flex; align-items:center; gap:22px; margin-top:18px; position:relative; z-index:1; }
 .rank-emblem { width:100px; height:100px; flex-shrink:0; display:grid; place-items:center; }
 .rank-emblem img { width:100%; height:100%; object-fit:contain; }
@@ -504,6 +749,7 @@ button:disabled { opacity:.55; cursor:wait; }
 .mode-top { display:flex; align-items:center; gap:13px; }
 .mode-emblem { width:65px; height:65px; flex-shrink:0; }
 .mode-emblem img { width:100%; height:100%; object-fit:contain; }
+.badge-fallback { color:var(--muted); font-size:10px; }
 .mode-name { color:var(--muted); font-size:12px; margin-bottom:5px; }
 .mode-rank { font-size:18px; font-weight:850; }
 .mode-division { color:var(--muted); font-size:11px; margin-top:3px; }
@@ -511,48 +757,121 @@ button:disabled { opacity:.55; cursor:wait; }
 .mode-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; border-top:1px solid var(--border); margin-top:15px; padding-top:14px; }
 .mode-stats .stat-value { font-size:14px; }
 .unavailable { color:var(--muted); font-size:13px; margin-top:15px; }
-.theme-toggle {
-  position:absolute; left:0; top:0; min-height:42px; padding:0 15px;
-  border:1px solid var(--border); border-radius:9px; background:var(--panel2);
-  color:var(--text); font-size:11px; font-weight:850; letter-spacing:.06em;
-}
-.theme-toggle:hover { border-color:var(--accent); color:var(--accent); }
 footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px; line-height:1.8; }
 
-/* Independently configurable initial loading screen. */
+/* Entrance animations: items stay hidden until the Katana reveal. */
+body:not(.revealed) .reveal-item { opacity:0; }
+.revealed .reveal-item {
+  animation:cardIn .7s cubic-bezier(.2,.7,.2,1) backwards;
+  animation-delay:calc(var(--i,0) * 85ms + 150ms);
+}
+.revealed .featured.reveal-item {
+  animation:featuredIn 1s cubic-bezier(.16,.8,.2,1) backwards;
+  animation-delay:calc(var(--i,0) * 85ms + 150ms);
+}
+.revealed .featured::before { animation:sheen 1.5s ease 1s both; }
+.revealed .no-enter { animation:none; }
+@keyframes cardIn { from { opacity:0; translate:0 16px; } to { opacity:1; translate:0 0; } }
+@keyframes featuredIn {
+  from { opacity:0; translate:0 26px; scale:.965; filter:blur(6px); }
+  to { opacity:1; translate:0 0; scale:1; filter:blur(0); }
+}
+@keyframes sheen { from { transform:translateX(-130%); } to { transform:translateX(130%); } }
+
+/* Theme picker / secret-key popup */
+.modal-backdrop {
+  position:fixed; inset:0; z-index:10000; display:flex; align-items:center; justify-content:center; padding:16px;
+  background:rgba(0,0,0,.5); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+  opacity:0; visibility:hidden; transition:opacity .3s ease,visibility .3s ease;
+}
+.modal-backdrop.open { opacity:1; visibility:visible; }
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  body.modal-open main,body.modal-open .bg-layer { filter:blur(8px); }
+}
+.modal-box {
+  width:min(380px,100%); padding:22px; border-radius:17px; background:var(--panel2);
+  border:1px solid var(--border-hover); color:var(--text); box-shadow:0 24px 60px rgba(0,0,0,.45);
+  transform:translateY(12px) scale(.97); transition:transform .3s ease;
+}
+.modal-backdrop.open .modal-box { transform:none; }
+.modal-box h3 { margin:0; font-size:17px; letter-spacing:.04em; }
+.modal-text { margin:8px 0 16px; color:var(--muted); font-size:13px; line-height:1.55; }
+.modal-input {
+  width:100%; min-height:46px; padding:0 14px; border-radius:10px; font-size:16px; font-family:inherit;
+  background:rgba(127,127,127,.14); border:1px solid var(--border-hover); color:var(--text);
+}
+.modal-message { margin-top:12px; padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.45;
+  background:var(--error-bg); border:1px solid var(--error-border); color:var(--error-text); }
+.modal-message.ok { background:var(--ok-bg); border-color:var(--ok-border); color:var(--ok-text); }
+.modal-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; }
+.theme-options { display:grid; gap:10px; margin-top:16px; }
+.theme-option {
+  display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:12px 14px;
+  background:rgba(127,127,127,.12); border:1px solid var(--border); color:var(--text);
+}
+.theme-option:hover { border-color:var(--border-hover); }
+.theme-option[aria-pressed="true"] { border-color:var(--accent); }
+.swatch { width:26px; height:26px; border-radius:50%; flex-shrink:0; border:1px solid rgba(127,127,127,.5); }
+.swatch-bw { background:linear-gradient(135deg,#050505 50%,#ffffff 50%); }
+.swatch-kaoruko { background:linear-gradient(135deg,#fbeef0 50%,#d98ca1 50%); }
+.shake { animation:shake .35s ease; }
+@keyframes shake { 20%,60% { transform:translateX(-6px); } 40%,80% { transform:translateX(6px); } }
+
+/* Katana loading screen (always dark, independent of the website theme). */
 #loadingScreen {
-  position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center;
-  flex-direction:column; background:radial-gradient(ellipse at 50% 40%,var(--loader-glow,#49313f) 0%,transparent 55%),var(--loader-bg);
-  transition:opacity .45s ease,visibility .45s ease;
+  position:fixed; inset:0; z-index:9999; overflow:hidden;
+  background:radial-gradient(ellipse at 50% 55%,#1a1a1a 0%,#000 62%);
+  transition:opacity .6s ease,visibility .6s ease;
 }
 #loadingScreen.loader-hidden { opacity:0; visibility:hidden; pointer-events:none; }
-.loader-flower { color:var(--loader-accent); font-size:46px; animation:flowerPulse 1.2s ease-in-out infinite; }
-.loader-spinner { width:38px; height:38px; border:3px solid var(--loader-ring); border-top-color:var(--loader-accent); border-radius:50%; margin-top:20px; animation:spin .9s linear infinite; }
-.loader-title { margin-top:23px; color:var(--loader-accent); font-size:16px; font-weight:850; letter-spacing:.15em; text-align:center; }
-.loader-subtitle { color:var(--loader-muted); font-size:12px; margin-top:9px; text-align:center; padding:0 18px; }
-.loader-pulse,.loader-orbit { display:none; width:54px; height:54px; position:relative; margin-top:15px; }
-.loader-pulse span { position:absolute; inset:0; border:2px solid var(--loader-accent); border-radius:50%; animation:pulseRing 1.5s ease-out infinite; }
-.loader-pulse span:nth-child(2) { animation-delay:.5s; }
-.loader-pulse span:nth-child(3) { animation-delay:1s; }
-.loader-orbit::before,.loader-orbit::after { content:""; position:absolute; inset:4px; border:2px solid var(--loader-ring); border-radius:50%; }
-.loader-orbit::after { inset:4px 4px 4px 4px; border-color:transparent var(--loader-accent) transparent transparent; animation:spin 1.1s linear infinite; }
-#loadingScreen[data-loader-theme="minimal"] .loader-flower { display:none; }
-#loadingScreen[data-loader-theme="minimal"] .loader-spinner { margin-top:0; }
-#loadingScreen[data-loader-theme="pulse"] .loader-flower,
-#loadingScreen[data-loader-theme="pulse"] .loader-spinner,
-#loadingScreen[data-loader-theme="orbit"] .loader-flower,
-#loadingScreen[data-loader-theme="orbit"] .loader-spinner { display:none; }
-#loadingScreen[data-loader-theme="pulse"] .loader-pulse,
-#loadingScreen[data-loader-theme="orbit"] .loader-orbit { display:block; }
-#loadingScreen[data-loader-theme="pulse"] .loader-title,
-#loadingScreen[data-loader-theme="orbit"] .loader-title { margin-top:22px; }
-@keyframes spin { to { transform:rotate(360deg); } }
-@keyframes flowerPulse { 50% { transform:scale(1.16); opacity:.65; } }
-@keyframes pulseRing { 0% { transform:scale(.35); opacity:0; } 35% { opacity:.8; } 100% { transform:scale(1); opacity:0; } }
+.katana-stage { position:absolute; inset:0; }
+.katana-beam {
+  position:absolute; left:50%; bottom:0; width:min(240px,60vw); height:100%;
+  transform-origin:50% 100%; transform:translateX(-50%) scaleY(.2);
+  background:linear-gradient(to right,transparent,rgba(255,255,255,.10) 50%,transparent);
+  -webkit-mask-image:linear-gradient(to top,#000 20%,transparent 100%);
+  mask-image:linear-gradient(to top,#000 20%,transparent 100%);
+  animation:katanaBeam 2.6s cubic-bezier(.5,0,.2,1) forwards;
+}
+.katana-mover {
+  --katana-h:min(74vh,640px);
+  position:absolute; left:50%; top:0; height:var(--katana-h); opacity:0;
+  transform:translate(-50%,80vh); transform:translate(-50%,80dvh);
+  animation:katanaRise 2.6s cubic-bezier(.5,0,.2,1) forwards,katanaFade .8s ease-out forwards;
+}
+@supports (height:1dvh) { .katana-mover { --katana-h:min(74dvh,640px); } }
+.katana-img {
+  --katana-rotate:180deg; /* 180deg = blade tip leads upward. Use 0deg for hilt-up. */
+  display:block; height:100%; width:auto; max-width:none;
+  filter:drop-shadow(0 0 10px rgba(255,255,255,.35));
+  transform:rotate(var(--katana-rotate));
+  animation:katanaSway 2.6s ease-in-out forwards;
+}
+.katana-mover.no-img { width:3px; background:linear-gradient(to bottom,#fff,rgba(255,255,255,.1)); }
+.loader-text {
+  position:absolute; left:0; right:0; z-index:2; text-align:center; padding:0 18px;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 28px);
+}
+.loader-title { color:#f4f4f4; font-size:16px; font-weight:850; letter-spacing:.2em; }
+.loader-subtitle { color:#8d8d8d; font-size:12px; margin-top:9px; }
+@keyframes katanaRise {
+  from { transform:translate(-50%,80vh); transform:translate(-50%,80dvh); }
+  to { transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
+}
+@keyframes katanaFade { from { opacity:0; } to { opacity:1; } }
+@keyframes katanaSway {
+  0% { transform:rotate(calc(var(--katana-rotate) - 6deg)); }
+  60% { transform:rotate(calc(var(--katana-rotate) + 3deg)); }
+  100% { transform:rotate(var(--katana-rotate)); }
+}
+@keyframes katanaBeam {
+  from { transform:translateX(-50%) scaleY(.2); }
+  to { transform:translateX(-50%) scaleY(.95); }
+}
+
 @media(max-width:700px) {
   main { padding:27px 13px 45px; }
   header { padding:54px 0 0; }
-  .theme-toggle { top:0; left:0; }
   .tracker-link { position:static; margin-top:15px; }
   .header-actions { margin-top:13px; }
   .mode-grid { grid-template-columns:1fr; }
@@ -561,53 +880,69 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
   .rank-emblem { width:78px; height:78px; }
   .featured-stats { gap:7px; }
   .stat-value { font-size:14px; }
+  .peak-art { top:10px; right:10px; width:100px; }
 }
 @media(prefers-reduced-motion:reduce) {
-  #loadingScreen,.loader-flower,.loader-spinner,.loader-pulse span,.loader-orbit::after { animation:none !important; transition:none !important; }
-}
-@media(prefers-reduced-motion:no-preference) {
-  .card { animation:appear .45s ease both; }
-  @keyframes appear { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+  :root { transition:none; }
+  .bg-layer,.peak-art,.modal-backdrop,.modal-box,#loadingScreen { transition-duration:.01ms; }
+  .katana-mover { animation:none; opacity:1; transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
+  .katana-beam { animation:none; transform:translateX(-50%) scaleY(.95); }
+  .katana-img { animation:none; }
+  .revealed .reveal-item,.revealed .featured.reveal-item,.revealed .featured::before,.shake { animation:none; }
+  .card,.reward-box { transition:none; }
+  .card:hover,.reward-box:hover { transform:none; }
 }
 </style>
+<noscript><style>.reveal-item{opacity:1 !important}#loadingScreen{display:none}</style></noscript>
 </head>
 <body>
-<div id="loadingScreen" role="status" aria-live="polite" data-loader-theme="sakura">
-  <div class="loader-flower" aria-hidden="true">&#10047;</div>
-  <div class="loader-spinner" aria-hidden="true"></div>
-  <div class="loader-pulse" aria-hidden="true"><span></span><span></span><span></span></div>
-  <div class="loader-orbit" aria-hidden="true"></div>
-  <div class="loader-title">ROCKET LEAGUE STATS</div>
-  <div class="loader-subtitle">Loading your competitive profile...</div>
+<div id="loadingScreen" role="status" aria-live="polite">
+  <div class="katana-stage" aria-hidden="true">
+    <div class="katana-beam"></div>
+    <div class="katana-mover" id="katanaMover">
+      <img class="katana-img" src="/assets/katana.png" alt="" decoding="async"
+        onerror="this.style.display='none';this.parentNode.classList.add('no-img')">
+    </div>
+  </div>
+  <div class="loader-text">
+    <div class="loader-title">ROCKET LEAGUE STATS</div>
+    <div class="loader-subtitle">Loading your competitive profile...</div>
+  </div>
 </div>
+
+<div class="bg-layer bg-bw" aria-hidden="true"></div>
+<div class="bg-layer bg-kaoruko" aria-hidden="true"></div>
 
 <main>
 <header>
-  <h1>ROCKET LEAGUE STATS</h1>
-  <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to blue theme">SAKURA THEME</button>
-  <div class="profile-row">
-    <div class="avatar" aria-label="Player avatar placeholder">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="8" r="4" fill="currentColor" opacity=".9"/>
-        <path d="M4 21c0-4.2 3.4-7 8-7s8 2.8 8 7" fill="currentColor" opacity=".65"/>
-      </svg>
+  <h1 class="reveal-item" style="--i:0">ROCKET LEAGUE STATS</h1>
+  <button class="theme-toggle" id="themeToggle" type="button" aria-haspopup="dialog">Change Theme</button>
+  <div class="profile-wrap">
+    <div class="card profile-card reveal-item" style="--i:1">
+      <div class="avatar" aria-label="Player avatar placeholder">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" fill="currentColor" opacity=".9"/>
+          <path d="M4 21c0-4.2 3.4-7 8-7s8 2.8 8 7" fill="currentColor" opacity=".65"/>
+        </svg>
+      </div>
+      <div class="profile-meta">
+        <div class="player-name">Unknown</div>
+        <div class="subtitle">Competitive profile</div>
+      </div>
     </div>
-    <div><div class="player-name">Unknown</div></div>
   </div>
-  <div class="subtitle">Competitive profile</div>
   <a class="tracker-link" href="https://rocketleague.tracker.network/rocket-league/profile/epic/db7d4a06fec3433bb3d2248a5c28ba10/overview" target="_blank" rel="noopener noreferrer">
     Tracker.gg Stats <span aria-hidden="true">&#8599;</span>
   </a>
   <div class="header-actions">
     <button class="primary-btn" id="refresh" type="button">&#8635; Refresh stats</button>
   </div>
-
 </header>
 
 <div class="section-heading"><h2>Season rewards</h2><span></span></div>
 <section class="reward-grid" id="rewards">
-  <div class="reward-box"><div class="stat-label">Season reward level</div><div class="stat-value" id="rewardLevel">&#8212;</div></div>
-  <div class="reward-box"><div class="stat-label">Reward-level wins</div><div class="stat-value" id="rewardWins">&#8212;</div></div>
+  <div class="reward-box reveal-item" style="--i:2"><div class="stat-label">Season reward level</div><div class="stat-value" id="rewardLevel">&#8212;</div></div>
+  <div class="reward-box reveal-item" style="--i:3"><div class="stat-label">Reward-level wins</div><div class="stat-value" id="rewardWins">&#8212;</div></div>
   <div class="reward-note">Reward-level wins are a separate API field, not your total match wins.</div>
 </section>
 
@@ -615,7 +950,9 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
 <div id="error"></div>
 
 <div class="section-heading"><h2>Historical highest rank</h2><span></span></div>
-<section class="card featured" id="featured">
+<section class="card featured reveal-item" id="featured" style="--i:4">
+  <img class="peak-art peak-art-bw" src="/assets/peak-blackwhite.png" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
+  <img class="peak-art peak-art-kaoruko" src="/assets/peak-kaoruko.png" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
   <div class="featured-label">Highest recorded competitive peak</div>
   <div class="featured-content">
     <div class="rank-emblem" id="peakEmblem"></div>
@@ -642,8 +979,37 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
 </footer>
 </main>
 
+<div class="modal-backdrop" id="themeModal" aria-hidden="true">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-label="Change theme">
+    <div id="unlockView">
+      <h3>Unlock theme</h3>
+      <p class="modal-text">Enter the secret key to unlock the Kaoruko theme.</p>
+      <form id="unlockForm" autocomplete="off" novalidate>
+        <input class="modal-input" id="secretKey" type="password" name="secret" placeholder="Secret key"
+          aria-label="Secret key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="128">
+        <div class="modal-message" id="unlockMessage" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button class="secondary-btn" id="unlockCancel" type="button">Cancel</button>
+          <button class="primary-btn" id="unlockSubmit" type="submit">Unlock</button>
+        </div>
+      </form>
+    </div>
+    <div id="pickView" hidden>
+      <h3>Choose theme</h3>
+      <div class="theme-options">
+        <button class="theme-option" type="button" data-theme-choice="bw" aria-pressed="false"><span class="swatch swatch-bw"></span>Black &amp; White</button>
+        <button class="theme-option" type="button" data-theme-choice="kaoruko" aria-pressed="false"><span class="swatch swatch-kaoruko"></span>Kaoruko</button>
+      </div>
+      <div class="modal-actions"><button class="secondary-btn" id="pickClose" type="button">Close</button></div>
+    </div>
+  </div>
+</div>
+
 <script>
 const PLAYER_ID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0";
+const DASH = "\u2014";
+const KATANA_MS = 2600; /* keep in sync with the 2.6s katana animations in the CSS */
+const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 const rankNames = [
   "Unranked",
   "Bronze I","Bronze II","Bronze III",
@@ -669,63 +1035,142 @@ const rankBadgeFiles = [
 const playlistNames = {10:"1v1 Duel",11:"2v2 Doubles",13:"3v3 Standard"};
 const mainPlaylistIDs = [10,11,13];
 
-const THEMES = {
-  sakura: {
-    bg:"#161318",panel:"#211C24",panel2:"#29212B",border:"#4A3842",
-    text:"#F7F1EE",muted:"#9D8D99",accent:"#E5B2BD",accentDark:"#161318",
-    glow:"#49313f",featureGlow:"#69445355",avatarStart:"#48333f"
-  },
-  blue: {
-    bg:"#080D18",panel:"#111B2B",panel2:"#17263A",border:"#294563",
-    text:"#EDF5FF",muted:"#91A9C4",accent:"#58A9FF",accentDark:"#07111F",
-    glow:"#102D50",featureGlow:"#2476C755",avatarStart:"#1C4168"
-  }
-};
-const defaultPrefs = {theme:"sakura"};
-let prefs = {...defaultPrefs};
-function readPrefs() {
-  try {
-    const saved=JSON.parse(localStorage.getItem("rlStatsAppearance")||"null");
-    if(saved && (saved.theme==="sakura" || saved.theme==="blue")) prefs.theme=saved.theme;
-  } catch (_) {}
-}
-function savePrefs() {
-  try { localStorage.setItem("rlStatsAppearance",JSON.stringify(prefs)); } catch (_) {}
-}
-function setVars(values) {
-  const root=document.documentElement;
-  Object.keys(values).forEach(key=>root.style.setProperty(key,values[key]));
-}
+/* ---------- Themes: Black & White (bw) and Kaoruko ---------- */
+const SESSION_UNLOCK_KEY = "rlThemeUnlocked";
+const SESSION_THEME_KEY = "rlTheme";
+const THEME_COLORS = {bw:"#050505", kaoruko:"#fbeef0"};
+
+function sessionGet(key) { try { return sessionStorage.getItem(key); } catch (_) { return null; } }
+function sessionSet(key,value) { try { sessionStorage.setItem(key,value); } catch (_) {} }
+function isUnlocked() { return sessionGet(SESSION_UNLOCK_KEY)==="1"; }
+
 function applyTheme(name) {
-  const selected=name==="blue"?"blue":"sakura";
-  prefs.theme=selected;
-  const t=THEMES[selected];
-  setVars({
-    "--bg":t.bg,"--panel":t.panel,"--panel2":t.panel2,"--border":t.border,
-    "--text":t.text,"--muted":t.muted,"--accent":t.accent,"--accent-dark":t.accentDark,
-    "--glow":t.glow,"--feature-glow":t.featureGlow,"--avatar-start":t.avatarStart,
-    "--loader-bg":t.bg,"--loader-accent":t.accent,"--loader-muted":t.muted,
-    "--loader-ring":t.border,"--loader-glow":t.glow
-  });
-  const flower=document.querySelector(".loader-flower");
-  if(flower) flower.textContent=selected==="blue"?"\u2726":"\u273F";
-  const button=document.getElementById("themeToggle");
-  if(button) {
-    button.textContent=selected==="sakura"?"SAKURA THEME":"BLUE THEME";
-    button.setAttribute("aria-label",selected==="sakura"?"Switch to blue theme":"Switch to sakura theme");
-  }
-  const loading=document.getElementById("loadingScreen");
-  if(loading) loading.dataset.loaderTheme=selected;
-  savePrefs();
-}
-function initAppearance() {
-  readPrefs();
-  applyTheme(prefs.theme);
-  document.getElementById("themeToggle").addEventListener("click",()=>{
-    applyTheme(prefs.theme==="sakura"?"blue":"sakura");
+  const next=name==="kaoruko" && isUnlocked() ? "kaoruko" : "bw";
+  document.documentElement.setAttribute("data-theme",next);
+  sessionSet(SESSION_THEME_KEY,next);
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute("content",THEME_COLORS[next]);
+  document.querySelectorAll("[data-theme-choice]").forEach(btn=>{
+    btn.setAttribute("aria-pressed",btn.getAttribute("data-theme-choice")===next?"true":"false");
   });
 }
 
+const themeModal=document.getElementById("themeModal");
+const unlockView=document.getElementById("unlockView");
+const pickView=document.getElementById("pickView");
+const unlockForm=document.getElementById("unlockForm");
+const secretKey=document.getElementById("secretKey");
+const unlockMessage=document.getElementById("unlockMessage");
+const unlockSubmit=document.getElementById("unlockSubmit");
+let lastFocus=null;
+let closeTimer=null;
+
+function showUnlockMessage(text,ok) {
+  unlockMessage.textContent=text;
+  unlockMessage.classList.toggle("ok",!!ok);
+  unlockMessage.hidden=false;
+  if(!ok && !reduceMotion) {
+    secretKey.classList.remove("shake");
+    void secretKey.offsetWidth;
+    secretKey.classList.add("shake");
+  }
+}
+function openThemeModal() {
+  clearTimeout(closeTimer);
+  lastFocus=document.activeElement;
+  const unlocked=isUnlocked();
+  unlockView.hidden=unlocked;
+  pickView.hidden=!unlocked;
+  unlockMessage.hidden=true;
+  secretKey.value="";
+  themeModal.classList.add("open");
+  themeModal.setAttribute("aria-hidden","false");
+  document.body.classList.add("modal-open");
+  setTimeout(()=>{
+    const target=unlocked?pickView.querySelector("[data-theme-choice]"):secretKey;
+    if(target) target.focus();
+  },60);
+}
+function closeThemeModal() {
+  clearTimeout(closeTimer);
+  themeModal.classList.remove("open");
+  themeModal.setAttribute("aria-hidden","true");
+  document.body.classList.remove("modal-open");
+  secretKey.value="";
+  if(lastFocus && lastFocus.focus) lastFocus.focus();
+}
+function setUnlockBusy(busy) {
+  unlockSubmit.disabled=busy;
+  unlockSubmit.textContent=busy?"Checking...":"Unlock";
+}
+async function submitSecret(event) {
+  event.preventDefault();
+  const code=secretKey.value.trim();
+  if(!code) { showUnlockMessage("Enter the secret key.",false); return; }
+  setUnlockBusy(true);
+  try {
+    const response=await fetch("/unlock-theme",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({code:code}),
+      cache:"no-store"
+    });
+    if(response.ok) {
+      sessionSet(SESSION_UNLOCK_KEY,"1");
+      secretKey.value="";
+      showUnlockMessage("Kaoruko unlocked.",true);
+      applyTheme("kaoruko");
+      closeTimer=setTimeout(closeThemeModal,800);
+      return;
+    }
+    let message="Incorrect secret key. Please try again.";
+    if(response.status===429) {
+      const seconds=Number(response.headers.get("Retry-After"))||60;
+      message="Too many attempts. Try again in "+Math.max(1,Math.ceil(seconds/60))+" min.";
+    } else if(response.status===503) {
+      message="Theme unlocking is not configured on the server.";
+    } else if(response.status!==401) {
+      message="Could not verify the key (HTTP "+response.status+").";
+    }
+    showUnlockMessage(message,false);
+    secretKey.select();
+  } catch (_) {
+    showUnlockMessage("Could not reach the server. Check your connection.",false);
+  } finally {
+    setUnlockBusy(false);
+  }
+}
+function modalFocusables() {
+  const view=isUnlocked()?pickView:unlockView;
+  return Array.prototype.slice.call(view.querySelectorAll("button,input")).filter(el=>!el.disabled&&el.offsetParent!==null);
+}
+function initAppearance() {
+  try { localStorage.removeItem("rlStatsAppearance"); } catch (_) {}
+  applyTheme(document.documentElement.getAttribute("data-theme"));
+
+  document.getElementById("themeToggle").addEventListener("click",openThemeModal);
+  document.getElementById("unlockCancel").addEventListener("click",closeThemeModal);
+  document.getElementById("pickClose").addEventListener("click",closeThemeModal);
+  unlockForm.addEventListener("submit",submitSecret);
+  document.querySelectorAll("[data-theme-choice]").forEach(btn=>{
+    btn.addEventListener("click",()=>{
+      applyTheme(btn.getAttribute("data-theme-choice"));
+      closeTimer=setTimeout(closeThemeModal,350);
+    });
+  });
+  themeModal.addEventListener("mousedown",e=>{ if(e.target===themeModal) closeThemeModal(); });
+  themeModal.addEventListener("keydown",e=>{
+    if(e.key==="Escape") { e.preventDefault(); closeThemeModal(); return; }
+    if(e.key!=="Tab") return;
+    const items=modalFocusables();
+    if(!items.length) return;
+    const first=items[0],last=items[items.length-1];
+    if(e.shiftKey && document.activeElement===first) { e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && document.activeElement===last) { e.preventDefault(); first.focus(); }
+  });
+}
+
+/* ---------- Formatting helpers ---------- */
 function getNumber(value) {
   const n=Number(value);
   return Number.isFinite(n)?n:0;
@@ -778,11 +1223,11 @@ function peakDivisionName(peak) {
 }
 function displayMMR(skill) {
   const mmr=Number(skill.MMR);
-  return Number.isFinite(mmr)?Math.round(mmr*20+100).toLocaleString():"&#8212;";
+  return Number.isFinite(mmr)?Math.round(mmr*20+100).toLocaleString():DASH;
 }
 function displayPeakMMR(peak) {
   const mmr=Number(peak.peak_mmr);
-  return Number.isFinite(mmr)?Math.round(mmr).toLocaleString():"&#8212;";
+  return Number.isFinite(mmr)?Math.round(mmr).toLocaleString():DASH;
 }
 function playlistName(id) { return playlistNames[Number(id)]||"Competitive mode"; }
 function makeStat(label,value) {
@@ -797,8 +1242,15 @@ function getRankScore(skill) {
 function getPeakScore(peak) {
   return getNumber(peak.tier)*1000000+getNumber(peak.division)*10000+getNumber(peak.peak_mmr);
 }
-function makeModeCard(skill) {
+/* Cards get a staggered entrance; re-rendered cards after the reveal skip it. */
+function prepareCard(card,index) {
+  card.classList.add("reveal-item");
+  card.style.setProperty("--i",String(5+index));
+  if(document.body.classList.contains("revealed")) card.classList.add("no-enter");
+}
+function makeModeCard(skill,index) {
   const card=createElement("article","card mode-card");
+  prepareCard(card,index);
   const top=createElement("div","mode-top");
   const icon=createElement("div","mode-emblem");
   icon.appendChild(rankBadgeImage(Number(skill.Tier)));
@@ -820,8 +1272,9 @@ function makeModeCard(skill) {
   card.appendChild(stats);
   return card;
 }
-function makeUnavailableCard(name) {
+function makeUnavailableCard(name,index) {
   const card=createElement("article","card mode-card");
+  prepareCard(card,index);
   const top=createElement("div","mode-top");
   const emblem=createElement("div","mode-emblem");
   emblem.appendChild(rankBadgeImage(0));
@@ -847,8 +1300,8 @@ function updateFeatured(peak,currentSkill) {
   document.getElementById("peakMMR").textContent=displayPeakMMR(peak);
   document.getElementById("peakRecord").textContent=
     (peak.season||"Season unknown")+" \u00b7 First recorded "+formatRecordedDate(peak.first_recorded_at);
-  document.getElementById("peakMatches").textContent=currentSkill?formatNumber(currentSkill.MatchesPlayed):"&#8212;";
-  document.getElementById("peakStreak").textContent=currentSkill?formatStreak(currentSkill.WinStreak):"&#8212;";
+  document.getElementById("peakMatches").textContent=currentSkill?formatNumber(currentSkill.MatchesPlayed):DASH;
+  document.getElementById("peakStreak").textContent=currentSkill?formatStreak(currentSkill.WinStreak):DASH;
   document.getElementById("peakEmblem").replaceChildren(rankBadgeImage(Number(peak.tier)));
 }
 function updateFeaturedFallback(skills) {
@@ -858,10 +1311,10 @@ function updateFeaturedFallback(skills) {
     document.getElementById("peakMode").textContent="No rank data";
     document.getElementById("peakRank").textContent="Unavailable";
     document.getElementById("peakDivision").textContent="";
-    document.getElementById("peakMMR").textContent="&#8212;";
+    document.getElementById("peakMMR").textContent=DASH;
     document.getElementById("peakRecord").textContent="No historical record is available yet.";
-    document.getElementById("peakMatches").textContent="&#8212;";
-    document.getElementById("peakStreak").textContent="&#8212;";
+    document.getElementById("peakMatches").textContent=DASH;
+    document.getElementById("peakStreak").textContent=DASH;
     document.getElementById("peakEmblem").replaceChildren(rankBadgeImage(0));
     return;
   }
@@ -877,9 +1330,9 @@ function updateFeaturedFallback(skills) {
 function updateRewards(data) {
   const levels=data&&data.RewardLevels;
   document.getElementById("rewardLevel").textContent=
-    levels&&levels.SeasonLevel!==undefined?formatNumber(levels.SeasonLevel):"&#8212;";
+    levels&&levels.SeasonLevel!==undefined?formatNumber(levels.SeasonLevel):DASH;
   document.getElementById("rewardWins").textContent=
-    levels&&levels.SeasonLevelWins!==undefined?formatNumber(levels.SeasonLevelWins):"&#8212;";
+    levels&&levels.SeasonLevelWins!==undefined?formatNumber(levels.SeasonLevelWins):DASH;
 }
 function renderSkills(skills,data) {
   const mainModes=document.getElementById("mainModes");
@@ -889,9 +1342,9 @@ function renderSkills(skills,data) {
   const byPlaylist=new Map();
   sorted.forEach(skill=>byPlaylist.set(Number(skill.Playlist),skill));
 
-  mainPlaylistIDs.forEach(id=>{
+  mainPlaylistIDs.forEach((id,index)=>{
     const skill=byPlaylist.get(id);
-    mainModes.appendChild(skill?makeModeCard(skill):makeUnavailableCard(playlistName(id)));
+    mainModes.appendChild(skill?makeModeCard(skill,index):makeUnavailableCard(playlistName(id),index));
   });
 
   const peaks=Array.isArray(data.HistoricalPeaks)?data.HistoricalPeaks:[];
@@ -908,15 +1361,28 @@ function renderSkills(skills,data) {
   updateRewards(data);
 }
 
-const loadingStartedAt=performance.now();
+/* ---------- Loading: the dashboard is revealed only when BOTH the Katana
+   animation has reached the top AND the first stats request has finished. ---------- */
+const katanaFinished=new Promise(resolve=>{
+  const mover=document.getElementById("katanaMover");
+  if(!mover) { resolve(); return; }
+  if(reduceMotion) { setTimeout(resolve,700); return; }
+  let done=false;
+  const finish=()=>{ if(!done) { done=true; resolve(); } };
+  mover.addEventListener("animationend",e=>{ if(e.animationName==="katanaRise") finish(); });
+  setTimeout(finish,KATANA_MS+1200); /* safety net */
+});
 let initialLoadFinished=false;
 async function finishInitialLoading() {
   if(initialLoadFinished) return;
   initialLoadFinished=true;
-  const remaining=Math.max(0,2500-(performance.now()-loadingStartedAt));
-  if(remaining>0) await new Promise(resolve=>setTimeout(resolve,remaining));
+  await katanaFinished;
   const loader=document.getElementById("loadingScreen");
-  if(loader) loader.classList.add("loader-hidden");
+  document.body.classList.add("revealed");
+  if(loader) {
+    loader.classList.add("loader-hidden");
+    loader.setAttribute("aria-hidden","true");
+  }
 }
 async function loadStats(initial=false) {
   const button=document.getElementById("refresh");
@@ -960,6 +1426,7 @@ func main() {
 	}
 	app.restoreAuth()
 
+	limiter := newUnlockLimiter()
 	mux := http.NewServeMux()
 
 	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
@@ -975,6 +1442,12 @@ func main() {
 		"/badges/",
 		http.FileServer(http.Dir("./badge")),
 	))
+
+	// Theme artwork (katana, backgrounds, peak-card decorations).
+	mux.Handle("GET /assets/", assetsHandler())
+
+	// Secret-key check for the Kaoruko theme (key lives in THEME_SECRET_CODE).
+	mux.HandleFunc("POST /unlock-theme", themeUnlockHandler(limiter))
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
