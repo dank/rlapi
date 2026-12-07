@@ -75,7 +75,6 @@ type App struct {
 	authState    string
 	authError    string
 }
-}
 
 type HistoricalPeak struct {
 	PlayerID        string  `json:"player_id"`
