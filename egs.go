@@ -15,8 +15,7 @@ const (
 	egsUserAgent    = "UELauncher/11.0.1-14907503+++Portal+Release-Live Windows/10.0.19041.1.256.64bit"
 	egsClientID     = "34a02cf8f4414e29b15921876da36f9a"
 	egsClientSecret = "daafbccc737745039dffe53d94fc76cf"
-	egsOAuthURL     = "account-public-service-prod03.ol.epicgames.com"
-
+	egsOAuthURL = "account-public-service-prod.ol.epicgames.com"
 	eosDeploymentID = "da32ae9c12ae40e8a112c52e1f17f3ba"
 	eosClientID     = "xyza7891p5D7s9R6Gm6moTHWGloerp7B"
 	eosSecret       = "Knh18du4NVlFs+3uQ+ZPpDCVto0WYf4yXP8+OcwVt1o"
@@ -98,12 +97,10 @@ func (e *EGS) GetAuthURL() string {
 
 	return loginURL + url.QueryEscape(redirectURL)
 }
-
 func (e *EGS) AuthenticateWithCode(authCode string) (*TokenResponse, error) {
 	return e.requestToken(map[string]string{
 		"grant_type": "authorization_code",
-		"code":       authCode,
-		"token_type": "eg1",
+		"code":       strings.TrimSpace(authCode),
 	})
 }
 
