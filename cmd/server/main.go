@@ -480,7 +480,7 @@ button:disabled { opacity:.55; cursor:wait; }
     linear-gradient(135deg,var(--panel2),var(--panel) 75%);
 }
 .featured::after {
-  content:"â¿"; position:absolute; right:20px; top:10px; font-size:100px;
+  content:"\273F"; position:absolute; right:20px; top:10px; font-size:100px;
   color:var(--accent); opacity:.07; pointer-events:none;
 }
 .featured-label { color:var(--accent); font-size:11px; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
@@ -511,20 +511,12 @@ button:disabled { opacity:.55; cursor:wait; }
 .mode-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; border-top:1px solid var(--border); margin-top:15px; padding-top:14px; }
 .mode-stats .stat-value { font-size:14px; }
 .unavailable { color:var(--muted); font-size:13px; margin-top:15px; }
-.appearance {
-  width:min(620px,100%); margin:16px auto 0; text-align:left;
-  background:var(--panel); border:1px solid var(--border); border-radius:12px;
+.theme-toggle {
+  position:absolute; left:0; top:0; min-height:42px; padding:0 15px;
+  border:1px solid var(--border); border-radius:9px; background:var(--panel2);
+  color:var(--text); font-size:11px; font-weight:850; letter-spacing:.06em;
 }
-.appearance summary { cursor:pointer; padding:13px 15px; color:var(--text); font-size:12px; font-weight:800; }
-.appearance-content { padding:0 15px 15px; display:grid; grid-template-columns:1fr 1fr; gap:13px; }
-.setting { min-width:0; }
-.setting label { display:block; color:var(--muted); font-size:11px; margin-bottom:7px; }
-.setting select { width:100%; min-height:42px; border-radius:9px; padding:8px 10px; border:1px solid var(--border); background:var(--panel2); color:var(--text); font-size:13px; }
-.color-row { display:flex; gap:8px; align-items:center; }
-.color-row input[type=color] { width:44px; height:38px; padding:2px; border:1px solid var(--border); border-radius:8px; background:var(--panel2); }
-.custom-colors { display:flex; gap:13px; flex-wrap:wrap; grid-column:1/-1; }
-.custom-colors[hidden] { display:none !important; }
-.custom-color { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:11px; }
+.theme-toggle:hover { border-color:var(--accent); color:var(--accent); }
 footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px; line-height:1.8; }
 
 /* Independently configurable initial loading screen. */
@@ -559,7 +551,8 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
 @keyframes pulseRing { 0% { transform:scale(.35); opacity:0; } 35% { opacity:.8; } 100% { transform:scale(1); opacity:0; } }
 @media(max-width:700px) {
   main { padding:27px 13px 45px; }
-  header { padding:0; }
+  header { padding:54px 0 0; }
+  .theme-toggle { top:0; left:0; }
   .tracker-link { position:static; margin-top:15px; }
   .header-actions { margin-top:13px; }
   .mode-grid { grid-template-columns:1fr; }
@@ -568,9 +561,6 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
   .rank-emblem { width:78px; height:78px; }
   .featured-stats { gap:7px; }
   .stat-value { font-size:14px; }
-}
-@media(max-width:420px) {
-  .appearance-content { grid-template-columns:1fr; }
 }
 @media(prefers-reduced-motion:reduce) {
   #loadingScreen,.loader-flower,.loader-spinner,.loader-pulse span,.loader-orbit::after { animation:none !important; transition:none !important; }
@@ -583,7 +573,7 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
 </head>
 <body>
 <div id="loadingScreen" role="status" aria-live="polite" data-loader-theme="sakura">
-  <div class="loader-flower" aria-hidden="true">â¿</div>
+  <div class="loader-flower" aria-hidden="true">&#10047;</div>
   <div class="loader-spinner" aria-hidden="true"></div>
   <div class="loader-pulse" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="loader-orbit" aria-hidden="true"></div>
@@ -594,6 +584,7 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
 <main>
 <header>
   <h1>ROCKET LEAGUE STATS</h1>
+  <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to blue theme">SAKURA THEME</button>
   <div class="profile-row">
     <div class="avatar" aria-label="Player avatar placeholder">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -605,52 +596,18 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
   </div>
   <div class="subtitle">Competitive profile</div>
   <a class="tracker-link" href="https://rocketleague.tracker.network/rocket-league/profile/epic/db7d4a06fec3433bb3d2248a5c28ba10/overview" target="_blank" rel="noopener noreferrer">
-    Tracker.gg Stats <span aria-hidden="true">â</span>
+    Tracker.gg Stats <span aria-hidden="true">&#8599;</span>
   </a>
   <div class="header-actions">
-    <button class="primary-btn" id="refresh" type="button">â» Refresh stats</button>
+    <button class="primary-btn" id="refresh" type="button">&#8635; Refresh stats</button>
   </div>
 
-  <details class="appearance">
-    <summary>Appearance settings Â· Website & loading screen</summary>
-    <div class="appearance-content">
-      <div class="setting">
-        <label for="themeSelect">Website theme</label>
-        <select id="themeSelect">
-          <option value="sakura">Midnight Sakura</option>
-          <option value="midnight">Midnight</option>
-          <option value="light">Light</option>
-          <option value="ocean">Ocean</option>
-          <option value="emerald">Emerald</option>
-          <option value="custom">Custom colors</option>
-        </select>
-      </div>
-      <div class="setting">
-        <label for="loaderSelect">Loading screen</label>
-        <select id="loaderSelect">
-          <option value="sakura">Sakura flower</option>
-          <option value="minimal">Minimal spinner</option>
-          <option value="pulse">Pulse rings</option>
-          <option value="orbit">Orbit animation</option>
-          <option value="custom">Custom colors</option>
-        </select>
-      </div>
-      <div class="custom-colors" id="websiteCustomColors" hidden>
-        <div class="custom-color">Website background <input id="customBg" type="color" value="#161318" aria-label="Website background color"></div>
-        <div class="custom-color">Website accent <input id="customAccent" type="color" value="#E5B2BD" aria-label="Website accent color"></div>
-      </div>
-      <div class="custom-colors" id="loaderCustomColors" hidden>
-        <div class="custom-color">Loader background <input id="customLoaderBg" type="color" value="#161318" aria-label="Loading screen background color"></div>
-        <div class="custom-color">Loader accent <input id="customLoaderAccent" type="color" value="#E5B2BD" aria-label="Loading screen accent color"></div>
-      </div>
-    </div>
-  </details>
 </header>
 
 <div class="section-heading"><h2>Season rewards</h2><span></span></div>
 <section class="reward-grid" id="rewards">
-  <div class="reward-box"><div class="stat-label">Season reward level</div><div class="stat-value" id="rewardLevel">â</div></div>
-  <div class="reward-box"><div class="stat-label">Reward-level wins</div><div class="stat-value" id="rewardWins">â</div></div>
+  <div class="reward-box"><div class="stat-label">Season reward level</div><div class="stat-value" id="rewardLevel">&#8212;</div></div>
+  <div class="reward-box"><div class="stat-label">Reward-level wins</div><div class="stat-value" id="rewardWins">&#8212;</div></div>
   <div class="reward-note">Reward-level wins are a separate API field, not your total match wins.</div>
 </section>
 
@@ -664,15 +621,15 @@ footer { text-align:center; color:var(--muted); font-size:11px; margin-top:38px;
     <div class="rank-emblem" id="peakEmblem"></div>
     <div>
       <div class="featured-mode" id="peakMode">Loading...</div>
-      <div class="featured-rank" id="peakRank">â</div>
+      <div class="featured-rank" id="peakRank">&#8212;</div>
       <div class="featured-division" id="peakDivision"></div>
-      <div class="featured-mmr"><span id="peakMMR">â</span> <small>MMR</small></div>
+      <div class="featured-mmr"><span id="peakMMR">&#8212;</span> <small>MMR</small></div>
       <div class="featured-record" id="peakRecord">Waiting for historical records...</div>
     </div>
   </div>
   <div class="featured-stats">
-    <div><div class="stat-label">Current matches played</div><div class="stat-value" id="peakMatches">â</div></div>
-    <div><div class="stat-label">Current win streak</div><div class="stat-value" id="peakStreak">â</div></div>
+    <div><div class="stat-label">Current matches played</div><div class="stat-value" id="peakMatches">&#8212;</div></div>
+    <div><div class="stat-label">Current win streak</div><div class="stat-value" id="peakStreak">&#8212;</div></div>
   </div>
 </section>
 
@@ -718,111 +675,54 @@ const THEMES = {
     text:"#F7F1EE",muted:"#9D8D99",accent:"#E5B2BD",accentDark:"#161318",
     glow:"#49313f",featureGlow:"#69445355",avatarStart:"#48333f"
   },
-  midnight: {
-    bg:"#0D0F17",panel:"#171A25",panel2:"#202536",border:"#343B52",
-    text:"#F0F2FA",muted:"#929BB2",accent:"#A99BFF",accentDark:"#10111B",
-    glow:"#29264d",featureGlow:"#6656b044",avatarStart:"#34305b"
-  },
-  light: {
-    bg:"#F2F1F5",panel:"#FFFFFF",panel2:"#E8E6ED",border:"#D2CEDA",
-    text:"#24202B",muted:"#716B7A",accent:"#A64D76",accentDark:"#FFFFFF",
-    glow:"#E9C8D9",featureGlow:"#DCAACB55",avatarStart:"#E5D2DE"
-  },
-  ocean: {
-    bg:"#0C1720",panel:"#142633",panel2:"#1B3443",border:"#315365",
-    text:"#ECF8FC",muted:"#91ACB9",accent:"#70D6E8",accentDark:"#09202A",
-    glow:"#17485a",featureGlow:"#2C91A755",avatarStart:"#245064"
-  },
-  emerald: {
-    bg:"#101914",panel:"#19251E",panel2:"#223329",border:"#3B5947",
-    text:"#F0F7F0",muted:"#9CB1A1",accent:"#9AD6A7",accentDark:"#102016",
-    glow:"#254A31",featureGlow:"#5A9A6655",avatarStart:"#2A4934"
+  blue: {
+    bg:"#080D18",panel:"#111B2B",panel2:"#17263A",border:"#294563",
+    text:"#EDF5FF",muted:"#91A9C4",accent:"#58A9FF",accentDark:"#07111F",
+    glow:"#102D50",featureGlow:"#2476C755",avatarStart:"#1C4168"
   }
 };
-const LOADER_THEMES = {
-  sakura:{bg:"#161318",accent:"#E5B2BD",muted:"#9D8D99",ring:"#765461",glow:"#49313f"},
-  minimal:{bg:"#101116",accent:"#E8E8F0",muted:"#9B9BA8",ring:"#454552",glow:"#28283B"},
-  pulse:{bg:"#101820",accent:"#70D6E8",muted:"#9CBAC4",ring:"#315365",glow:"#17485a"},
-  orbit:{bg:"#11120F",accent:"#A8DFAE",muted:"#9EAD9F",ring:"#45664B",glow:"#254A31"}
-};
-
-const defaultPrefs = {
-  theme:"sakura", loader:"sakura",
-  customBg:"#161318", customAccent:"#E5B2BD",
-  customLoaderBg:"#161318", customLoaderAccent:"#E5B2BD"
-};
+const defaultPrefs = {theme:"sakura"};
 let prefs = {...defaultPrefs};
-
 function readPrefs() {
   try {
-    const saved = JSON.parse(localStorage.getItem("rlStatsAppearance") || "null");
-    if (saved && typeof saved === "object") prefs = {...defaultPrefs,...saved};
+    const saved=JSON.parse(localStorage.getItem("rlStatsAppearance")||"null");
+    if(saved && (saved.theme==="sakura" || saved.theme==="blue")) prefs.theme=saved.theme;
   } catch (_) {}
 }
 function savePrefs() {
   try { localStorage.setItem("rlStatsAppearance",JSON.stringify(prefs)); } catch (_) {}
 }
 function setVars(values) {
-  const root = document.documentElement;
-  Object.keys(values).forEach(key => root.style.setProperty(key,values[key]));
+  const root=document.documentElement;
+  Object.keys(values).forEach(key=>root.style.setProperty(key,values[key]));
 }
 function applyTheme(name) {
-  const selected = THEMES[name] ? name : "sakura";
-  prefs.theme = name;
-  const t = THEMES[selected];
+  const selected=name==="blue"?"blue":"sakura";
+  prefs.theme=selected;
+  const t=THEMES[selected];
   setVars({
     "--bg":t.bg,"--panel":t.panel,"--panel2":t.panel2,"--border":t.border,
     "--text":t.text,"--muted":t.muted,"--accent":t.accent,"--accent-dark":t.accentDark,
-    "--glow":t.glow,"--feature-glow":t.featureGlow,"--avatar-start":t.avatarStart
+    "--glow":t.glow,"--feature-glow":t.featureGlow,"--avatar-start":t.avatarStart,
+    "--loader-bg":t.bg,"--loader-accent":t.accent,"--loader-muted":t.muted,
+    "--loader-ring":t.border,"--loader-glow":t.glow
   });
-  if (name === "custom") {
-    setVars({"--bg":prefs.customBg,"--accent":prefs.customAccent});
+  const flower=document.querySelector(".loader-flower");
+  if(flower) flower.textContent=selected==="blue"?"\u2726":"\u273F";
+  const button=document.getElementById("themeToggle");
+  if(button) {
+    button.textContent=selected==="sakura"?"SAKURA THEME":"BLUE THEME";
+    button.setAttribute("aria-label",selected==="sakura"?"Switch to blue theme":"Switch to sakura theme");
   }
-  document.getElementById("websiteCustomColors").hidden = name !== "custom";
-  document.getElementById("themeSelect").value = name;
-  savePrefs();
-}
-function applyLoader(name) {
-  const selected = LOADER_THEMES[name] ? name : "sakura";
-  prefs.loader = name;
-  const t = LOADER_THEMES[selected];
-  const custom = name === "custom";
-  setVars({
-    "--loader-bg":custom ? prefs.customLoaderBg : t.bg,
-    "--loader-accent":custom ? prefs.customLoaderAccent : t.accent,
-    "--loader-muted":t.muted,
-    "--loader-ring":t.ring,
-    "--loader-glow":custom ? prefs.customLoaderBg : t.glow
-  });
-  document.getElementById("loadingScreen").dataset.loaderTheme =
-    custom ? "sakura" : selected;
-  document.getElementById("loaderCustomColors").hidden = !custom;
-  document.getElementById("loaderSelect").value = name;
+  const loading=document.getElementById("loadingScreen");
+  if(loading) loading.dataset.loaderTheme=selected;
   savePrefs();
 }
 function initAppearance() {
   readPrefs();
-  document.getElementById("customBg").value = prefs.customBg;
-  document.getElementById("customAccent").value = prefs.customAccent;
-  document.getElementById("customLoaderBg").value = prefs.customLoaderBg;
-  document.getElementById("customLoaderAccent").value = prefs.customLoaderAccent;
   applyTheme(prefs.theme);
-  applyLoader(prefs.loader);
-
-  document.getElementById("themeSelect").addEventListener("change",e => applyTheme(e.target.value));
-  document.getElementById("loaderSelect").addEventListener("change",e => applyLoader(e.target.value));
-
-  document.getElementById("customBg").addEventListener("input",e => {
-    prefs.customBg=e.target.value; if(prefs.theme==="custom") applyTheme("custom"); else savePrefs();
-  });
-  document.getElementById("customAccent").addEventListener("input",e => {
-    prefs.customAccent=e.target.value; if(prefs.theme==="custom") applyTheme("custom"); else savePrefs();
-  });
-  document.getElementById("customLoaderBg").addEventListener("input",e => {
-    prefs.customLoaderBg=e.target.value; if(prefs.loader==="custom") applyLoader("custom"); else savePrefs();
-  });
-  document.getElementById("customLoaderAccent").addEventListener("input",e => {
-    prefs.customLoaderAccent=e.target.value; if(prefs.loader==="custom") applyLoader("custom"); else savePrefs();
+  document.getElementById("themeToggle").addEventListener("click",()=>{
+    applyTheme(prefs.theme==="sakura"?"blue":"sakura");
   });
 }
 
@@ -878,11 +778,11 @@ function peakDivisionName(peak) {
 }
 function displayMMR(skill) {
   const mmr=Number(skill.MMR);
-  return Number.isFinite(mmr)?Math.round(mmr*20+100).toLocaleString():"â";
+  return Number.isFinite(mmr)?Math.round(mmr*20+100).toLocaleString():"&#8212;";
 }
 function displayPeakMMR(peak) {
   const mmr=Number(peak.peak_mmr);
-  return Number.isFinite(mmr)?Math.round(mmr).toLocaleString():"â";
+  return Number.isFinite(mmr)?Math.round(mmr).toLocaleString():"&#8212;";
 }
 function playlistName(id) { return playlistNames[Number(id)]||"Competitive mode"; }
 function makeStat(label,value) {
@@ -946,9 +846,9 @@ function updateFeatured(peak,currentSkill) {
   document.getElementById("peakDivision").textContent=peakDivisionName(peak);
   document.getElementById("peakMMR").textContent=displayPeakMMR(peak);
   document.getElementById("peakRecord").textContent=
-    (peak.season||"Season unknown")+" Â· First recorded "+formatRecordedDate(peak.first_recorded_at);
-  document.getElementById("peakMatches").textContent=currentSkill?formatNumber(currentSkill.MatchesPlayed):"â";
-  document.getElementById("peakStreak").textContent=currentSkill?formatStreak(currentSkill.WinStreak):"â";
+    (peak.season||"Season unknown")+" \u00b7 First recorded "+formatRecordedDate(peak.first_recorded_at);
+  document.getElementById("peakMatches").textContent=currentSkill?formatNumber(currentSkill.MatchesPlayed):"&#8212;";
+  document.getElementById("peakStreak").textContent=currentSkill?formatStreak(currentSkill.WinStreak):"&#8212;";
   document.getElementById("peakEmblem").replaceChildren(rankBadgeImage(Number(peak.tier)));
 }
 function updateFeaturedFallback(skills) {
@@ -958,10 +858,10 @@ function updateFeaturedFallback(skills) {
     document.getElementById("peakMode").textContent="No rank data";
     document.getElementById("peakRank").textContent="Unavailable";
     document.getElementById("peakDivision").textContent="";
-    document.getElementById("peakMMR").textContent="â";
+    document.getElementById("peakMMR").textContent="&#8212;";
     document.getElementById("peakRecord").textContent="No historical record is available yet.";
-    document.getElementById("peakMatches").textContent="â";
-    document.getElementById("peakStreak").textContent="â";
+    document.getElementById("peakMatches").textContent="&#8212;";
+    document.getElementById("peakStreak").textContent="&#8212;";
     document.getElementById("peakEmblem").replaceChildren(rankBadgeImage(0));
     return;
   }
@@ -977,9 +877,9 @@ function updateFeaturedFallback(skills) {
 function updateRewards(data) {
   const levels=data&&data.RewardLevels;
   document.getElementById("rewardLevel").textContent=
-    levels&&levels.SeasonLevel!==undefined?formatNumber(levels.SeasonLevel):"â";
+    levels&&levels.SeasonLevel!==undefined?formatNumber(levels.SeasonLevel):"&#8212;";
   document.getElementById("rewardWins").textContent=
-    levels&&levels.SeasonLevelWins!==undefined?formatNumber(levels.SeasonLevelWins):"â";
+    levels&&levels.SeasonLevelWins!==undefined?formatNumber(levels.SeasonLevelWins):"&#8212;";
 }
 function renderSkills(skills,data) {
   const mainModes=document.getElementById("mainModes");
@@ -1036,7 +936,7 @@ async function loadStats(initial=false) {
     const data=await response.json();
     if(!Array.isArray(data.Skills)) throw new Error("The API response did not contain a Skills list.");
     renderSkills(data.Skills,data);
-    status.textContent="Updated "+new Date().toLocaleTimeString()+" Â· "+data.Skills.length+" playlists loaded";
+    status.textContent="Updated "+new Date().toLocaleTimeString()+" \u00b7 "+data.Skills.length+" playlists loaded";
   } catch(err) {
     error.appendChild(createElement("div","error","Could not load statistics: "+err.message));
     status.textContent="Statistics unavailable. Try refreshing.";
@@ -1063,7 +963,7 @@ func main() {
 	mux := http.NewServeMux()
 
 	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = io.WriteString(w, dashboardHTML)
 	}
