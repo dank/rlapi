@@ -69,9 +69,12 @@ type App struct {
 	refreshToken string
 	accessToken  string
 	accountID    string
+	deviceID     string
+	deviceSecret string
 	expiresAt    time.Time
 	authState    string
 	authError    string
+}
 }
 
 type HistoricalPeak struct {
@@ -133,6 +136,51 @@ func saveToken(token string) error {
 	return err
 }
 
+func saveDeviceCredentials(accountID, deviceID, deviceSecret, epicRefreshToken string) error {
+	endpoint := os.Getenv("AUTH_BRIDGE_URL")
+	secret := os.Getenv("AUTH_BRIDGE_SECRET")
+
+	if endpoint == "" || secret == "" {
+		return fmt.Errorf("authentication bridge is not configured")
+	}
+
+	payload := map[string]string{
+		"account_id":         accountID,
+		"device_id":          deviceID,
+		"device_secret":      deviceSecret,
+		"epic_refresh_token": epicRefreshToken,
+	}
+
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest(
+		http.MethodPost,
+		endpoint,
+		strings.NewReader(string(data)),
+	)
+	if err != nil {
+		return err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+secret)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := bridgeClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("could not save Device Auth: HTTP %d: %s", resp.StatusCode, string(body))
+	}
+
+	return nil
+}
 // peakBridge calls the authenticated /internal/peaks endpoint on the same
 // Cloudflare Worker used by the authentication bridge.
 func peakBridge(method, playerID string, payload interface{}) ([]byte, error) {
@@ -302,22 +350,57 @@ func (a *App) restoreAuth() {
 	}
 
 	var result struct {
+		AccountID    string `json:"account_id"`
+		DeviceID     string `json:"device_id"`
+		DeviceSecret string `json:"device_secret"`
 		RefreshToken string `json:"refresh_token"`
 	}
+
 	if err := json.Unmarshal(data, &result); err != nil {
-		log.Println("Could not parse saved authentication")
-		return
-	}
-	if result.RefreshToken == "" {
-		log.Println("No saved Epic authentication")
+		log.Printf("Could not parse saved authentication: %v", err)
 		return
 	}
 
-	token, err := a.egs.RefreshEOSToken(result.RefreshToken)
-	if err != nil {
-		log.Printf("Saved authentication could not be refreshed: %v", err)
+	// Try persistent Device Auth first.
+	if result.AccountID != "" &&
+		result.DeviceID != "" &&
+		result.DeviceSecret != "" {
+
+		log.Println("Attempting to restore Epic authentication using Device Auth...")
+
+		err := a.restoreDeviceAuth(
+			result.AccountID,
+			result.DeviceID,
+			result.DeviceSecret,
+		)
+
+		if err == nil {
+			a.mu.Lock()
+			a.authState = "authenticated"
+			a.authError = ""
+			a.mu.Unlock()
+
+			log.Println("Epic authentication restored using Device Auth")
+			return
+		}
+
+		log.Printf("Device Auth restoration failed: %v", err)
+	}
+
+	// Fall back to the existing EOS refresh-token method.
+	if result.RefreshToken == "" {
+		log.Println("No usable saved Epic authentication")
 		return
 	}
+
+	log.Println("Trying saved EOS refresh token...")
+
+	token, err := a.egs.RefreshEOSToken(result.RefreshToken)
+	if err != nil {
+		log.Printf("Saved EOS authentication could not be refreshed: %v", err)
+		return
+	}
+
 	if err := a.acceptToken(token); err != nil {
 		log.Printf("Could not connect to PsyNet: %v", err)
 		return
@@ -327,7 +410,8 @@ func (a *App) restoreAuth() {
 	a.authState = "authenticated"
 	a.authError = ""
 	a.mu.Unlock()
-	log.Println("Epic authentication restored")
+
+	log.Println("Epic authentication restored using EOS refresh token")
 }
 
 func (a *App) ensureAuthLocked() error {
@@ -988,7 +1072,165 @@ func main() {
 			"online": true, "authenticated": connected,
 		})
 	})
+// ==========================================
+// PERSISTENT EPIC DEVICE AUTH
+// ==========================================
 
+mux.HandleFunc("GET /auth/epic/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
+	app.mu.Lock()
+
+	if app.authState == "processing" {
+		app.mu.Unlock()
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error": "Another authentication process is running",
+		})
+		return
+	}
+
+	app.authState = "starting"
+	app.authError = ""
+	app.mu.Unlock()
+
+	authURL := app.egs.GetAuthURL()
+
+	if authURL == "" {
+		app.mu.Lock()
+		app.authState = "failed"
+		app.authError = "Could not generate Epic login URL"
+		app.mu.Unlock()
+
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "Could not generate Epic login URL",
+		})
+		return
+	}
+
+	app.mu.Lock()
+	app.authState = "awaiting_authorization"
+	app.mu.Unlock()
+
+	writeJSON(w, http.StatusOK, map[string]string{
+		"auth_url": authURL,
+		"instructions": "Open auth_url, log in to Epic, and obtain the authorizationCode from the response.",
+	})
+}))
+
+mux.HandleFunc("POST /auth/epic/complete", adminOnly(func(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		AuthorizationCode string `json:"authorization_code"`
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
+
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "Invalid JSON request",
+		})
+		return
+	}
+
+	code := strings.TrimSpace(request.AuthorizationCode)
+	if code == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "Missing authorization_code",
+		})
+		return
+	}
+
+	app.mu.Lock()
+
+	if app.authState == "processing" {
+		app.mu.Unlock()
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error": "Authentication is already processing",
+		})
+		return
+	}
+
+	app.authState = "processing"
+	app.authError = ""
+	app.mu.Unlock()
+
+	// Exchange the authorization code for an Epic access token.
+	epicToken, err := app.egs.AuthenticateWithCode(code)
+	if err != nil {
+		setAuthFailure(app, err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{
+			"error": "Epic authorization-code exchange failed",
+		})
+		return
+	}
+
+	// Create persistent Device Auth credentials.
+	device, err := app.egs.CreateDeviceAuth(
+		epicToken.AccessToken,
+		epicToken.AccountID,
+	)
+	if err != nil {
+		setAuthFailure(app, err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{
+			"error": "Could not create Epic Device Auth credentials",
+		})
+		return
+	}
+
+	// Save the persistent credentials in Cloudflare D1.
+	if err := saveDeviceCredentials(
+		epicToken.AccountID,
+		device.DeviceID,
+		device.DeviceSecret,
+		epicToken.RefreshToken,
+	); err != nil {
+		setAuthFailure(app, err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{
+			"error": "Could not save Device Auth credentials",
+		})
+		return
+	}
+
+	// Exchange the Epic access token for the EOS token Rocket League needs.
+	exchangeCode, err := app.egs.GetExchangeCode(epicToken.AccessToken)
+	if err != nil {
+		setAuthFailure(app, err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{
+			"error": "Could not obtain EOS exchange code",
+		})
+		return
+	}
+
+	eosToken, err := app.egs.ExchangeEOSToken(exchangeCode)
+	if err != nil {
+		setAuthFailure(app, err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{
+			"error": "Could not exchange EOS token",
+		})
+		return
+	}
+
+	if err := app.acceptToken(eosToken); err != nil {
+		setAuthFailure(app, err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{
+			"error": "Could not connect to Rocket League",
+		})
+		return
+	}
+
+	app.mu.Lock()
+	app.accountID = epicToken.AccountID
+	app.deviceID = device.DeviceID
+	app.deviceSecret = device.DeviceSecret
+	app.authState = "authenticated"
+	app.authError = ""
+	app.mu.Unlock()
+
+	log.Println("Persistent Epic Device Auth successfully configured")
+
+	writeJSON(w, http.StatusOK, map[string]string{
+		"success": "true",
+		"message": "Epic Device Auth configured and Rocket League connected",
+	})
+}))
+	
 mux.HandleFunc("GET /auth/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
     // Prevent multiple simultaneous Epic authorization sessions.
     app.mu.Lock()
