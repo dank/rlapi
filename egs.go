@@ -16,7 +16,8 @@ const (
 	egsClientID     = "34a02cf8f4414e29b15921876da36f9a"
 	egsClientSecret = "daafbccc737745039dffe53d94fc76cf"
 	egsOAuthURL     = "account-public-service-prod03.ol.epicgames.com"
-	eosDeploymentID = "da32ae9c12ae40e8a112c52e1f17f3ba" // Rocket League
+
+	eosDeploymentID = "da32ae9c12ae40e8a112c52e1f17f3ba"
 	eosClientID     = "xyza7891p5D7s9R6Gm6moTHWGloerp7B"
 	eosSecret       = "Knh18du4NVlFs+3uQ+ZPpDCVto0WYf4yXP8+OcwVt1o"
 )
@@ -64,26 +65,40 @@ type DeviceAuthResponse struct {
 	Interval        int    `json:"interval"`
 }
 
-// EGS provides an authentication layer for Epic Games Store -- largely adapted from https://github.com/derrod/legendary
+// Persistent Epic Account Device Auth credentials.
+type EpicDeviceAuth struct {
+	AccountID   string `json:"account_id"`
+	DeviceID    string `json:"device_id"`
+	DeviceSecret string `json:"device_secret"`
+}
+
+// EGS provides Epic Games authentication.
 type EGS struct {
 	client *http.Client
 }
 
-// NewEGS creates a new Epic Games Store client
 func NewEGS() *EGS {
 	return &EGS{
-		client: &http.Client{Timeout: 30 * time.Second},
+		client: &http.Client{
+			Timeout: 30 * time.Second,
+		},
 	}
 }
 
-// GetAuthURL returns the EGS login URL for manual browser authentication
+// ==========================================
+// EGS AUTHENTICATION
+// ==========================================
+
 func (e *EGS) GetAuthURL() string {
 	loginURL := "https://www.epicgames.com/id/login?redirectUrl="
-	redirectURL := fmt.Sprintf("https://www.epicgames.com/id/api/redirect?clientId=%s&responseType=code", egsClientID)
+	redirectURL := fmt.Sprintf(
+		"https://www.epicgames.com/id/api/redirect?clientId=%s&responseType=code",
+		egsClientID,
+	)
+
 	return loginURL + url.QueryEscape(redirectURL)
 }
 
-// AuthenticateWithCode authenticates with EGS using an authorization code
 func (e *EGS) AuthenticateWithCode(authCode string) (*TokenResponse, error) {
 	return e.requestToken(map[string]string{
 		"grant_type": "authorization_code",
@@ -92,7 +107,6 @@ func (e *EGS) AuthenticateWithCode(authCode string) (*TokenResponse, error) {
 	})
 }
 
-// AuthenticateWithRefreshToken authenticates with EGS using a refresh token
 func (e *EGS) AuthenticateWithRefreshToken(refreshToken string) (*TokenResponse, error) {
 	return e.requestToken(map[string]string{
 		"grant_type":    "refresh_token",
@@ -101,13 +115,120 @@ func (e *EGS) AuthenticateWithRefreshToken(refreshToken string) (*TokenResponse,
 	})
 }
 
+// ==========================================
+// CREATE PERSISTENT DEVICE AUTH
+// ==========================================
+
+// CreateDeviceAuth creates persistent credentials
+// using an already authenticated Epic account.
+func (e *EGS) CreateDeviceAuth(
+	accessToken string,
+	accountID string,
+) (*EpicDeviceAuth, error) {
+
+	if accessToken == "" || accountID == "" {
+		return nil, fmt.Errorf("missing access token or account ID")
+	}
+
+	endpoint := fmt.Sprintf(
+		"https://%s/account/api/public/account/%s/deviceAuth",
+		egsOAuthURL,
+		url.PathEscape(accountID),
+	)
+
+	req, err := http.NewRequest(
+		http.MethodPost,
+		endpoint,
+		strings.NewReader("{}"),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", egsUserAgent)
+
+	resp, err := e.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("device auth request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf(
+			"device auth creation failed: %s: %s",
+			resp.Status,
+			string(body),
+		)
+	}
+
+	var result struct {
+		AccountID string `json:"accountId"`
+		DeviceID  string `json:"deviceId"`
+		Secret    string `json:"secret"`
+	}
+
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, err
+	}
+
+	if result.DeviceID == "" || result.Secret == "" {
+		return nil, fmt.Errorf("Epic returned incomplete device credentials")
+	}
+
+	return &EpicDeviceAuth{
+		AccountID:    accountID,
+		DeviceID:     result.DeviceID,
+		DeviceSecret: result.Secret,
+	}, nil
+}
+
+// ==========================================
+// LOGIN USING PERSISTENT DEVICE AUTH
+// ==========================================
+
+func (e *EGS) AuthenticateWithDeviceAuth(
+	device *EpicDeviceAuth,
+) (*TokenResponse, error) {
+
+	if device == nil ||
+		device.AccountID == "" ||
+		device.DeviceID == "" ||
+		device.DeviceSecret == "" {
+		return nil, fmt.Errorf("invalid device auth credentials")
+	}
+
+	return e.requestToken(map[string]string{
+		"grant_type": "device_auth",
+		"account_id": device.AccountID,
+		"device_id":  device.DeviceID,
+		"secret":     device.DeviceSecret,
+		"token_type": "eg1",
+	})
+}
+
+// ==========================================
+// TOKEN REQUEST
+// ==========================================
+
 func (e *EGS) requestToken(params map[string]string) (*TokenResponse, error) {
 	form := url.Values{}
+
 	for k, v := range params {
 		form.Set(k, v)
 	}
 
-	req, err := http.NewRequest("POST", fmt.Sprintf("https://%s/account/api/oauth/token", egsOAuthURL), strings.NewReader(form.Encode()))
+	req, err := http.NewRequest(
+		http.MethodPost,
+		fmt.Sprintf("https://%s/account/api/oauth/token", egsOAuthURL),
+		strings.NewReader(form.Encode()),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -115,7 +236,10 @@ func (e *EGS) requestToken(params map[string]string) (*TokenResponse, error) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", egsUserAgent)
 
-	auth := base64.StdEncoding.EncodeToString([]byte(egsClientID + ":" + egsClientSecret))
+	auth := base64.StdEncoding.EncodeToString(
+		[]byte(egsClientID + ":" + egsClientSecret),
+	)
+
 	req.Header.Set("Authorization", "Basic "+auth)
 
 	resp, err := e.client.Do(req)
@@ -126,32 +250,38 @@ func (e *EGS) requestToken(params map[string]string) (*TokenResponse, error) {
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	var tokenResp TokenResponse
-	if err := json.Unmarshal(body, &tokenResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+		return nil, err
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		var errorResp struct {
-			ErrorCode    string `json:"errorCode"`
-			ErrorMessage string `json:"errorMessage"`
-		}
-		json.Unmarshal(body, &errorResp)
-		// TODO: proper error extraction
-		return nil, fmt.Errorf("authentication failed: %v, %s - %s", resp.StatusCode, errorResp.ErrorCode, errorResp.ErrorMessage)
+		return nil, fmt.Errorf(
+			"authentication failed: %s: %s",
+			resp.Status,
+			string(body),
+		)
+	}
+
+	var tokenResp TokenResponse
+
+	if err := json.Unmarshal(body, &tokenResp); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
 
 	return &tokenResp, nil
 }
 
-// GetExchangeCode converts an EGS access token into an exchange code for EOS
+// ==========================================
+// EOS AUTHENTICATION
+// ==========================================
+
 func (e *EGS) GetExchangeCode(accessToken string) (string, error) {
-	req, err := http.NewRequest("GET", fmt.Sprintf("https://%s/account/api/oauth/exchange", egsOAuthURL), nil)
+	req, err := http.NewRequest(
+		"GET",
+		fmt.Sprintf("https://%s/account/api/oauth/exchange", egsOAuthURL),
+		nil,
+	)
 	if err != nil {
-		return "", fmt.Errorf("failed to create request: %w", err)
+		return "", err
 	}
 
 	req.Header.Set("Authorization", "bearer "+accessToken)
@@ -159,30 +289,33 @@ func (e *EGS) GetExchangeCode(accessToken string) (string, error) {
 
 	resp, err := e.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("failed to send request: %w", err)
+		return "", err
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", fmt.Errorf("failed to read response: %w", err)
+		return "", err
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("unexpected status code %s: %s", resp.Status, string(body))
+		return "", fmt.Errorf(
+			"exchange code request failed: %s",
+			string(body),
+		)
 	}
 
-	var tokenResp struct {
+	var result struct {
 		Code string `json:"code"`
 	}
-	if err := json.Unmarshal(body, &tokenResp); err != nil {
-		return "", fmt.Errorf("failed to parse response: %w", err)
+
+	if err := json.Unmarshal(body, &result); err != nil {
+		return "", err
 	}
 
-	return tokenResp.Code, nil
+	return result.Code, nil
 }
 
-// ExchangeEOSToken exchanges an exchange code for an EOS authentication token
 func (e *EGS) ExchangeEOSToken(exchangeCode string) (*EOSTokenResponse, error) {
 	return e.requestEOSToken(map[string]string{
 		"grant_type":    "exchange_code",
@@ -190,7 +323,6 @@ func (e *EGS) ExchangeEOSToken(exchangeCode string) (*EOSTokenResponse, error) {
 	})
 }
 
-// ExchangeEOSTokenFromSteam exchanges a Steam session ticket for an EOS authentication token
 func (e *EGS) ExchangeEOSTokenFromSteam(steamTicket string) (*EOSTokenResponse, error) {
 	return e.requestEOSToken(map[string]string{
 		"grant_type":          "external_auth",
@@ -199,7 +331,6 @@ func (e *EGS) ExchangeEOSTokenFromSteam(steamTicket string) (*EOSTokenResponse, 
 	})
 }
 
-// RefreshEOSToken refreshes an EOS authentication token using a refresh token
 func (e *EGS) RefreshEOSToken(refreshToken string) (*EOSTokenResponse, error) {
 	return e.requestEOSToken(map[string]string{
 		"grant_type":    "refresh_token",
@@ -209,52 +340,72 @@ func (e *EGS) RefreshEOSToken(refreshToken string) (*EOSTokenResponse, error) {
 
 func (e *EGS) requestEOSToken(params map[string]string) (*EOSTokenResponse, error) {
 	form := url.Values{}
+
 	for k, v := range params {
 		form.Set(k, v)
 	}
+
 	form.Set("deployment_id", eosDeploymentID)
 	form.Set("scope", "basic_profile")
 
-	req, err := http.NewRequest("POST", "https://api.epicgames.dev/epic/oauth/v2/token", strings.NewReader(form.Encode()))
+	req, err := http.NewRequest(
+		"POST",
+		"https://api.epicgames.dev/epic/oauth/v2/token",
+		strings.NewReader(form.Encode()),
+	)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(eosClientID+":"+eosSecret)))
+
+	auth := base64.StdEncoding.EncodeToString(
+		[]byte(eosClientID + ":" + eosSecret),
+	)
+
+	req.Header.Set("Authorization", "Basic "+auth)
 	req.Header.Set("User-Agent", egsUserAgent)
 
 	resp, err := e.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to send request: %w", err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
+		return nil, err
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code %s: %s", resp.Status, string(body))
+		return nil, fmt.Errorf(
+			"EOS authentication failed: %s: %s",
+			resp.Status,
+			string(body),
+		)
 	}
 
 	var tokenResp EOSTokenResponse
+
 	if err := json.Unmarshal(body, &tokenResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+		return nil, err
 	}
 
 	return &tokenResp, nil
 }
 
-// RevokeEOSToken revokes an EOS authentication token
-func (e *EGS) RevokeEOSToken(accessToken string) error {
-	form := url.Values{}
-	form.Set("token", accessToken)
+// ==========================================
+// EXISTING OAUTH DEVICE LOGIN
+// ==========================================
 
-	req, err := http.NewRequest("POST", "https://api.epicgames.dev/epic/oauth/v2/revoke", strings.NewReader(form.Encode()))
+func (e *EGS) AuthenticateWithDevice() (*DeviceAuthResponse, error) {
+	req, err := http.NewRequest(
+		"POST",
+		"https://api.epicgames.dev/epic/oauth/v2/deviceAuthorization",
+		strings.NewReader("client_id="+eosClientID),
+	)
 	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -262,7 +413,80 @@ func (e *EGS) RevokeEOSToken(accessToken string) error {
 
 	resp, err := e.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("failed to send request: %w", err)
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf(
+			"device authorization failed: %s",
+			string(body),
+		)
+	}
+
+	var result DeviceAuthResponse
+
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, err
+	}
+
+	return &result, nil
+}
+
+func (e *EGS) WaitForDeviceAuthorization(
+	device *DeviceAuthResponse,
+) (*EOSTokenResponse, error) {
+
+	if device == nil || device.Interval <= 0 {
+		return nil, fmt.Errorf("invalid device authorization response")
+	}
+
+	attempts := device.ExpiresIn / device.Interval
+
+	for i := 0; i < attempts; i++ {
+		token, err := e.requestEOSToken(map[string]string{
+			"grant_type":  "device_code",
+			"device_code": device.DeviceCode,
+		})
+
+		if err == nil {
+			return token, nil
+		}
+
+		time.Sleep(time.Duration(device.Interval) * time.Second)
+	}
+
+	return nil, fmt.Errorf("device authorization timed out")
+}
+
+// ==========================================
+// TOKEN REVOCATION
+// ==========================================
+
+func (e *EGS) RevokeEOSToken(accessToken string) error {
+	form := url.Values{}
+	form.Set("token", accessToken)
+
+	req, err := http.NewRequest(
+		"POST",
+		"https://api.epicgames.dev/epic/oauth/v2/revoke",
+		strings.NewReader(form.Encode()),
+	)
+	if err != nil {
+		return err
+	}
+
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", egsUserAgent)
+
+	resp, err := e.client.Do(req)
+	if err != nil {
+		return err
 	}
 	defer resp.Body.Close()
 
@@ -271,56 +495,4 @@ func (e *EGS) RevokeEOSToken(accessToken string) error {
 	}
 
 	return nil
-}
-
-// AuthenticateWithDevice initiates the OAuth 2.0 Device Authorization Grant ([RFC 8628]).
-// Display VerificationURI and UserCode to the user, then call [EGS.WaitForDeviceAuthorization] to exchange for an EOS token.
-//
-// [RFC 8628]: https://datatracker.ietf.org/doc/html/rfc8628
-func (e *EGS) AuthenticateWithDevice() (*DeviceAuthResponse, error) {
-	req, err := http.NewRequest("POST", "https://api.epicgames.dev/epic/oauth/v2/deviceAuthorization", strings.NewReader("client_id="+eosClientID))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", egsUserAgent)
-
-	resp, err := e.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to send request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code %s: %s", resp.Status, string(body))
-	}
-
-	var deviceAuthResp DeviceAuthResponse
-	if err := json.Unmarshal(body, &deviceAuthResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
-	}
-
-	return &deviceAuthResp, nil
-}
-
-// WaitForDeviceAuthorization polls EOS until the user completes authorization at VerificationURI, then returns an EOS token.
-func (e *EGS) WaitForDeviceAuthorization(device *DeviceAuthResponse) (*EOSTokenResponse, error) {
-	for range device.ExpiresIn / device.Interval {
-		token, err := e.requestEOSToken(map[string]string{
-			"grant_type":  "device_code",
-			"device_code": device.DeviceCode,
-		})
-		if err == nil {
-			return token, nil
-		}
-		time.Sleep(time.Duration(device.Interval) * time.Second)
-	}
-
-	return nil, fmt.Errorf("device authorization timed out")
 }
