@@ -990,22 +990,54 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /auth/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
-		device, err := app.egs.AuthenticateWithDevice()
+	device, err := app.egs.AuthenticateWithDevice()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	app.mu.Lock()
+	app.device = device
+	app.authState = "awaiting_authorization"
+	app.authError = ""
+	app.mu.Unlock()
+
+	// Automatically wait for Epic authorization.
+	go func() {
+		log.Println("Waiting for Epic authorization...")
+
+		token, err := app.egs.WaitForDeviceAuthorization(device)
+
+		if err == nil {
+			err = app.acceptToken(token)
+		}
+
+		app.mu.Lock()
+		defer app.mu.Unlock()
+
+		app.device = nil
+
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			app.authState = "failed"
+			app.authError = err.Error()
+			log.Printf("Epic authorization failed: %v", err)
 			return
 		}
-		app.mu.Lock()
-		app.device = device
-		app.authState = "awaiting_authorization"
+
+		app.authState = "authenticated"
 		app.authError = ""
-		app.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"verification_url": device.VerificationURI,
-			"user_code":        device.UserCode,
-			"expires_in":       device.ExpiresIn,
-		})
-	}))
+
+		log.Println("Epic authentication successful!")
+	}()
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"verification_url": device.VerificationURI,
+		"user_code":        device.UserCode,
+		"expires_in":       device.ExpiresIn,
+	})
+}))
 
 	mux.HandleFunc("POST /auth/complete", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
