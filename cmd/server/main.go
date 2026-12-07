@@ -429,11 +429,89 @@ func setAuthFailure(app *App, err error) {
 		log.Printf("Epic authentication failed: %v", err)
 	}
 }
+
+func refreshEOSFromBridge() (*rlapi.EOSTokenResponse, error) {
+	endpoint := os.Getenv("AUTH_BRIDGE_URL")
+	secret := os.Getenv("AUTH_BRIDGE_SECRET")
+
+	if endpoint == "" {
+		return nil, fmt.Errorf("AUTH_BRIDGE_URL is not configured")
+	}
+
+	if secret == "" {
+		return nil, fmt.Errorf("AUTH_BRIDGE_SECRET is not configured")
+	}
+
+	endpoint = strings.TrimSuffix(
+		strings.TrimRight(endpoint, "/"),
+		"/internal/auth",
+	)
+
+	endpoint += "/internal/refresh"
+
+	req, err := http.NewRequest(
+		http.MethodPost,
+		endpoint,
+		strings.NewReader("{}"),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+secret)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{
+		Timeout: 35 * time.Second,
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Cloudflare refresh request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf(
+			"Cloudflare refresh failed (HTTP %d): %s",
+			resp.StatusCode,
+			string(body),
+		)
+	}
+
+	var result struct {
+		Success bool                   `json:"success"`
+		Token   rlapi.EOSTokenResponse `json:"token"`
+		Error   string                 `json:"error"`
+	}
+
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("invalid Cloudflare response: %w", err)
+	}
+
+	if !result.Success {
+		return nil, fmt.Errorf("Cloudflare refresh failed: %s", result.Error)
+	}
+
+	if result.Token.AccessToken == "" ||
+		result.Token.RefreshToken == "" {
+		return nil, fmt.Errorf("Cloudflare returned incomplete EOS tokens")
+	}
+
+	return &result.Token, nil
+}
+
 func (a *App) restoreAuth() {
-	// First, try restoring persistent Epic Device Auth credentials.
 	authData, err := getAuthFromBridge()
 
 	if err == nil && authData != nil {
+
+		// First, try restoring persistent Epic Device Auth credentials.
 		if authData.AccountID != "" &&
 			authData.DeviceID != "" &&
 			authData.DeviceSecret != "" {
@@ -450,20 +528,22 @@ func (a *App) restoreAuth() {
 			}
 		}
 
-		// Fall back to the saved EOS refresh token.
+		// Restore using Cloudflare's centralized EOS refresh.
 		if authData.RefreshToken != "" {
-			token, err := a.egs.RefreshEOSToken(authData.RefreshToken)
+			token, err := refreshEOSFromBridge()
+
 			if err == nil {
 				if err := a.acceptToken(token); err == nil {
-					log.Println("Epic authentication restored using EOS refresh token")
+					log.Println("Epic authentication restored using Cloudflare EOS refresh")
 					return
 				} else {
 					log.Printf("Failed to accept EOS token: %v", err)
 				}
 			} else {
-				log.Printf("EOS refresh restoration failed: %v", err)
+				log.Printf("Cloudflare EOS restoration failed: %v", err)
 			}
 		}
+
 	} else if err != nil {
 		log.Printf("Could not retrieve saved authentication: %v", err)
 	}
@@ -472,30 +552,29 @@ func (a *App) restoreAuth() {
 }
 
 func (a *App) ensureAuthLocked() error {
-	// Refresh the EOS token if it expires in less than five minutes.
+
+	// Refresh through Cloudflare when the access token
+	// expires in less than five minutes.
 	if time.Until(a.expiresAt) < 5*time.Minute {
-		token, err := a.egs.RefreshEOSToken(a.refreshToken)
+
+		token, err := refreshEOSFromBridge()
 		if err != nil {
-			return err
-		}
-
-		if token.RefreshToken == "" {
-			return fmt.Errorf("Epic returned an empty refresh token")
-		}
-
-		if err := saveToken(token.RefreshToken); err != nil {
 			return err
 		}
 
 		a.refreshToken = token.RefreshToken
 		a.accessToken = token.AccessToken
 		a.accountID = token.AccountID
+
 		a.expiresAt = time.Now().Add(
 			time.Duration(token.ExpiresIn) * time.Second,
 		)
 
 		if token.ExpiresAt != "" {
-			if parsed, err := time.Parse(time.RFC3339, token.ExpiresAt); err == nil {
+			if parsed, err := time.Parse(
+				time.RFC3339,
+				token.ExpiresAt,
+			); err == nil {
 				a.expiresAt = parsed
 			}
 		}
@@ -505,7 +584,7 @@ func (a *App) ensureAuthLocked() error {
 		}
 	}
 
-	// Reconnect if the Rocket League RPC connection is disconnected.
+	// Reconnect if Rocket League RPC is disconnected.
 	if a.rpc == nil || !a.rpc.IsConnected() {
 		return a.connectLocked()
 	}
