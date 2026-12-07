@@ -401,10 +401,10 @@ func setAuthFailure(app *App, err error) {
 		log.Printf("Epic authentication failed: %v", err)
 	}
 }
-
 func (a *App) restoreAuth() {
 	// First, try restoring persistent Epic Device Auth credentials.
 	authData, err := getAuthFromBridge()
+
 	if err == nil && authData != nil {
 		if authData.AccountID != "" &&
 			authData.DeviceID != "" &&
@@ -429,10 +429,12 @@ func (a *App) restoreAuth() {
 				if err := a.acceptToken(token); err == nil {
 					log.Println("Epic authentication restored using EOS refresh token")
 					return
+				} else {
+					log.Printf("Failed to accept EOS token: %v", err)
 				}
+			} else {
+				log.Printf("EOS refresh restoration failed: %v", err)
 			}
-
-			log.Printf("EOS refresh restoration failed: %v", err)
 		}
 	} else if err != nil {
 		log.Printf("Could not retrieve saved authentication: %v", err)
@@ -441,14 +443,18 @@ func (a *App) restoreAuth() {
 	log.Println("No valid saved authentication found")
 }
 
+func (a *App) ensureAuthLocked() error {
+	// Refresh the EOS token if it expires in less than five minutes.
 	if time.Until(a.expiresAt) < 5*time.Minute {
 		token, err := a.egs.RefreshEOSToken(a.refreshToken)
 		if err != nil {
 			return err
 		}
+
 		if token.RefreshToken == "" {
 			return fmt.Errorf("Epic returned an empty refresh token")
 		}
+
 		if err := saveToken(token.RefreshToken); err != nil {
 			return err
 		}
@@ -456,21 +462,26 @@ func (a *App) restoreAuth() {
 		a.refreshToken = token.RefreshToken
 		a.accessToken = token.AccessToken
 		a.accountID = token.AccountID
-		a.expiresAt = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
+		a.expiresAt = time.Now().Add(
+			time.Duration(token.ExpiresIn) * time.Second,
+		)
 
 		if token.ExpiresAt != "" {
 			if parsed, err := time.Parse(time.RFC3339, token.ExpiresAt); err == nil {
 				a.expiresAt = parsed
 			}
 		}
+
 		if err := a.connectLocked(); err != nil {
 			return err
 		}
 	}
 
+	// Reconnect if the Rocket League RPC connection is disconnected.
 	if a.rpc == nil || !a.rpc.IsConnected() {
 		return a.connectLocked()
 	}
+
 	return nil
 }
 
