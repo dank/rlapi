@@ -275,6 +275,9 @@ func (a *App) acceptToken(token *rlapi.EOSTokenResponse) error {
 		return err
 	}
 
+	log.Printf("EOS refresh token expires in: %d seconds", token.RefreshExpiresIn)
+    log.Printf("EOS refresh token expires at: %s", token.RefreshExpiresAt)
+
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
