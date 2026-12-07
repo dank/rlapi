@@ -589,7 +589,7 @@ const dashboardHTML = `<!DOCTYPE html>
 /* Theme 1: Black & White (default) */
 :root {
   color-scheme:dark;
-  --bg:#050505; --panel:rgba(17,17,17,.86); --panel2:rgba(28,28,28,.88);
+  --bg:#050505; --panel:rgba(14,14,14,.55); --panel2:rgba(26,26,26,.60);
   --border:#2c2c2c; --border-hover:#6e6e6e; --feature-border:#555555;
   --text:#f4f4f4; --muted:#9b9b9b; --accent:#ffffff; --accent-dark:#0a0a0a;
   --glow:#1c1c1c; --feature-glow:rgba(255,255,255,.10); --avatar-start:#2b2b2b;
@@ -606,7 +606,7 @@ const dashboardHTML = `<!DOCTYPE html>
 /* Theme 2: Kaoruko (unlocked with the secret key) */
 :root[data-theme="kaoruko"] {
   color-scheme:light;
-  --bg:#fbeef0; --panel:rgba(255,248,249,.88); --panel2:rgba(253,234,239,.90);
+  --bg:#fbeef0; --panel:rgba(255,248,249,.55); --panel2:rgba(253,234,239,.60);
   --border:#ebc3cd; --border-hover:#d98ca1; --feature-border:#d79aab;
   --text:#4b2f39; --muted:#8a6874; --accent:#b84f6d; --accent-dark:#ffffff;
   --glow:#f8d4dc; --feature-glow:rgba(228,140,166,.30); --avatar-start:#f7d6de;
@@ -630,11 +630,11 @@ body {
   background-repeat:no-repeat; transition:opacity 800ms ease;
 }
 .bg-bw {
-  background-image:linear-gradient(rgba(0,0,0,.38),rgba(0,0,0,.38)),url("/assets/bg-blackwhite.jpg");
+  background-image:linear-gradient(rgba(0,0,0,.10),rgba(0,0,0,.10)),url("/assets/bg-blackwhite.jpg");
   background-size:auto,auto 100%; background-position:0 0,right bottom;
 }
 .bg-kaoruko {
-  background-image:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.16)),url("/assets/bg-kaoruko.jpg");
+  background-image:linear-gradient(rgba(255,255,255,.03),rgba(255,255,255,.03)),url("/assets/bg-kaoruko.jpg");
   background-size:auto,cover; background-position:0 0,15% 100%;
 }
 @media(max-aspect-ratio:1/1) {
@@ -694,7 +694,7 @@ button:focus-visible,input:focus-visible { outline:2px solid var(--accent); outl
   background:linear-gradient(145deg,var(--panel2),var(--panel));
   border:1px solid var(--border); min-width:0;
   box-shadow:0 6px 20px var(--shadow);
-  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px);
   transition:transform .3s ease,box-shadow .3s ease,border-color .3s ease;
 }
 .card { border-radius:17px; padding:20px; }
@@ -789,7 +789,8 @@ body:not(.revealed) .reveal-item { opacity:0; }
   body.modal-open main,body.modal-open .bg-layer { filter:blur(8px); }
 }
 .modal-box {
-  width:min(380px,100%); padding:22px; border-radius:17px; background:var(--panel2);
+  width:min(380px,100%); padding:22px; border-radius:17px;
+  background:linear-gradient(var(--panel2),var(--panel2)),var(--bg);
   border:1px solid var(--border-hover); color:var(--text); box-shadow:0 24px 60px rgba(0,0,0,.45);
   transform:translateY(12px) scale(.97); transition:transform .3s ease;
 }
@@ -826,27 +827,40 @@ body:not(.revealed) .reveal-item { opacity:0; }
 #loadingScreen.loader-hidden { opacity:0; visibility:hidden; pointer-events:none; }
 .katana-stage { position:absolute; inset:0; }
 .katana-beam {
-  position:absolute; left:50%; bottom:0; width:min(240px,60vw); height:100%;
+  position:absolute; left:50%; bottom:0; width:min(300px,70vw); height:100%;
   transform-origin:50% 100%; transform:translateX(-50%) scaleY(.2);
-  background:linear-gradient(to right,transparent,rgba(255,255,255,.10) 50%,transparent);
+  background:radial-gradient(ellipse at 50% 100%,rgba(255,255,255,.10),transparent 70%);
   -webkit-mask-image:linear-gradient(to top,#000 20%,transparent 100%);
   mask-image:linear-gradient(to top,#000 20%,transparent 100%);
-  animation:katanaBeam 2.6s cubic-bezier(.5,0,.2,1) forwards;
+  animation:katanaBeam 2.8s cubic-bezier(.5,0,.2,1) forwards;
 }
 .katana-mover {
   --katana-h:min(74vh,640px);
-  position:absolute; left:50%; top:0; height:var(--katana-h); opacity:0;
+  position:absolute; left:50%; top:0; height:var(--katana-h); width:calc(var(--katana-h) * .394); opacity:0;
   transform:translate(-50%,80vh); transform:translate(-50%,80dvh);
-  animation:katanaRise 2.6s cubic-bezier(.5,0,.2,1) forwards,katanaFade .8s ease-out forwards;
+  animation:katanaRise 2.8s cubic-bezier(.5,0,.2,1) forwards,katanaFade .9s ease-out forwards;
 }
 @supports (height:1dvh) { .katana-mover { --katana-h:min(74dvh,640px); } }
-.katana-img {
-  --katana-rotate:180deg; /* 180deg = blade tip leads upward. Use 0deg for hilt-up. */
-  display:block; height:100%; width:auto; max-width:none;
-  filter:drop-shadow(0 0 10px rgba(255,255,255,.35));
+.katana-art {
+  --katana-rotate:0deg; /* 0deg = hilt on top. Use 180deg if you want the tip to lead upward. */
+  position:relative; width:100%; height:100%;
+  filter:drop-shadow(0 0 10px rgba(255,255,255,.3));
   transform:rotate(var(--katana-rotate));
-  animation:katanaSway 2.6s ease-in-out forwards;
 }
+.katana-art img { display:block; width:100%; height:100%; }
+.art-layer { position:absolute; inset:0; }
+/* The sword stays steady in the middle; the smoke on both sides drifts. */
+.art-sword {
+  -webkit-mask-image:linear-gradient(to right,transparent 33%,#000 39%,#000 62%,transparent 68%);
+  mask-image:linear-gradient(to right,transparent 33%,#000 39%,#000 62%,transparent 68%);
+}
+.art-smoke {
+  -webkit-mask-image:linear-gradient(to right,#000 33%,transparent 39%,transparent 62%,#000 68%);
+  mask-image:linear-gradient(to right,#000 33%,transparent 39%,transparent 62%,#000 68%);
+  transform-origin:50% 85%;
+}
+.smoke-a { animation:smokeA 3.4s ease-in-out infinite alternate; }
+.smoke-b { opacity:.5; filter:blur(1.5px); animation:smokeB 4.6s ease-in-out infinite alternate; }
 .katana-mover.no-img { width:3px; background:linear-gradient(to bottom,#fff,rgba(255,255,255,.1)); }
 .loader-text {
   position:absolute; left:0; right:0; z-index:2; text-align:center; padding:0 18px;
@@ -859,10 +873,15 @@ body:not(.revealed) .reveal-item { opacity:0; }
   to { transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
 }
 @keyframes katanaFade { from { opacity:0; } to { opacity:1; } }
-@keyframes katanaSway {
-  0% { transform:rotate(calc(var(--katana-rotate) - 6deg)); }
-  60% { transform:rotate(calc(var(--katana-rotate) + 3deg)); }
-  100% { transform:rotate(var(--katana-rotate)); }
+@keyframes smokeA {
+  0% { transform:translate(-5px,3px) skewX(-2.5deg) scale(1,1); }
+  50% { transform:translate(3px,-6px) skewX(1.5deg) scale(1.01,1.015); }
+  100% { transform:translate(6px,-12px) skewX(3deg) scale(1.02,1.03); }
+}
+@keyframes smokeB {
+  0% { transform:translate(7px,-4px) skewX(3deg) scale(1.02,1.01); }
+  50% { transform:translate(-4px,-10px) skewX(-2deg) scale(1,1.03); }
+  100% { transform:translate(-8px,-16px) skewX(-3.5deg) scale(1.03,1.04); }
 }
 @keyframes katanaBeam {
   from { transform:translateX(-50%) scaleY(.2); }
@@ -887,7 +906,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
   .bg-layer,.peak-art,.modal-backdrop,.modal-box,#loadingScreen { transition-duration:.01ms; }
   .katana-mover { animation:none; opacity:1; transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
   .katana-beam { animation:none; transform:translateX(-50%) scaleY(.95); }
-  .katana-img { animation:none; }
+  .art-smoke { animation:none; }
   .revealed .reveal-item,.revealed .featured.reveal-item,.revealed .featured::before,.shake { animation:none; }
   .card,.reward-box { transition:none; }
   .card:hover,.reward-box:hover { transform:none; }
@@ -900,8 +919,12 @@ body:not(.revealed) .reveal-item { opacity:0; }
   <div class="katana-stage" aria-hidden="true">
     <div class="katana-beam"></div>
     <div class="katana-mover" id="katanaMover">
-      <img class="katana-img" src="/assets/katana.png" alt="" decoding="async"
-        onerror="this.style.display='none';this.parentNode.classList.add('no-img')">
+      <div class="katana-art">
+        <div class="art-layer art-sword"><img src="/assets/katana.png" alt="" decoding="async"
+          onerror="this.style.display='none';document.getElementById('katanaMover').classList.add('no-img')"></div>
+        <div class="art-layer art-smoke smoke-a"><img src="/assets/katana.png" alt="" decoding="async"></div>
+        <div class="art-layer art-smoke smoke-b"><img src="/assets/katana.png" alt="" decoding="async"></div>
+      </div>
     </div>
   </div>
   <div class="loader-text">
@@ -983,7 +1006,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
   <div class="modal-box" role="dialog" aria-modal="true" aria-label="Change theme">
     <div id="unlockView">
       <h3>Unlock theme</h3>
-      <p class="modal-text">Enter the secret key to unlock the Kaoruko theme.</p>
+      <p class="modal-text">Enter the secret key to unlock a hidden theme.</p>
       <form id="unlockForm" autocomplete="off" novalidate>
         <input class="modal-input" id="secretKey" type="password" name="secret" placeholder="Secret key"
           aria-label="Secret key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="128">
@@ -998,7 +1021,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
       <h3>Choose theme</h3>
       <div class="theme-options">
         <button class="theme-option" type="button" data-theme-choice="bw" aria-pressed="false"><span class="swatch swatch-bw"></span>Black &amp; White</button>
-        <button class="theme-option" type="button" data-theme-choice="kaoruko" aria-pressed="false"><span class="swatch swatch-kaoruko"></span>Kaoruko</button>
+        <button class="theme-option" type="button" data-theme-choice="kaoruko" aria-pressed="false"><span class="swatch swatch-kaoruko"></span>Secret Theme</button>
       </div>
       <div class="modal-actions"><button class="secondary-btn" id="pickClose" type="button">Close</button></div>
     </div>
@@ -1008,7 +1031,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 <script>
 const PLAYER_ID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0";
 const DASH = "\u2014";
-const KATANA_MS = 2600; /* keep in sync with the 2.6s katana animations in the CSS */
+const KATANA_MS = 2800; /* keep in sync with the 2.8s katana animations in the CSS */
 const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 const rankNames = [
   "Unranked",
@@ -1118,7 +1141,7 @@ async function submitSecret(event) {
     if(response.ok) {
       sessionSet(SESSION_UNLOCK_KEY,"1");
       secretKey.value="";
-      showUnlockMessage("Kaoruko unlocked.",true);
+      showUnlockMessage("Theme unlocked.",true);
       applyTheme("kaoruko");
       closeTimer=setTimeout(closeThemeModal,800);
       return;
