@@ -1141,8 +1141,7 @@ mux.HandleFunc("GET /auth/epic/start", adminOnly(func(w http.ResponseWriter, r *
 	app.mu.Lock()
 
 	if app.authState == "starting" ||
-	app.authState == "awaiting_authorization" ||
-	app.authState == "processing" {
+    app.authState == "processing" {
 		app.mu.Unlock()
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"error": "Another authentication process is running",
