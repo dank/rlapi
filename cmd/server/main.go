@@ -130,6 +130,34 @@ func bridge(method, token string) ([]byte, error) {
 	return data, nil
 }
 
+type AuthBridgeData struct {
+	RefreshToken    string `json:"refresh_token"`
+	AccountID       string `json:"account_id"`
+	DeviceID        string `json:"device_id"`
+	DeviceSecret    string `json:"device_secret"`
+	EpicRefreshToken string `json:"epic_refresh_token"`
+	EOSRefreshToken  string `json:"eos_refresh_token"`
+}
+
+func getAuthFromBridge() (*AuthBridgeData, error) {
+	data, err := bridge(http.MethodGet, "")
+	if err != nil {
+		return nil, err
+	}
+
+	var authData AuthBridgeData
+	if err := json.Unmarshal(data, &authData); err != nil {
+		return nil, fmt.Errorf("could not parse saved authentication: %w", err)
+	}
+
+	// Support the EOS-specific field if refresh_token is empty.
+	if authData.RefreshToken == "" {
+		authData.RefreshToken = authData.EOSRefreshToken
+	}
+
+	return &authData, nil
+}
+
 func saveToken(token string) error {
 	_, err := bridge(http.MethodPost, token)
 	return err
