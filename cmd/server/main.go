@@ -402,10 +402,44 @@ func setAuthFailure(app *App, err error) {
 	}
 }
 
-func (a *App) ensureAuthLocked() error {
-	if a.refreshToken == "" {
-		return fmt.Errorf("Epic authentication required")
+func (a *App) restoreAuth() {
+	// First, try restoring persistent Epic Device Auth credentials.
+	authData, err := getAuthFromBridge()
+	if err == nil && authData != nil {
+		if authData.AccountID != "" &&
+			authData.DeviceID != "" &&
+			authData.DeviceSecret != "" {
+
+			if err := a.restoreDeviceAuth(
+				authData.AccountID,
+				authData.DeviceID,
+				authData.DeviceSecret,
+			); err == nil {
+				log.Println("Epic authentication restored using Device Auth")
+				return
+			} else {
+				log.Printf("Device Auth restoration failed: %v", err)
+			}
+		}
+
+		// Fall back to the saved EOS refresh token.
+		if authData.RefreshToken != "" {
+			token, err := a.egs.RefreshEOSToken(authData.RefreshToken)
+			if err == nil {
+				if err := a.acceptToken(token); err == nil {
+					log.Println("Epic authentication restored using EOS refresh token")
+					return
+				}
+			}
+
+			log.Printf("EOS refresh restoration failed: %v", err)
+		}
+	} else if err != nil {
+		log.Printf("Could not retrieve saved authentication: %v", err)
 	}
+
+	log.Println("No valid saved authentication found")
+}
 
 	if time.Until(a.expiresAt) < 5*time.Minute {
 		token, err := a.egs.RefreshEOSToken(a.refreshToken)
