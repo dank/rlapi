@@ -989,85 +989,89 @@ func main() {
 		})
 	})
 
-	mux.HandleFunc("GET /auth/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
-	device, err := app.egs.AuthenticateWithDevice()
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": err.Error(),
-		})
-		return
-	}
+mux.HandleFunc("GET /auth/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
+    // Prevent multiple simultaneous Epic authorization sessions.
+    app.mu.Lock()
 
-	app.mu.Lock()
-	app.device = device
-	app.authState = "awaiting_authorization"
-	app.authError = ""
-	app.mu.Unlock()
+    if app.authState == "starting" ||
+        app.authState == "awaiting_authorization" ||
+        app.authState == "processing" {
 
-	// Automatically wait for Epic authorization.
-	go func() {
-		log.Println("Waiting for Epic authorization...")
+        state := app.authState
+        app.mu.Unlock()
 
-		token, err := app.egs.WaitForDeviceAuthorization(device)
+        writeJSON(w, http.StatusConflict, map[string]string{
+            "error": "Authentication is already in progress",
+            "status": state,
+        })
+        return
+    }
 
-		if err == nil {
-			err = app.acceptToken(token)
-		}
+    app.authState = "starting"
+    app.authError = ""
+    app.mu.Unlock()
 
-		app.mu.Lock()
-		defer app.mu.Unlock()
+    device, err := app.egs.AuthenticateWithDevice()
+    if err != nil {
+        app.mu.Lock()
+        app.authState = "failed"
+        app.authError = err.Error()
+        app.mu.Unlock()
 
-		app.device = nil
+        writeJSON(w, http.StatusInternalServerError, map[string]string{
+            "error": err.Error(),
+        })
+        return
+    }
 
-		if err != nil {
-			app.authState = "failed"
-			app.authError = err.Error()
-			log.Printf("Epic authorization failed: %v", err)
-			return
-		}
+    app.mu.Lock()
+    app.device = device
+    app.authState = "awaiting_authorization"
+    app.mu.Unlock()
 
-		app.authState = "authenticated"
-		app.authError = ""
+    go func() {
+        log.Println("Waiting for Epic authorization...")
 
-		log.Println("Epic authentication successful!")
-	}()
+        token, err := app.egs.WaitForDeviceAuthorization(device)
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"verification_url": device.VerificationURI,
-		"user_code":        device.UserCode,
-		"expires_in":       device.ExpiresIn,
-	})
+        if err == nil {
+            err = app.acceptToken(token)
+        }
+
+        app.mu.Lock()
+        defer app.mu.Unlock()
+
+        app.device = nil
+
+        if err != nil {
+            app.authState = "failed"
+            app.authError = err.Error()
+            log.Printf("Epic authorization failed: %v", err)
+            return
+        }
+
+        app.authState = "authenticated"
+        app.authError = ""
+
+        log.Println("Epic authentication successful!")
+    }()
+
+    writeJSON(w, http.StatusOK, map[string]interface{}{
+        "verification_url": device.VerificationURI,
+        "user_code": device.UserCode,
+        "expires_in": device.ExpiresIn,
+    })
 }))
 
 	mux.HandleFunc("POST /auth/complete", adminOnly(func(w http.ResponseWriter, r *http.Request) {
-		app.mu.Lock()
-		device := app.device
-		if device == nil || app.authState != "awaiting_authorization" {
-			app.mu.Unlock()
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Start authentication first"})
-			return
-		}
-		app.authState = "processing"
-		app.mu.Unlock()
+    app.mu.Lock()
+    defer app.mu.Unlock()
 
-		go func() {
-			token, err := app.egs.WaitForDeviceAuthorization(device)
-			if err == nil {
-				err = app.acceptToken(token)
-			}
-			app.mu.Lock()
-			defer app.mu.Unlock()
-			app.device = nil
-			if err != nil {
-				app.authState = "failed"
-				app.authError = err.Error()
-				return
-			}
-			app.authState = "authenticated"
-			app.authError = ""
-		}()
-		writeJSON(w, http.StatusOK, map[string]string{"status": "processing"})
-	}))
+    writeJSON(w, http.StatusOK, map[string]string{
+        "status": app.authState,
+        "error":  app.authError,
+    })
+}))
 
 	mux.HandleFunc("GET /auth/status", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
