@@ -32,7 +32,6 @@ func trackerURL() string {
 	return "https://rocketleague.tracker.network/rocket-league/profile/epic/" + url.PathEscape(parts[1]) + "/overview"
 }
 
-log.Printf("RL_PLAYER_ID set: %v", os.Getenv("RL_PLAYER_ID") != "")
 var shortRankNames = []string{
 	"U",
 	"B I", "B II", "B III",
