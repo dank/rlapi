@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"html"
+	"regexp"
 	"io"
 	"io/fs"
 	"log"
@@ -47,31 +49,121 @@ var shortRankNames = []string{
 
 var divisionNames = []string{"I", "II", "III", "IV"}
 
-// Official season launch times. Rocket League announced Season 24 for
-// September 23, 2026 at 9 AM Pacific (16:00 UTC).
-// Add a new entry here when Rocket League officially announces another season.
-// RL_SEASON can temporarily override this calendar if needed.
-var seasonStarts = []struct {
-	Name  string
-	Start time.Time
-}{
-	{"Season 23", time.Date(2026, 6, 10, 16, 0, 0, 0, time.UTC)},
-	{"Season 24", time.Date(2026, 9, 23, 16, 0, 0, 0, time.UTC)},
+// Season lookup is isolated from the authenticated game connection. It runs
+// only during the existing peak synchronization, never on the rank request path.
+const officialSeasonURL = "https://www.rocketleague.com/"
+const officialPatchURL = "https://www.rocketleague.com/news/tag/patch-notes"
+
+var seasonLookup struct {
+	mu sync.Mutex
+	number int
+	checkedAt time.Time
+	confirmedAt time.Time
+}
+var seasonHTTP = &http.Client{Timeout: 8 * time.Second}
+var seasonHeading = regexp.MustCompile(`(?is)<h[23]\b[^>]*>(.*?)</h[23]>`)
+var seasonTag = regexp.MustCompile(`(?s)<[^>]*>`)
+var seasonTitle = regexp.MustCompile(`(?i)^Season\s+([0-9]{1,3})$`)
+var seasonArticleLink = regexp.MustCompile(`(?i)href\s*=\s*["']((?:https://www\.rocketleague\.com)?/news/[a-z0-9-]+/?)["']`)
+var seasonLaunch = regexp.MustCompile(`(?i)Season\s+([0-9]{1,3})\s+(?:launches|starts|begins|kicks off)\s+(?:on\s+)?([A-Za-z]+\s+[0-9]{1,2},\s+[0-9]{4})`)
+
+func officialSeasonPage(endpoint string) (string, error) {
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil { return "", err }
+	req.Header.Set("Accept", "text/html")
+	resp, err := seasonHTTP.Do(req)
+	if err != nil { return "", err }
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK { return "", fmt.Errorf("season source HTTP %d", resp.StatusCode) }
+	if resp.Request.URL.Hostname() != "www.rocketleague.com" && resp.Request.URL.Hostname() != "rocketleague.com" {
+		return "", fmt.Errorf("unexpected season source")
+	}
+	const maxPage = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPage+1))
+	if err != nil { return "", err }
+	if len(body) > maxPage { return "", fmt.Errorf("season source too large") }
+	return string(body), nil
+}
+
+func seasonText(raw string) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(html.UnescapeString(seasonTag.ReplaceAllString(raw, " ")), "\u200b", "")), " ")
+}
+
+func homepageSeason(raw string) int {
+	found := 0
+	for _, heading := range seasonHeading.FindAllStringSubmatch(raw, -1) {
+		match := seasonTitle.FindStringSubmatch(seasonText(heading[1]))
+		if match == nil { continue }
+		n, err := strconv.Atoi(match[1])
+		if err != nil || n < 1 { continue }
+		if found != 0 && found != n { return 0 }
+		found = n
+	}
+	return found
+}
+
+// A date-only announcement cannot establish the exact start hour. Conservatively
+// wait until that calendar date has ended in Pacific time (UTC-8 upper bound).
+func confirmedSeasonLaunch(raw string, number int, now time.Time) bool {
+	for _, match := range seasonLaunch.FindAllStringSubmatch(seasonText(raw), -1) {
+		n, _ := strconv.Atoi(match[1])
+		if n != number { continue }
+		date, err := time.Parse("January 2, 2006", match[2])
+		if err != nil { date, err = time.Parse("Jan 2, 2006", match[2]) }
+		if err == nil && !now.Before(date.Add(32*time.Hour)) { return true }
+	}
+	return false
+}
+
+func detectOfficialSeason(now time.Time) (int, error) {
+	home, err := officialSeasonPage(officialSeasonURL)
+	if err != nil { return 0, err }
+	number := homepageSeason(home)
+	// Season 24's launch is already verified; reject older cached homepages.
+	if number < 24 { return 0, fmt.Errorf("active season heading missing or outdated") }
+	if number == 24 { return number, nil }
+
+	// A homepage can advertise the next season early. Require matching official
+	// launch-date text before accepting any new season.
+	index, err := officialSeasonPage(officialPatchURL)
+	if err != nil { return 0, err }
+	seen := make(map[string]bool)
+	checked := 0
+	for _, match := range seasonArticleLink.FindAllStringSubmatch(index, -1) {
+		link := match[1]
+		if strings.HasPrefix(link, "/") { link = "https://www.rocketleague.com"+link }
+		if seen[link] || !strings.Contains(link, "patch-notes") { continue }
+		seen[link] = true
+		checked++
+		article, err := officialSeasonPage(link)
+		if err == nil && confirmedSeasonLaunch(article, number, now) { return number, nil }
+		if checked >= 5 { break }
+	}
+	return 0, fmt.Errorf("official launch date not yet confirmed for season %d", number)
 }
 
 func currentSeason(now time.Time) string {
 	if override := strings.TrimSpace(os.Getenv("RL_SEASON")); override != "" {
-		if strings.HasPrefix(strings.ToLower(override), "season ") {
-			return override
-		}
+		if strings.HasPrefix(strings.ToLower(override), "season ") { return override }
 		return "Season " + override
 	}
-
-	for i := len(seasonStarts) - 1; i >= 0; i-- {
-		if !now.Before(seasonStarts[i].Start) {
-			return seasonStarts[i].Name
+	seasonLookup.mu.Lock()
+	defer seasonLookup.mu.Unlock()
+	if seasonLookup.checkedAt.IsZero() || time.Since(seasonLookup.checkedAt) >= 6*time.Hour {
+		seasonLookup.checkedAt = time.Now()
+		number, err := detectOfficialSeason(now)
+		if err == nil && number >= seasonLookup.number {
+			seasonLookup.number = number
+			seasonLookup.confirmedAt = now
+		} else {
+			log.Printf("Official season verification unavailable: %v", err)
+			seasonLookup.confirmedAt = time.Time{}
 		}
 	}
+	if seasonLookup.number > 0 && !seasonLookup.confirmedAt.IsZero() && !now.Before(seasonLookup.confirmedAt) {
+		return fmt.Sprintf("Season %d", seasonLookup.number)
+	}
+	// Do not permanently stamp an unverified season on a new peak.
 	return "Season unknown"
 }
 
@@ -200,7 +292,7 @@ func (a *App) cachedPeaks(snapshot *statsSnapshot) []HistoricalPeak {
 	if c.peakChecked != snapshot && !c.peakBusy && c.snapshot == snapshot {
 		c.peakBusy = true
 		go func() {
-			peaks := recordAndLoadPeaks(rankPlayerID, snapshot.skills)
+			peaks := recordAndLoadPeaks(rankPlayerID, snapshot.skills, snapshot.fetchedAt)
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			if len(peaks) > 0 { c.peaks = peaks }
@@ -322,8 +414,8 @@ func peakBridge(method, playerID string, payload interface{}) ([]byte, error) {
 
 // Send all three main playlists in one Worker request, then retrieve their
 // stored peaks. D1 only replaces a record when the new MMR is higher.
-func recordAndLoadPeaks(playerID string, skills []rlapi.Skill) []HistoricalPeak {
-	season := currentSeason(time.Now())
+func recordAndLoadPeaks(playerID string, skills []rlapi.Skill, observedAt time.Time) []HistoricalPeak {
+	season := currentSeason(observedAt)
 	records := make([]map[string]interface{}, 0, 3)
 
 	for _, skill := range skills {
