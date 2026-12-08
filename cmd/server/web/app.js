@@ -897,30 +897,72 @@ const katana=(function() {
   Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
   const halo=document.createElement("div");
   Object.assign(halo.style,{position:"absolute",inset:"-44px -12px",background:"radial-gradient(ellipse,rgba(255,255,255,.075),transparent 65%)",opacity:"0",pointerEvents:"none"});
-  // Localised charcoal mist: dark energy is visible against a restrained
-  // silver rim light, without tinting the entire black background.
+  // A small, local smoke field. Soft textured sprites curl and rise from
+  // the sword rather than moving visible oval shapes around it.
   const aura=document.createElement("div");
-  Object.assign(aura.style,{position:"absolute",inset:"-30px -18px",pointerEvents:"none",opacity:".35"});
+  Object.assign(aura.style,{position:"absolute",inset:"-88px -34px -42px",pointerEvents:"none",opacity:".55"});
+  const smoke=document.createElement("canvas");
+  Object.assign(smoke.style,{width:"100%",height:"100%",display:"block"});
+  aura.appendChild(smoke);
+  const ctx=smoke.getContext("2d");
   const auraMotions=[];
-  for(let i=0;i<7;i++){
-    const wisp=document.createElement("i");
-    const x=8+i*12.5,up=i%2===0;
-    Object.assign(wisp.style,{
-      position:"absolute",left:x+"%",top:up?"24%":"54%",
-      width:(20+i%3*7)+"%",height:(25+i%3*8)+"px",
-      borderRadius:"48% 67% 42% 59%",
-      background:"radial-gradient(ellipse at 50% 56%,#000 0%,#020202 40%,rgba(22,22,22,.85) 58%,rgba(150,150,150,.17) 73%,transparent 87%)",
-      transform:"translate(-50%,-50%) rotate("+(up?-16:13)+"deg)",
-      opacity:".7"
-    });
-    aura.appendChild(wisp);
-    if(!reduceMotion&&wisp.animate){
-      auraMotions.push(wisp.animate([
-        {transform:"translate(-50%,-50%) rotate("+(up?-16:13)+"deg) scale(.82)",opacity:.2},
-        {transform:"translate(-42%,"+(up?-76:-24)+"%) rotate("+(up?-27:24)+"deg) scale(1.12)",opacity:.8,offset:.48},
-        {transform:"translate(-30%,"+(up?-112:12)+"%) rotate("+(up?-38:35)+"deg) scale(1.36)",opacity:0}
-      ],{duration:1600+i%3*340,delay:-i*270,iterations:Infinity,easing:"ease-in-out"}));
+  let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
+  // Generate irregular, translucent smoke textures once. No per-frame
+  // gradients, shadowBlur, pixel processing, or full-screen canvas.
+  function smokeTexture(seed){
+    const c=document.createElement("canvas");c.width=c.height=144;
+    const g=c.getContext("2d");
+    let n=seed;
+    const random=()=>{n=n*16807%2147483647;return n/2147483647;};
+    for(let k=0;k<24;k++){
+      const a=random()*Math.PI*2,r=random()*33;
+      const x=72+Math.cos(a)*r,y=72+Math.sin(a)*r;
+      const radius=15+random()*26,shade=95+Math.floor(random()*65);
+      const grad=g.createRadialGradient(x,y,0,x,y,radius);
+      grad.addColorStop(0,"rgba("+shade+","+shade+","+shade+",.19)");
+      grad.addColorStop(.45,"rgba("+shade+","+shade+","+shade+",.11)");
+      grad.addColorStop(1,"rgba("+shade+","+shade+","+shade+",0)");
+      g.fillStyle=grad;g.fillRect(0,0,144,144);
     }
+    return c;
+  }
+  const smokeTextures=ctx?[1237,3721,8459,16763].map(smokeTexture):[];
+  const clouds=Array.from({length:18},(_,i)=>({
+    origin:(i+.5)/18,phase:i/18,life:2.7+(i%5)*.24,
+    drift:(i%2?1:-1)*(14+i%4*5),angle:i*1.73,
+    size:48+i%5*7,texture:smokeTextures[i%4]
+  }));
+  function sizeSmoke(){
+    smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
+    // CSS-pixel resolution is sufficient for soft smoke.
+    smoke.width=smokeW;smoke.height=smokeH;
+  }
+  function renderSmoke(t){
+    if(!ctx)return;
+    ctx.clearRect(0,0,smokeW,smokeH);
+    for(const p of clouds){
+      const u=(t/p.life+p.phase)%1;
+      const fade=Math.pow(Math.sin(Math.PI*u),1.3);
+      const x=34+p.origin*(smokeW-68)+p.drift*u+Math.sin(u*5+p.angle)*9;
+      const y=136-u*103+Math.sin(u*4+p.angle)*7;
+      const d=p.size*(.65+u*.85);
+      ctx.globalAlpha=.64*fade;
+      ctx.save();ctx.translate(x,y);ctx.rotate(p.angle+u*.65);
+      ctx.drawImage(p.texture,-d/2,-d/2,d,d);
+      ctx.restore();
+    }
+    ctx.globalAlpha=1;
+  }
+  function smokeFrame(ts){
+    if(smokeStopped)return;
+    if(smokeStart===null)smokeStart=ts;
+    if(ts-lastSmoke>=32){
+      lastSmoke=ts;renderSmoke((ts-smokeStart)/1000);
+    }
+    smokeRAF=requestAnimationFrame(smokeFrame);
+  }
+  function stopSmoke(){
+    smokeStopped=true;cancelAnimationFrame(smokeRAF);
   }
   stage.appendChild(halo);stage.appendChild(aura);stage.appendChild(dark);stage.appendChild(brightViewport);
   loader.appendChild(stage);brightViewport.appendChild(wrap);
@@ -932,6 +974,9 @@ const katana=(function() {
     }
   }
   layout();
+  sizeSmoke();
+  renderSmoke(0);
+  if(ctx&&!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
   dark.style.filter="brightness(.16) saturate(0)";
   wrap.style.filter="grayscale(1) brightness(1.12) drop-shadow(0 0 3px rgba(255,255,255,.38))";
   const label=loader.querySelector(".loader-text");
@@ -976,7 +1021,7 @@ const katana=(function() {
     const width=stage.clientWidth;
     brightViewport.style.width=(width*p)+"px";
     halo.style.opacity=String(.12+.58*p);
-    aura.style.opacity=String(.32+.53*p);
+    aura.style.opacity=String(.55+.4*p);
     meter.textContent=Math.min(99,Math.floor(p*100))+"%";
     arc.style.left=(width*p)+"px";
     const tick=Math.floor(p*35);
@@ -997,6 +1042,8 @@ const katana=(function() {
   }
   function resize(){
     layout();
+    sizeSmoke();
+    if(reduceMotion)renderSmoke(0);
     paint(progress);
   }
   window.addEventListener("resize",resize);
@@ -1022,6 +1069,7 @@ const katana=(function() {
       ],{duration:380,easing:"ease-out",fill:"forwards"});
       await Promise.race([pulse.finished.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,450))]);
     }
+    stopSmoke();
     auraMotions.forEach(a=>a.cancel());
     aura.style.opacity="0";
     if(cb)cb();
