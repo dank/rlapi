@@ -76,6 +76,7 @@ func currentSeason(now time.Time) string {
 }
 
 type App struct {
+	stats statsCache
 	mu           sync.Mutex
 	egs          *rlapi.EGS
 	rpc          *rlapi.PsyNetRPC
@@ -86,6 +87,120 @@ type App struct {
 	expiresAt    time.Time
 	authState    string
 	authError    string
+}
+
+// A snapshot is immutable once published. Both public endpoints share it.
+type statsSnapshot struct {
+	skills []rlapi.Skill
+	response map[string]json.RawMessage
+	fetchedAt time.Time
+}
+
+type statsCache struct {
+	mu sync.Mutex
+	snapshot *statsSnapshot
+	inFlight chan struct{}
+	retryAt time.Time
+	lastErr error
+	peaks []HistoricalPeak
+	peakChecked *statsSnapshot
+	peakBusy bool
+}
+
+func statsTTL() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("STATS_CACHE_TTL"))
+	if raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 1 && n <= 300 {
+			return time.Duration(n)*time.Second
+		}
+		if d, err := time.ParseDuration(raw); err == nil && d >= time.Second && d <= 5*time.Minute {
+			return d
+		}
+	}
+	return 15*time.Second
+}
+
+func (a *App) fetchStatsSnapshot() (*statsSnapshot, error) {
+	if _, _, err := rlapi.ParsePlayerID(rankPlayerID); rankPlayerID == "" || err != nil {
+		return nil, fmt.Errorf("player ID missing or invalid")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.ensureAuthLocked(); err != nil { return nil, err }
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	result, err := a.rpc.GetPlayerSkill(ctx, rlapi.PlayerID(rankPlayerID))
+	if err != nil { return nil, err }
+	raw, err := json.Marshal(result)
+	if err != nil { return nil, err }
+	var response map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &response); err != nil { return nil, err }
+	return &statsSnapshot{skills: result.Skills, response: response, fetchedAt: time.Now().UTC()}, nil
+}
+
+func (a *App) sharedStats(ctx context.Context) (*statsSnapshot, bool, error) {
+	c := &a.stats
+	for {
+		c.mu.Lock()
+		now := time.Now()
+		if c.snapshot != nil && now.Sub(c.snapshot.fetchedAt) < statsTTL() {
+			snapshot := c.snapshot
+			c.mu.Unlock()
+			return snapshot, false, nil
+		}
+		if now.Before(c.retryAt) {
+			snapshot, err := c.snapshot, c.lastErr
+			c.mu.Unlock()
+			if snapshot != nil { return snapshot, true, nil }
+			return nil, false, err
+		}
+		wait := c.inFlight
+		if wait == nil {
+			wait = make(chan struct{})
+			c.inFlight = wait
+			go func(done chan struct{}) {
+				snapshot, err := a.fetchStatsSnapshot()
+				c.mu.Lock()
+				if err == nil {
+					c.snapshot = snapshot
+					c.retryAt = time.Time{}
+				} else {
+					log.Printf("Statistics refresh failed: %v", err)
+					c.retryAt = time.Now().Add(15*time.Second)
+				}
+				c.lastErr = err
+				c.inFlight = nil
+				close(done)
+				c.mu.Unlock()
+			}(wait)
+		}
+		c.mu.Unlock()
+		select {
+		case <-ctx.Done(): return nil, false, ctx.Err()
+		case <-wait:
+		}
+	}
+}
+
+// Keep peak persistence separate from Nightbot's latency-sensitive rank path.
+// At most one peak sync runs at once, and cached snapshots do not repeat it.
+func (a *App) cachedPeaks(snapshot *statsSnapshot) []HistoricalPeak {
+	c := &a.stats
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.peakChecked != snapshot && !c.peakBusy && c.snapshot == snapshot {
+		c.peakBusy = true
+		go func() {
+			peaks := recordAndLoadPeaks(rankPlayerID, snapshot.skills)
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if len(peaks) > 0 { c.peaks = peaks }
+			c.peakChecked = snapshot
+			c.peakBusy = false
+		}()
+	}
+	if c.peaks == nil { return []HistoricalPeak{} }
+	return c.peaks
 }
 
 type HistoricalPeak struct {
@@ -778,71 +893,30 @@ func main() {
 	}))
 
 	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
-		playerID := rankPlayerID
-		if playerID == "" {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Player ID not configured"})
-			return
-		}
-
-		if _, _, err := rlapi.ParsePlayerID(playerID); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid player ID"})
-			return
-		}
-
-		app.mu.Lock()
-		if err := app.ensureAuthLocked(); err != nil {
-			app.mu.Unlock()
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
-		result, err := app.rpc.GetPlayerSkill(ctx, rlapi.PlayerID(playerID))
-		cancel()
-		app.mu.Unlock()
-
+		snapshot, stale, err := app.sharedStats(r.Context())
 		if err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Player statistics temporarily unavailable"})
 			return
 		}
-
-		peaks := recordAndLoadPeaks(playerID, result.Skills)
-		raw, err := json.Marshal(result)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not encode player statistics"})
-			return
-		}
-		var response map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &response); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not prepare player statistics"})
-			return
-		}
-		peaksJSON, err := json.Marshal(peaks)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not encode historical peaks"})
-			return
-		}
+		response := make(map[string]json.RawMessage, len(snapshot.response)+3)
+		for key, value := range snapshot.response { response[key] = value }
+		peaks := app.cachedPeaks(snapshot)
+		peaksJSON, _ := json.Marshal(peaks)
 		response["HistoricalPeaks"] = peaksJSON
+		response["StatsFetchedAt"], _ = json.Marshal(snapshot.fetchedAt)
+		response["StatsStale"], _ = json.Marshal(stale)
 		writeJSON(w, http.StatusOK, response)
 	})
 
 	mux.HandleFunc("GET /get-rank", func(w http.ResponseWriter, r *http.Request) {
-		app.mu.Lock()
-		defer app.mu.Unlock()
-		if err := app.ensureAuthLocked(); err != nil {
-			writeText(w, http.StatusServiceUnavailable, "Rank unavailable: authentication error")
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
-		defer cancel()
-		result, err := app.rpc.GetPlayerSkill(ctx, rlapi.PlayerID(rankPlayerID))
+		snapshot, stale, err := app.sharedStats(r.Context())
 		if err != nil {
-			writeText(w, http.StatusBadGateway, "Rank unavailable: Rocket League API error")
+			writeText(w, http.StatusServiceUnavailable, "Rank unavailable: statistics temporarily unavailable")
 			return
 		}
-
 		var ones, twos rlapi.Skill
 		foundOnes, foundTwos := false, false
-		for _, skill := range result.Skills {
+		for _, skill := range snapshot.skills {
 			switch skill.Playlist {
 			case 10:
 				ones, foundOnes = skill, true
@@ -857,7 +931,9 @@ func main() {
 		if foundTwos {
 			twosText = formatRank(twos)
 		}
-		writeText(w, http.StatusOK, fmt.Sprintf("1s: %s | 2s: %s", onesText, twosText))
+		message := fmt.Sprintf("1s: %s | 2s: %s", onesText, twosText)
+		if stale { message += " (cached; live update unavailable)" }
+		writeText(w, http.StatusOK, message)
 	})
 
 	port := os.Getenv("PORT")
