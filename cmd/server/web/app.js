@@ -1121,28 +1121,31 @@ const katana=(function() {
       trails[i].setAttribute("d","M "+pt(anchor,root-w)+" C "+pt(anchor-reach*.24,root-side*w)+" "+pt(tip+reach*.22,tipY+side*w)+" "+pt(tip,tipY)+" C "+pt(tip+reach*.34,tipY-side*w)+" "+pt(anchor-reach*.45,root+side*w)+" "+pt(anchor,root+w)+" Z");
       trails[i].setAttribute("opacity",life*active);
     }
-    // Each hand reaches forward, curls its fingers around the exposed steel,
-    // then sinks back into the shadow as the next hand takes over.
+    // Intertwined serpentine motion: opposite hands smoothly exchange sides
+    // while advancing together. No alternating running/reaching cycle.
     for(const hand of graspers){
-      const age=(t*1.15+hand.phase)%1;
-      const emerge=Math.min(1,age/.18),retract=Math.min(1,(1-age)/.24);
-      const fade=Math.min(emerge,retract)*active*Math.min(1,charge*18)*Math.min(1,(1-charge)*22);
+      const fade=active*Math.min(1,charge*12)*Math.min(1,(1-charge)*18);
       if(fade<.005){hand.group.setAttribute("opacity","0");continue;}
-      const reach=Math.sin(Math.PI*Math.min(1,age/.86));
-      const grip=Math.max(0,Math.sin(Math.PI*Math.min(1,Math.max(0,(age-.28)/.58))));
+      const pair=hand.phase<.5?0:1;
+      const phase=t*4.6+pair*1.3+(hand.side>0?Math.PI:0);
+      const weave=Math.sin(phase);
+      const grip=.22+.28*(.5+.5*Math.cos(phase+.9));
       const scale=Math.max(.55,Math.min(1,length/370))*(.72+.28*fade);
-      const rootX=Math.max(left,front-14-hand.phase*15);
-      const palmX=Math.min(right+2,front-5+13*reach-hand.phase*5);
-      const palmY=y+hand.side*(5+5*reach-3*grip);
-      const angle=-hand.side*(.20+.35*grip);
-      const transform="translate("+pt(palmX,palmY)+") rotate("+(angle*180/Math.PI).toFixed(2)+") scale("+scale.toFixed(3)+","+(scale*hand.side).toFixed(3)+")";
-      hand.group.setAttribute("opacity",fade.toFixed(3));
-      // The tapering arm is in the same local coordinates as the palm.
-      const dx=(rootX-palmX)/scale,dy=(y-palmY)/(scale*hand.side);
-      const rx=dx*Math.cos(angle)+dy*Math.sin(angle)*hand.side;
-      const ry=-dx*Math.sin(angle)*hand.side+dy*Math.cos(angle);
-      hand.group.setAttribute("transform",transform);
-      hand.arm.setAttribute("d","M "+pt(rx,ry-1.3)+" Q -7 -3 -3 -2.2 L 1 -1.6 L 1 2.2 Q -8 3 "+pt(rx,ry+1.4)+" Z");
+      const rootX=Math.max(left,front-43-pair*13);
+      const palmX=Math.min(right+1,front+19-pair*9+3*Math.cos(phase));
+      const amplitude=10+pair*3;
+      const palmY=y+amplitude*weave*fade;
+      const angle=Math.atan2(amplitude*4.6*Math.cos(phase),Math.max(45,span/3))*.65;
+      const cos=Math.cos(angle),sin=Math.sin(angle);
+      const dx=(rootX-palmX)/scale,dy=(y-palmY)/scale;
+      const rx=dx*cos+dy*sin,ry=-dx*sin+dy*cos;
+      hand.group.setAttribute("opacity",(fade*(pair?.8:1)).toFixed(3));
+      hand.group.setAttribute("transform","translate("+pt(palmX,palmY)+") rotate("+(angle*180/Math.PI).toFixed(2)+") scale("+scale.toFixed(3)+")");
+      // A long, narrow S-shaped arm stays anchored in the consumed region.
+      const bend=(9+pair*3)*Math.sin(phase-.85)*fade/scale;
+      hand.arm.setAttribute("d","M "+pt(rx,ry-1.3)
+        +" C "+pt(rx*.72,ry*.75+bend-2)+" "+pt(rx*.28,-bend-2)+" -3 -2.2"
+        +" L 1 -1.6 L 1 2.2 C "+pt(rx*.28,-bend+2)+" "+pt(rx*.72,ry*.75+bend+2)+" "+pt(rx,ry+1.3)+" Z");
       hand.palm.setAttribute("d","M -4 -2.2 Q -1 -3.6 2.5 -2.8 Q 5 -2 5 1.7 Q 3.5 3.4 -1 2.8 L -4 1.8 Z");
       for(let j=0;j<5;j++){
         const thumb=j===4;
