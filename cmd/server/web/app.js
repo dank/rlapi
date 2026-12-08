@@ -1038,12 +1038,12 @@ const katana=(function() {
   const core=vector("path",{fill:"#000000"},svg);
   const trails=Array.from({length:7},(_,i)=>vector("path",{fill:i%2?"#020202":"#0b0b0b"},svg));
   // Small articulated shadow hands emerge only at the advancing curse front.
-  const graspers=Array.from({length:4},(_,i)=>{
+  const graspers=Array.from({length:3},(_,i)=>{
     const group=vector("g",{"aria-hidden":"true"},svg);
     const arm=vector("path",{fill:"#000","stroke":"#292929","stroke-width":".45","stroke-linejoin":"round"},group);
     const palm=vector("path",{fill:"#000","stroke":"#383838","stroke-width":".45","stroke-linejoin":"round"},group);
     const fingers=Array.from({length:5},()=>vector("path",{fill:"#000","stroke":"#383838","stroke-width":".4","stroke-linejoin":"round"},group));
-    return {group,arm,palm,fingers,phase:i/4,side:i%2?1:-1};
+    return {group,arm,palm,fingers,phase:i/3};
   });
   let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
   let charge=0,absorb=0,smokeTime=0;
@@ -1126,8 +1126,8 @@ const katana=(function() {
     for(const hand of graspers){
       const fade=active*Math.min(1,charge*12)*Math.min(1,(1-charge)*18);
       if(fade<.005){hand.group.setAttribute("opacity","0");continue;}
-      const pair=hand.phase<.5?0:1;
-      const phase=t*4.6+pair*1.3+(hand.side>0?Math.PI:0);
+      const pair=hand.phase;
+      const phase=t*4.6+hand.phase*Math.PI*2;
       const weave=Math.sin(phase);
       const grip=.22+.28*(.5+.5*Math.cos(phase+.9));
       const scale=Math.max(.55,Math.min(1,length/370))*(.72+.28*fade);
