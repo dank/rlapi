@@ -851,72 +851,84 @@ function renderSkills(skills,data) {
   updateRewards(data);
 }
 
-/* Horizontal katana loading indicator. Native compositor animations only:
-   no canvas loops, fixed intro delay, image-load wait, or slash transition. */
+/* Horizontal katana: the blade itself is the loading indicator. */
 const katana=(function() {
   const none={active:false,introDone:Promise.resolve(),finish(cb){if(cb)cb();return Promise.resolve();}};
   if(currentTheme()!=="bw") return none;
   const $=id=>document.getElementById(id);
-  const loader=$("loadingScreen"),wrap=$("kWrap"),glow=$("kGlow");
-  if(!loader||!wrap) return none;
+  const loader=$("loadingScreen"),wrap=$("kWrap"),body=$("kBody");
+  if(!loader||!wrap||!body) return none;
   const animations=[];
+  const duration=1800;
+  let introDone=Promise.resolve();
   try {
-    loader.style.background="radial-gradient(ellipse at 50% 50%,#15121b 0%,#050506 58%,#000 100%)";
-    ["kTop","kBot","kSmoke","kFx","kSaya","kGlint","kTip"].forEach(id=>{
+    loader.style.background="radial-gradient(ellipse at 50% 46%,#110e19 0%,#050506 48%,#000 85%)";
+    ["kTop","kBot","kSmoke","kFx","kSaya","kGlint","kTip","kGlow","kShine"].forEach(id=>{
       const el=$(id);if(el)el.style.display="none";
     });
     const length="min(76vw, 460px, 72vh)";
     Object.assign(wrap.style,{
       left:"50%",top:"46%",height:length,width:"calc("+length+" * .115)",
       transformOrigin:"50% 50%",transform:"translate(-50%,-50%) rotate(90deg)",
-      opacity:"1",filter:"drop-shadow(0 0 8px rgba(164,139,218,.22))"
+      opacity:"1"
     });
-    if(glow) glow.style.display="none";
+    const ns="http://www.w3.org/2000/svg";
+    const svg=wrap.querySelector("svg");
+    const defs=svg.querySelector("defs");
     const edge=$("kEdge");
-    if(edge) edge.setAttribute("opacity",".35");
+    if(edge) edge.setAttribute("opacity",".55");
     const light=$("kLitB");
     if(light) {
       light.setAttribute("y","20");light.setAttribute("height","562");light.setAttribute("opacity",".13");
     }
-    const shine=$("kShine");
-    if(shine) {shine.setAttribute("y","900");shine.setAttribute("opacity","0");}
+    // A dark copy stays visible beneath the real sword. The coloured copy
+    // is revealed from the handle toward the tip by a soft SVG mask.
+    const shadow=body.cloneNode(true);
+    shadow.removeAttribute("id");
+    shadow.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
+    shadow.style.filter="brightness(.18) saturate(.15)";
+    body.parentNode.insertBefore(shadow,body);
+    const gradient=document.createElementNS(ns,"linearGradient");
+    gradient.id="katanaLoadGradient";
+    gradient.setAttribute("gradientUnits","userSpaceOnUse");
+    gradient.setAttribute("x1","0");gradient.setAttribute("x2","0");
+    gradient.setAttribute("y1","0");gradient.setAttribute("y2","100");
+    [["0","black"],["1","white"]].forEach(([offset,color])=>{
+      const stop=document.createElementNS(ns,"stop");stop.setAttribute("offset",offset);stop.setAttribute("stop-color",color);gradient.appendChild(stop);
+    });
+    defs.appendChild(gradient);
+    const mask=document.createElementNS(ns,"mask");
+    mask.id="katanaLoadMask";mask.setAttribute("maskUnits","userSpaceOnUse");
+    mask.setAttribute("x","0");mask.setAttribute("y","0");mask.setAttribute("width","100");mask.setAttribute("height","870");
+    const reveal=document.createElementNS(ns,"g");
+    const soft=document.createElementNS(ns,"rect");
+    soft.setAttribute("width","100");soft.setAttribute("height","100");soft.setAttribute("fill","url(#katanaLoadGradient)");
+    const solid=document.createElementNS(ns,"rect");
+    solid.setAttribute("y","100");solid.setAttribute("width","100");solid.setAttribute("height","900");solid.setAttribute("fill","white");
+    reveal.appendChild(soft);reveal.appendChild(solid);mask.appendChild(reveal);defs.appendChild(mask);
+    body.setAttribute("mask","url(#katanaLoadMask)");
     const label=loader.querySelector(".loader-text");
-    if(label) Object.assign(label.style,{top:"calc(46% + 55px)",bottom:"auto",opacity:"1"});
-    const stage=document.createElement("div");
-    stage.setAttribute("aria-hidden","true");
-    Object.assign(stage.style,{position:"absolute",left:"50%",top:"calc(46% + 35px)",
-      transform:"translateX(-50%)",width:"min(48vw, 240px)",height:"2px",borderRadius:"2px",
-      overflow:"hidden",background:"rgba(151,130,191,.12)",pointerEvents:"none",zIndex:"4"});
-    const pulse=document.createElement("div");
-    Object.assign(pulse.style,{height:"100%",width:"38%",borderRadius:"2px",
-      background:"linear-gradient(90deg,transparent,#8d70c0,transparent)"});
-    stage.appendChild(pulse);loader.appendChild(stage);
-    if(!reduceMotion&&typeof wrap.animate==="function") {
-      animations.push(wrap.animate([
-        {opacity:.35,transform:"translate(-50%,-50%) rotate(90deg) scale(.98)"},
-        {opacity:1,transform:"translate(-50%,-50%) rotate(90deg) scale(1)"}
-      ],{duration:260,easing:"ease-out",fill:"none"}));
-      animations.push(wrap.animate([
-        {filter:"drop-shadow(0 0 5px rgba(164,139,218,.18))"},
-        {filter:"drop-shadow(0 0 13px rgba(164,139,218,.42))"},
-        {filter:"drop-shadow(0 0 5px rgba(164,139,218,.18))"}
-      ],{duration:1800,iterations:Infinity,easing:"ease-in-out"}));
-      animations.push(pulse.animate([
-        {transform:"translateX(-110%)"},{transform:"translateX(365%)"}
-      ],{duration:1150,iterations:Infinity,easing:"ease-in-out"}));
-    } else pulse.style.transform="translateX(80%)";
-    return {active:true,introDone:Promise.resolve(),finish(cb){
-      if(cb)cb();
+    if(label) Object.assign(label.style,{top:"calc(46% + 50px)",bottom:"auto",opacity:"1"});
+    if(!reduceMotion&&typeof reveal.animate==="function") {
+      const a=reveal.animate([{transform:"translateY(870px)"},{transform:"translateY(-100px)"}],
+        {duration,easing:"cubic-bezier(.25,.1,.25,1)",fill:"forwards"});
+      animations.push(a);
+      introDone=Promise.race([a.finished.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,duration+250))]);
+    } else reveal.setAttribute("transform","translate(0 -100)");
+    return {active:true,introDone,async finish(cb){
+      await introDone;
+      body.removeAttribute("mask");
       animations.forEach(a=>a.cancel());
-      return Promise.resolve();
+      if(cb)cb();
     }};
   } catch (_) {
     animations.forEach(a=>a.cancel());
+    if(body)body.removeAttribute("mask");
     return none;
   }
 })();
 
-/* Reveal as soon as the first stats request completes. */
+/* Let the blade reveal and initial statistics load concurrently. */
 const loaderFinished=new Promise(resolve=>{
   if(katana.active) { katana.introDone.then(resolve); return; }
   const clock=document.getElementById("loaderClock");
@@ -935,7 +947,7 @@ async function finishInitialLoading() {
   const loader=document.getElementById("loadingScreen");
   if(katana.active) {
     await katana.finish(()=>{ document.body.classList.add("revealed"); });
-    if(loader) loader.style.transitionDuration=reduceMotion?"0s":".24s";
+    if(loader) loader.style.transitionDuration=reduceMotion?"0s":".42s";
   } else {
     document.body.classList.add("revealed");
   }
