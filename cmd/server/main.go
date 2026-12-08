@@ -206,6 +206,8 @@ type statsCache struct {
 	peaks []HistoricalPeak
 	peakChecked *statsSnapshot
 	peakBusy bool
+	peakRetryAt time.Time
+	peakStatus string
 }
 
 func statsTTL() time.Duration {
@@ -283,25 +285,58 @@ func (a *App) sharedStats(ctx context.Context) (*statsSnapshot, bool, error) {
 	}
 }
 
-// Keep peak persistence separate from Nightbot's latency-sensitive rank path.
-// At most one peak sync runs at once, and cached snapshots do not repeat it.
-func (a *App) cachedPeaks(snapshot *statsSnapshot) []HistoricalPeak {
+// Publish existing D1 records before doing season discovery or saving new peaks.
+// A failed read/write remains retryable even for the same cached snapshot.
+func (a *App) cachedPeaks(snapshot *statsSnapshot) ([]HistoricalPeak, string) {
 	c := &a.stats
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.peakChecked != snapshot && !c.peakBusy && c.snapshot == snapshot {
+	if c.peakChecked != snapshot && !c.peakBusy && c.snapshot == snapshot && !time.Now().Before(c.peakRetryAt) {
 		c.peakBusy = true
+		c.peakStatus = "syncing"
 		go func() {
-			peaks := recordAndLoadPeaks(rankPlayerID, snapshot.skills, snapshot.fetchedAt)
+			peaks, err := loadHistoricalPeaks(rankPlayerID)
+			if err == nil {
+				c.mu.Lock()
+				c.peaks = peaks
+				c.mu.Unlock()
+			} else {
+				log.Printf("Could not load historical peaks: %v", err)
+			}
+			// Season lookup must never delay publication of already saved records.
+			saved, saveErr := saveHistoricalPeaks(rankPlayerID, snapshot.skills, snapshot.fetchedAt)
+			if saveErr != nil {
+				log.Printf("Could not save historical peaks: %v", saveErr)
+			}
+			if saved {
+				updated, readErr := loadHistoricalPeaks(rankPlayerID)
+				if readErr == nil {
+					peaks, err = updated, nil
+				} else {
+					err = readErr
+					log.Printf("Could not reload historical peaks: %v", readErr)
+				}
+			}
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			if len(peaks) > 0 { c.peaks = peaks }
-			c.peakChecked = snapshot
+			if err == nil { c.peaks = peaks }
+			if err == nil && saveErr == nil {
+				c.peakChecked = snapshot
+				c.peakRetryAt = time.Time{}
+				c.peakStatus = "ready"
+			} else {
+				c.peakRetryAt = time.Now().Add(15*time.Second)
+				c.peakStatus = "unavailable"
+			}
 			c.peakBusy = false
 		}()
 	}
-	if c.peaks == nil { return []HistoricalPeak{} }
-	return c.peaks
+	if c.peaks == nil {
+		status := c.peakStatus
+		if status == "" { status = "syncing" }
+		return []HistoricalPeak{}, status
+	}
+	return c.peaks, c.peakStatus
 }
 
 type HistoricalPeak struct {
@@ -414,7 +449,7 @@ func peakBridge(method, playerID string, payload interface{}) ([]byte, error) {
 
 // Send all three main playlists in one Worker request, then retrieve their
 // stored peaks. D1 only replaces a record when the new MMR is higher.
-func recordAndLoadPeaks(playerID string, skills []rlapi.Skill, observedAt time.Time) []HistoricalPeak {
+func saveHistoricalPeaks(playerID string, skills []rlapi.Skill, observedAt time.Time) (bool, error) {
 	season := currentSeason(observedAt)
 	records := make([]map[string]interface{}, 0, 3)
 
@@ -440,34 +475,26 @@ func recordAndLoadPeaks(playerID string, skills []rlapi.Skill, observedAt time.T
 		})
 	}
 
-	if len(records) > 0 {
-		payload := map[string]interface{}{
-			"player_id": playerID,
-			"records":   records,
-		}
-		if _, err := peakBridge(http.MethodPost, playerID, payload); err != nil {
-			log.Printf("Could not save historical peaks: %v", err)
-		}
+	if len(records) == 0 { return false, nil }
+	payload := map[string]interface{}{
+		"player_id": playerID,
+		"records": records,
 	}
+	_, err := peakBridge(http.MethodPost, playerID, payload)
+	return err == nil, err
+}
 
+func loadHistoricalPeaks(playerID string) ([]HistoricalPeak, error) {
 	data, err := peakBridge(http.MethodGet, playerID, nil)
-	if err != nil {
-		log.Printf("Could not load historical peaks: %v", err)
-		return []HistoricalPeak{}
-	}
-
+	if err != nil { return nil, err }
 	var response struct {
 		Success bool             `json:"success"`
-		Peaks   []HistoricalPeak `json:"peaks"`
+		Peaks []HistoricalPeak   `json:"peaks"`
 	}
-	if err := json.Unmarshal(data, &response); err != nil {
-		log.Printf("Could not parse historical peaks: %v", err)
-		return []HistoricalPeak{}
-	}
-	if response.Peaks == nil {
-		return []HistoricalPeak{}
-	}
-	return response.Peaks
+	if err := json.Unmarshal(data, &response); err != nil { return nil, err }
+	if !response.Success { return nil, fmt.Errorf("peak bridge did not confirm success") }
+	if response.Peaks == nil { response.Peaks = []HistoricalPeak{} }
+	return response.Peaks, nil
 }
 
 func (a *App) connectLocked() error {
@@ -2021,7 +2048,8 @@ func main() {
 		}
 		response := make(map[string]json.RawMessage, len(snapshot.response)+3)
 		for key, value := range snapshot.response { response[key] = value }
-		peaks := app.cachedPeaks(snapshot)
+		peaks, peakStatus := app.cachedPeaks(snapshot)
+		response["HistoricalPeaksStatus"], _ = json.Marshal(peakStatus)
 		peaksJSON, _ := json.Marshal(peaks)
 		response["HistoricalPeaks"] = peaksJSON
 		response["StatsFetchedAt"], _ = json.Marshal(snapshot.fetchedAt)
