@@ -1037,13 +1037,19 @@ const katana=(function() {
   const middle=vector("path",{fill:"#050505"},svg);
   const core=vector("path",{fill:"#000000"},svg);
   const trails=Array.from({length:7},(_,i)=>vector("path",{fill:i%2?"#020202":"#0b0b0b"},svg));
-  // Small articulated shadow hands emerge only at the advancing curse front.
-  const graspers=Array.from({length:3},(_,i)=>{
-    const group=vector("g",{"aria-hidden":"true"},svg);
-    const arm=vector("path",{fill:"#000","stroke":"#292929","stroke-width":".45","stroke-linejoin":"round"},group);
-    const palm=vector("path",{fill:"#000","stroke":"#383838","stroke-width":".45","stroke-linejoin":"round"},group);
-    const fingers=Array.from({length:5},()=>vector("path",{fill:"#000","stroke":"#383838","stroke-width":".4","stroke-linejoin":"round"},group));
-    return {group,arm,palm,fingers,phase:i/3};
+  // Branching black fissures in polished steel, clipped to the blade itself.
+  // Stable, varied paths avoid flickering or sliding cracks.
+  const crackLayer=vector("g",{"aria-hidden":"true"},bladeGroup);
+  const cracks=Array.from({length:23},(_,i)=>{
+    const y=34+i*24+(Math.sin(i*7.13)*5);
+    const side=i%2?1:-1;
+    const bend=Math.sin(i*2.39)*3;
+    const group=vector("g",{opacity:0},crackLayer);
+    const trunk="M "+(-10*side)+" -10 L "+(-5*side)+" -4 L "+(-2*side)+" -6 L "+bend+" 1 L "+(4*side)+" 5 L "+(11*side)+" 17";
+    const forks="M "+(-2*side)+" -6 L "+(2*side)+" -13 L "+(8*side)+" -17 M "+bend+" 1 L "+(-4*side)+" 8 L "+(-10*side)+" 13 M "+(4*side)+" 5 L "+(9*side)+" 3 L "+(12*side)+" 8";
+    vector("path",{d:trunk,fill:"none",stroke:"#080808","stroke-width":"2.2","stroke-linejoin":"miter"},group);
+    vector("path",{d:forks,fill:"none",stroke:"#111111","stroke-width":"1.15","stroke-linejoin":"miter"},group);
+    return {group,y};
   });
   let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
   let charge=0,absorb=0,smokeTime=0;
@@ -1121,43 +1127,15 @@ const katana=(function() {
       trails[i].setAttribute("d","M "+pt(anchor,root-w)+" C "+pt(anchor-reach*.24,root-side*w)+" "+pt(tip+reach*.22,tipY+side*w)+" "+pt(tip,tipY)+" C "+pt(tip+reach*.34,tipY-side*w)+" "+pt(anchor-reach*.45,root+side*w)+" "+pt(anchor,root+w)+" Z");
       trails[i].setAttribute("opacity",life*active);
     }
-    // Three distinct paths: a steady central hand and two opposite sweeping hands.
-    for(const hand of graspers){
-      const fade=active*Math.min(1,charge*12)*Math.min(1,(1-charge)*18);
-      if(fade<.005){hand.group.setAttribute("opacity","0");continue;}
-      const index=Math.round(hand.phase*3);
-      const middle=index===1;
-      const direction=index===0?-1:1;
-      const phase=t*4.6;
-      const weave=direction*Math.cos(phase);
-      const grip=.22+.28*(.5+.5*Math.cos(phase+index*.85));
-      const scale=Math.max(.55,Math.min(1,length/370))*(.72+.28*fade);
-      const rootX=Math.max(left,front-(middle?12:16));
-      const palmX=Math.min(right+1,front+(middle?20:14));
-      const amplitude=middle?0:Math.min(24,length*.075);
-      const palmY=y+amplitude*weave*fade;
-      const angle=middle?.065*Math.sin(phase*1.2):Math.atan2(-direction*amplitude*4.6*Math.sin(phase),Math.max(45,span/3))*.65;
-      const cos=Math.cos(angle),sin=Math.sin(angle);
-      const dx=(rootX-palmX)/scale,dy=(y-palmY)/scale;
-      const rx=dx*cos+dy*sin,ry=-dx*sin+dy*cos;
-      hand.group.setAttribute("opacity",(fade*(middle?1:.9)).toFixed(3));
-      hand.group.setAttribute("transform","translate("+pt(palmX,palmY)+") rotate("+(angle*180/Math.PI).toFixed(2)+") scale("+scale.toFixed(3)+")");
-      const bend=(middle?1.5:9)*Math.sin(phase-.85)*(middle?1:direction)*fade/scale;
-      hand.arm.setAttribute("d","M "+pt(rx,ry-1.3)
-        +" C "+pt(rx*.72,ry*.75+bend-2)+" "+pt(rx*.28,-bend-2)+" -5 -3"
-        +" L 1 -2 L 1 3 C "+pt(rx*.28,-bend+2)+" "+pt(rx*.72,ry*.75+bend+2)+" "+pt(rx,ry+1.3)+" Z");
-      hand.palm.setAttribute("d","M -5.6 -3.1 Q -1.4 -5 3.5 -3.9 Q 7 -2.8 7 2.4 Q 4.9 4.8 -1.4 3.9 L -5.6 2.5 Z");
-      for(let j=0;j<5;j++){
-        const thumb=j===4;
-        const baseX=thumb?0:5.1,baseY=thumb?3.1:-3.5+j*2.03;
-        const len=thumb?4.8:[6.5,8.2,7.5,5.8][j];
-        const spread=thumb?3.6:(j-1.5)*1.2;
-        const curl=grip*(thumb?2.6:3.4);
-        const tipX=baseX+len*(1-.46*grip),tipY=baseY+spread+curl;
-        const midX=baseX+len*.55,midY=baseY+spread*.48;
-        const w=thumb?.95:.76;
-        hand.fingers[j].setAttribute("d","M "+pt(baseX,baseY-w)+" Q "+pt(midX,midY-w)+" "+pt(tipX,tipY-.55)+" Q "+pt(tipX+.8,tipY+.25)+" "+pt(tipX-.7,tipY+.65)+" Q "+pt(midX-1.2,midY+w)+" "+pt(baseX,baseY+w)+" Z");
-      }
+    // Fractures grow ahead of the curse in the original blade's coordinate
+    // space. They remain fixed in the steel until the advancing shadow hides them.
+    const boundary=870*(1-(cut/length));
+    for(const crack of cracks){
+      const distance=boundary-crack.y;
+      const growth=Math.max(0,Math.min(1,(92-distance)/55));
+      const opacity=charge>=1?0:growth*Math.min(1,Math.max(0,(distance+12)/12))*active;
+      crack.group.setAttribute("opacity",opacity.toFixed(3));
+      crack.group.setAttribute("transform","translate(50 "+crack.y+") scale("+Math.max(.001,growth).toFixed(3)+")");
     }
   }
   function smokeFrame(ts){
