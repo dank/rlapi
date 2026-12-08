@@ -990,11 +990,21 @@ const katana=(function() {
       if(value!==attr.value)el.setAttribute(attr.name,value);
     });
   });
+  const cursedViewport=document.createElement("div");
+  Object.assign(cursedViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
+  const cursedBody=dark.querySelector('[id="darkKatana-kBody"]');
+  if(!cursedBody)throw Error("Missing sword body");
+  for(const el of cursedBody.querySelectorAll("path,rect")){
+    if(el.hasAttribute("fill")&&el.getAttribute("fill")!=="none")el.setAttribute("fill","#000");
+    if(el.hasAttribute("stroke")&&el.getAttribute("stroke")!=="none")el.setAttribute("stroke","#000");
+  }
+  const darkEdge=dark.querySelector('[id="darkKatana-kEdge"]');
+  if(darkEdge)darkEdge.style.display="none";
   const brightViewport=document.createElement("div");
-  Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
+  Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"100%",overflow:"hidden"});
   const halo=document.createElement("div");
   Object.assign(halo.style,{position:"absolute",left:"30%",right:"-3%",top:"20px",bottom:"20px",background:"radial-gradient(ellipse closest-side,rgba(110,86,135,.25) 0%,rgba(65,49,85,.12) 45%,transparent 100%)",opacity:"0",pointerEvents:"none"});
-  // Anti-magic: matte black flames with dim violet boundaries, rooted in the blade.
+  // A traveling infinity-shaped curse leaves a growing turbulent black wake.
   const aura=document.createElement("div");
   Object.assign(aura.style,{position:"absolute",inset:"-64px -28px -28px",pointerEvents:"none"});
   const ns="http://www.w3.org/2000/svg";
@@ -1005,15 +1015,13 @@ const katana=(function() {
   }
   const svg=vector("svg",{width:"100%",height:"100%","aria-hidden":"true"},aura);
   const defs=vector("defs",{},svg);
-  const glow=vector("radialGradient",{id:"curseBacklight"},defs);
-  [[0,"#60516f",.35],[.48,"#393040",.24],[1,"#17131c",0]].forEach(([offset,color,opacity])=>vector("stop",{offset,"stop-color":color,"stop-opacity":opacity},glow));
-  const field=vector("ellipse",{fill:"url(#curseBacklight)"},svg);
-  const flames=Array.from({length:19},(_,i)=>{
-    const shape=vector("path",{fill:"#020103",stroke:i%4===0?"#786387":"#3d3049","stroke-width":i%4===0?.85:.65,"stroke-linejoin":"round"},svg);
-    return {shape,anchor:(i+.35)/19,side:i%3===0?1:-1,phase:i*2.399,period:1.1+(i%5)*.24,height:15+(i*17%38),width:5+(i*7%12)};
-  });
-  const core=vector("path",{fill:"#030204",stroke:"#50415e","stroke-width":".75","stroke-linejoin":"round"},svg);
-  const wisps=Array.from({length:8},(_,i)=>({shape:vector("path",{fill:"#050307",stroke:"#5c466b","stroke-width":".65","stroke-linejoin":"round"},svg),phase:i/8,anchor:(i+.5)/8,side:i%3===0?1:-1}));
+  const glow=vector("radialGradient",{id:"curseWakeLight"},defs);
+  [[0,"#62586a",.48],[.5,"#302a36",.28],[1,"#17131c",0]].forEach(([offset,color,opacity])=>vector("stop",{offset,"stop-color":color,"stop-opacity":opacity},glow));
+  const field=vector("ellipse",{fill:"url(#curseWakeLight)"},svg);
+  const wake=vector("path",{fill:"#000","stroke":"#48404e","stroke-width":".7","stroke-linejoin":"round"},svg);
+  const eddies=Array.from({length:16},(_,i)=>({path:vector("path",{fill:"#000",stroke:"#48404e","stroke-width":".7","stroke-linejoin":"round"},svg),u:(i+.4)/16,phase:i*2.399,side:i%2?1:-1}));
+  const coil=vector("path",{fill:"none",stroke:"#64596e","stroke-width":"9","stroke-linecap":"round","stroke-linejoin":"round"},svg);
+  const coilBlack=vector("path",{fill:"none",stroke:"#000","stroke-width":"7","stroke-linecap":"round","stroke-linejoin":"round"},svg);
   let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
   let charge=0,absorb=0;
   function sizeSmoke(){
@@ -1022,55 +1030,72 @@ const katana=(function() {
   }
   const pt=(x,y)=>x.toFixed(2)+" "+y.toFixed(2);
   function renderSmoke(t){
-    const length=Math.max(1,smokeW-56),y=112;
-    const left=28+length*288/870,right=28+length*850/870,span=right-left;
-    const power=(.35+.65*charge)*(1-absorb);
-    svg.style.opacity=String(Math.min(1,power*1.7));
-    field.setAttribute("cx",(left+right)/2);field.setAttribute("cy",y);
-    field.setAttribute("rx",span*.64);field.setAttribute("ry",22+23*power);
-    field.setAttribute("opacity",power);
-    // A connected, uneven flame base along the steel, not a liquid coating.
-    const edge=(u,side)=>y+side*(2.6+power*(3+2*Math.sin(u*29-t*6)+1.5*Math.sin(u*61+t*3)));
+    const length=Math.max(1,smokeW-56),y=112,left=28+length*12/870,right=28+length*860/870;
+    const span=right-left,active=1-absorb,front=left+span*charge;
+    const covered=Math.min(length,Math.max(0,front-28+3));
+    // Clip the original metal away as the opaque black sword advances.
+    const cut=charge>=1?length:charge<=0?0:covered;
+    cursedViewport.style.width=cut+"px";
+    brightViewport.style.clipPath="inset(0 0 0 "+cut+"px)";
+    svg.style.opacity=String(active);
+    field.setAttribute("cx",(left+front)/2);field.setAttribute("cy",y);
+    field.setAttribute("rx",Math.max(1,(front-left)/2+15));field.setAttribute("ry",35);
+    field.setAttribute("opacity",Math.min(1,charge*5)*active);
+    const extent=Math.max(0,front-left);
+    const widthAt=(u,side)=>{
+      const wave=2.5*Math.sin(u*24-t*5+side)+1.8*Math.sin(u*53+t*4);
+      return y+side*(3+charge*3+wave)*active;
+    };
     let d="M "+pt(left,y);
-    for(let i=0;i<18;i++){
-      const u=i/18,v=(i+1)/18,m=(u+v)/2;
-      d+=" Q "+pt(left+m*span,edge(m,-1))+" "+pt(left+v*span,edge(v,-1));
+    for(let i=0;i<24;i++){
+      const u=i/24,v=(i+1)/24,m=(u+v)/2;
+      d+=" Q "+pt(left+m*extent,widthAt(m,-1))+" "+pt(left+v*extent,widthAt(v,-1));
     }
-    d+=" L "+pt(right,y);
-    for(let i=18;i>0;i--){
-      const u=i/18,v=(i-1)/18,m=(u+v)/2;
-      d+=" Q "+pt(left+m*span,edge(m,1))+" "+pt(left+v*span,edge(v,1));
+    d+=" L "+pt(front,y);
+    for(let i=24;i>0;i--){
+      const v=(i-1)/24,m=(i-.5)/24;
+      d+=" Q "+pt(left+m*extent,widthAt(m,1))+" "+pt(left+v*extent,widthAt(v,1));
     }
-    core.setAttribute("d",d+" Z");
-    for(const f of flames){
-      const cycle=(t/f.period+f.phase)%1;
-      const life=Math.pow(Math.sin(Math.PI*cycle),.75);
-      const x=left+span*f.anchor,side=f.side;
-      const h=f.height*power*life,w=f.width*(.4+.6*power)*life;
-      const root=y+side*2,tipX=x+(12+9*Math.sin(f.phase+t*2))*power*life,tipY=root+side*h;
-      const bend=x-7*Math.sin(t*3+f.phase)*power;
-      f.shape.setAttribute("d","M "+pt(x-w,root)
-        +" C "+pt(x-w*1.3,root+side*h*.38)+" "+pt(bend-w,root+side*h*.66)+" "+pt(tipX,tipY)
-        +" C "+pt(tipX-w*.1,tipY-side*h*.35)+" "+pt(bend+w*.8,root+side*h*.42)+" "+pt(x+w,root)+" Z");
-      f.shape.setAttribute("opacity",Math.min(1,life*1.65)*Math.min(1,power*2));
+    wake.setAttribute("d",d+" Z");
+    wake.setAttribute("opacity",charge>0?1:0);
+    for(const f of eddies){
+      const appear=Math.max(0,Math.min(1,(charge-f.u)*12));
+      const life=.55+.45*Math.sin(t*3.8+f.phase);
+      const x=left+span*f.u,side=f.side,h=(12+16*life)*appear*active,w=(4+5*life)*appear;
+      const root=y+side*3,tipX=x+8+10*Math.sin(t*2.7+f.phase),tipY=root+side*h;
+      f.path.setAttribute("d","M "+pt(x-w,root)+" C "+pt(x-w,root+side*h*.6)+" "+pt(tipX-8,tipY)+" "+pt(tipX,tipY)+" C "+pt(tipX-3,tipY-side*h*.6)+" "+pt(x+w,root+side*h*.4)+" "+pt(x+w,root)+" Z");
+      f.path.setAttribute("opacity",appear*active);
     }
-    for(const f of wisps){
-      const age=(t*.65+f.phase)%1,life=Math.sin(Math.PI*age);
-      const x=left+span*f.anchor+age*22*power,y0=y+f.side*(9+age*37)*power;
-      const w=5*life*power,h=11*life*power;
-      f.shape.setAttribute("d","M "+pt(x-w,y0)+" Q "+pt(x-2*w,y0-f.side*h)+" "+pt(x+w,y0-f.side*h*1.4)+" Q "+pt(x-w*.2,y0-f.side*h*.45)+" "+pt(x-w,y0)+" Z");
-      f.shape.setAttribute("opacity",life*power*.7);
+    // A moving lemniscate: crosses the steel at its center, loops above and
+    // below, and drifts toward the tip with the consuming front.
+    const radiusX=Math.min(27,span*.09),radiusY=23*active;
+    const theta=t*9+charge*8*Math.PI;
+    const points=[];
+    for(let i=0;i<=56;i++){
+      const q=theta-i/56*Math.PI*2;
+      const drift=(i/56)*radiusX*.42;
+      const x=front+radiusX*Math.sin(q)*Math.cos(q)-drift;
+      const py=y+radiusY*Math.sin(q)*(1+.10*Math.sin(q*3+t*4));
+      points.push([x,py]);
     }
+    let loop="M "+pt(...points[0]);
+    for(let i=1;i<points.length-1;i++){
+      const p=points[i],q=points[i+1];
+      loop+=" Q "+pt(...p)+" "+pt((p[0]+q[0])/2,(p[1]+q[1])/2);
+    }
+    loop+=" L "+pt(...points[points.length-1]);
+    coil.setAttribute("d",loop);coilBlack.setAttribute("d",loop);
+    coil.setAttribute("opacity",active);coilBlack.setAttribute("opacity",active);
   }
   function smokeFrame(ts){
     if(smokeStopped)return;
     if(smokeStart===null)smokeStart=ts;
-    if(ts-lastSmoke>=32){lastSmoke=ts;renderSmoke((ts-smokeStart)/1000);}
+    if(ts-lastSmoke>=16){lastSmoke=ts;renderSmoke((ts-smokeStart)/1000);}
     smokeRAF=requestAnimationFrame(smokeFrame);
   }
   function stopSmoke(){smokeStopped=true;cancelAnimationFrame(smokeRAF);}
-  stage.appendChild(halo);stage.appendChild(dark);stage.appendChild(brightViewport);stage.appendChild(aura);
-  loader.appendChild(stage);brightViewport.appendChild(wrap);
+  stage.appendChild(halo);stage.appendChild(brightViewport);stage.appendChild(cursedViewport);stage.appendChild(aura);
+  loader.appendChild(stage);brightViewport.appendChild(wrap);cursedViewport.appendChild(dark);
   function layout(){
     const length=stage.clientWidth;
     for(const el of [dark,wrap]){
@@ -1082,7 +1107,7 @@ const katana=(function() {
   sizeSmoke();
   renderSmoke(0);
   if(!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
-  dark.style.filter="grayscale(1) brightness(.40)";
+  dark.style.filter="none";
   wrap.style.filter="grayscale(1) brightness(.85)";
   const label=loader.querySelector(".loader-text");
   const meter=document.createElement("div");
@@ -1104,10 +1129,10 @@ const katana=(function() {
   function paint(p){
     progress=p;
     const width=stage.clientWidth;
-    brightViewport.style.width=(width*p)+"px";
-    halo.style.opacity=String(.55+.45*p);
+    brightViewport.style.width=width+"px";
+    halo.style.opacity="0";
     charge=p;
-    if(reduceMotion)renderSmoke(0);
+    if(reduceMotion||p===1)renderSmoke(0);
     meter.textContent=Math.min(99,Math.floor(p*100))+"%";
   }
   function done(){
@@ -1148,6 +1173,8 @@ const katana=(function() {
     meter.textContent="100%";
     caption.textContent=stale?"CACHED":"READY";
     if(!reduceMotion){
+      renderSmoke(0);
+      await new Promise(resolve=>setTimeout(resolve,550));
       // Pull the curse back into the steel instead of exploding the background.
       await new Promise(resolve=>{
         let began=null,finished=false,id=0;
@@ -1172,6 +1199,7 @@ const katana=(function() {
       pulse.finished.catch(()=>{});
     }
     stopSmoke();
+    charge=0;renderSmoke(0);
     aura.style.opacity="0";
     halo.style.transition=reduceMotion?"none":"opacity .18s ease-out";
     halo.style.opacity="0";
