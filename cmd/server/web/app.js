@@ -859,7 +859,7 @@ const katana=(function() {
   const loader=$("loadingScreen"),wrap=$("kWrap"),body=$("kBody");
   if(!loader||!wrap||!body) return none;
   const animations=[];
-  const duration=1800;
+  const duration=2400;
   let introDone=Promise.resolve();
   try {
     loader.style.background="radial-gradient(ellipse at 50% 46%,#110e19 0%,#050506 48%,#000 85%)";
@@ -881,49 +881,58 @@ const katana=(function() {
     if(light) {
       light.setAttribute("y","20");light.setAttribute("height","562");light.setAttribute("opacity",".13");
     }
-    // A dark copy stays visible beneath the real sword. The coloured copy
-    // is revealed from the handle toward the tip by a soft SVG mask.
+    // Keep the dark sword visible; reveal its full-colour copy with an
+    // ordinary SVG clip rectangle in viewBox coordinates (no CSS SVG transforms).
     const shadow=body.cloneNode(true);
     shadow.removeAttribute("id");
     shadow.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
-    shadow.style.filter="brightness(.18) saturate(.15)";
+    shadow.style.filter="brightness(.34) saturate(.25)";
     body.parentNode.insertBefore(shadow,body);
-    const gradient=document.createElementNS(ns,"linearGradient");
-    gradient.id="katanaLoadGradient";
-    gradient.setAttribute("gradientUnits","userSpaceOnUse");
-    gradient.setAttribute("x1","0");gradient.setAttribute("x2","0");
-    gradient.setAttribute("y1","0");gradient.setAttribute("y2","100");
-    [["0","black"],["1","white"]].forEach(([offset,color])=>{
-      const stop=document.createElementNS(ns,"stop");stop.setAttribute("offset",offset);stop.setAttribute("stop-color",color);gradient.appendChild(stop);
-    });
-    defs.appendChild(gradient);
-    const mask=document.createElementNS(ns,"mask");
-    mask.id="katanaLoadMask";mask.setAttribute("maskUnits","userSpaceOnUse");
-    mask.setAttribute("x","0");mask.setAttribute("y","0");mask.setAttribute("width","100");mask.setAttribute("height","870");
-    const reveal=document.createElementNS(ns,"g");
-    const soft=document.createElementNS(ns,"rect");
-    soft.setAttribute("width","100");soft.setAttribute("height","100");soft.setAttribute("fill","url(#katanaLoadGradient)");
-    const solid=document.createElementNS(ns,"rect");
-    solid.setAttribute("y","100");solid.setAttribute("width","100");solid.setAttribute("height","900");solid.setAttribute("fill","white");
-    reveal.appendChild(soft);reveal.appendChild(solid);mask.appendChild(reveal);defs.appendChild(mask);
-    body.setAttribute("mask","url(#katanaLoadMask)");
+    const clip=document.createElementNS(ns,"clipPath");
+    clip.id="katanaLoadClip";
+    clip.setAttribute("clipPathUnits","userSpaceOnUse");
+    const rect=document.createElementNS(ns,"rect");
+    rect.setAttribute("x","0");rect.setAttribute("width","100");
+    rect.setAttribute("y","870");rect.setAttribute("height","0");
+    clip.appendChild(rect);defs.appendChild(clip);
+    body.setAttribute("clip-path","url(#katanaLoadClip)");
+    // Explicit coordinates avoid browser-dependent animation of SVG masks.
+    function paintProgress(p) {
+      const y=870*(1-p);
+      rect.setAttribute("y",String(y));
+      rect.setAttribute("height",String(870-y));
+    }
     const label=loader.querySelector(".loader-text");
     if(label) Object.assign(label.style,{top:"calc(46% + 50px)",bottom:"auto",opacity:"1"});
-    if(!reduceMotion&&typeof reveal.animate==="function") {
-      const a=reveal.animate([{transform:"translateY(870px)"},{transform:"translateY(-100px)"}],
-        {duration,easing:"cubic-bezier(.25,.1,.25,1)",fill:"forwards"});
-      animations.push(a);
-      introDone=Promise.race([a.finished.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,duration+250))]);
-    } else reveal.setAttribute("transform","translate(0 -100)");
+    if(!reduceMotion) {
+      introDone=new Promise(resolve=>{
+        let start=null,finished=false,raf=0,timer=0;
+        function done(){
+          if(finished)return;
+          finished=true;cancelAnimationFrame(raf);clearTimeout(timer);
+          paintProgress(1);resolve();
+        }
+        function frame(ts){
+          if(finished)return;
+          if(start===null)start=ts;
+          const p=Math.min(1,(ts-start)/duration);
+          paintProgress(p);
+          if(p<1)raf=requestAnimationFrame(frame);else done();
+        }
+        // Two frames ensure the initial dark silhouette can actually paint.
+        raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(frame);});
+        timer=setTimeout(done,duration+500);
+      });
+    } else paintProgress(1);
     return {active:true,introDone,async finish(cb){
       await introDone;
-      body.removeAttribute("mask");
-      animations.forEach(a=>a.cancel());
+      body.removeAttribute("clip-path");
+      shadow.remove();
       if(cb)cb();
     }};
   } catch (_) {
     animations.forEach(a=>a.cancel());
-    if(body)body.removeAttribute("mask");
+    if(body)body.removeAttribute("clip-path");
     return none;
   }
 })();
