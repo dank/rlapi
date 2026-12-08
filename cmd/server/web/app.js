@@ -1197,7 +1197,23 @@ async function finishInitialLoading(success=true,stale=false) {
     loader.setAttribute("aria-hidden","true");
   }
 }
+let twitchCheckPending=false;
+async function updateTwitchLive() {
+  const link=document.getElementById("twitchLive");
+  if(!link||twitchCheckPending) return;
+  twitchCheckPending=true;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),8000);
+  try {
+    const response=await fetch("/twitch-live",{cache:"no-store",signal:controller.signal});
+    if(!response.ok) throw new Error("Live status unavailable");
+    const status=await response.json();
+    link.hidden=status.live!==true;
+  } catch (_) { link.hidden=true; }
+  finally { clearTimeout(timer); twitchCheckPending=false; }
+}
 async function loadStats(initial=false) {
+  void updateTwitchLive();
   const button=document.getElementById("refresh");
   const status=document.getElementById("status");
   const error=document.getElementById("error");
