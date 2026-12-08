@@ -1225,16 +1225,17 @@ const katana=(function() {
     caption.textContent=stale?"CACHED":"READY";
     if(!reduceMotion){
       renderSmoke(smokeTime);
-      await new Promise(resolve=>setTimeout(resolve,550));
+      await new Promise(resolve=>setTimeout(resolve,600));
       // Pull the curse back into the steel instead of exploding the background.
       await new Promise(resolve=>{
         let began=null,finished=false,id=0;
-        const end=()=>{if(finished)return;finished=true;cancelAnimationFrame(id);absorb=1;resolve();};
-        const timer=setTimeout(end,380);
+        const end=()=>{if(finished)return;finished=true;cancelAnimationFrame(id);absorb=1;renderSmoke(smokeTime);resolve();};
+        const timer=setTimeout(end,820);
         function step(ts){
           if(finished)return;
           if(began===null)began=ts;
-          absorb=clamp01((ts-began)/300);
+          const p=clamp01((ts-began)/700);
+          absorb=p*p*(3-2*p);
           if(absorb<1)id=requestAnimationFrame(step);
           else {clearTimeout(timer);end();}
         }
@@ -1269,8 +1270,16 @@ async function finishInitialLoading(success=true,stale=false) {
   if(!katana.active&&success) await loaderFinished;
   const loader=document.getElementById("loadingScreen");
   if(katana.active) {
-    await katana.finish(()=>{ document.body.classList.add("revealed"); },success,stale);
-    if(loader) loader.style.transitionDuration=reduceMotion?"0s":".42s";
+    await katana.finish(()=>{},success,stale);
+    if(loader) loader.style.transitionDuration=reduceMotion?"0s":".85s";
+    if(success&&!reduceMotion&&loader){
+      loader.style.transitionTimingFunction="ease-in-out";
+      // Start the slower, staggered card entrance during the screen fade.
+      document.body.classList.add("katana-reveal");
+      loader.classList.add("loader-hidden");
+      await new Promise(resolve=>setTimeout(resolve,320));
+    }
+    document.body.classList.add("revealed");
   } else {
     document.body.classList.add("revealed");
   }
