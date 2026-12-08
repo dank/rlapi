@@ -771,12 +771,12 @@ function peakDifference(skill,peak) {
   if(!Number.isFinite(best)) return null;
   return current-Math.round(best);
 }
-function appendModePeak(card,peak,skill) {
+function appendModePeak(card,peak,skill,peakStatus) {
   const section=createElement("div","mode-peak");
   Object.assign(section.style,{borderTop:"1px solid var(--border)",marginTop:"15px",paddingTop:"12px"});
   section.appendChild(createElement("div","stat-label","Recorded personal best"));
   if(!peak) {
-    const empty=createElement("div","mode-division","No recorded peak yet");
+    const empty=createElement("div","mode-division",peakStatus==="syncing"?"Synchronizing peak records — refresh to check":peakStatus==="unavailable"?"Peak records temporarily unavailable":"No recorded peak yet");
     section.appendChild(empty);card.appendChild(section);return;
   }
   const row=createElement("div");
@@ -815,7 +815,7 @@ function appendMMRChange(mmr,delta) {
     {opacity:1,transform:"translateY(0) scale(1)"}
   ],{duration:550,easing:"ease-out"});
 }
-function makeModeCard(skill,index,peak,delta) {
+function makeModeCard(skill,index,peak,delta,peakStatus) {
   const card=createElement("article","card mode-card");
   prepareCard(card,index);
   const top=createElement("div","mode-top");
@@ -838,7 +838,7 @@ function makeModeCard(skill,index,peak,delta) {
   stats.appendChild(makeStat("Matches played",formatNumber(skill.MatchesPlayed)));
   stats.appendChild(makeStat("Win streak",formatStreak(skill.WinStreak)));
   card.appendChild(stats);
-  appendModePeak(card,peak,skill);
+  appendModePeak(card,peak,skill,peakStatus);
   return card;
 }
 function makeUnavailableCard(name,index) {
@@ -929,10 +929,10 @@ function renderSkills(skills,data) {
       if(previous!==undefined) delta=current-previous;
       previousMMR.set(id,current);
     }
-    if(skill) mainModes.appendChild(makeModeCard(skill,index,peak,delta));
+    if(skill) mainModes.appendChild(makeModeCard(skill,index,peak,delta,data.HistoricalPeaksStatus));
     else {
       const card=makeUnavailableCard(playlistName(id),index);
-      appendModePeak(card,peak);mainModes.appendChild(card);
+      appendModePeak(card,peak,null,data.HistoricalPeaksStatus);mainModes.appendChild(card);
     }
   });
 
@@ -942,6 +942,8 @@ function renderSkills(skills,data) {
     updateFeatured(best,byPlaylist.get(Number(best.playlist_id)));
   } else {
     updateFeaturedFallback(sorted);
+    if(data.HistoricalPeaksStatus==="syncing") document.getElementById("peakRecord").textContent="Synchronizing historical records. Showing current rank until records are available.";
+    if(data.HistoricalPeaksStatus==="unavailable") document.getElementById("peakRecord").textContent="Historical records temporarily unavailable. Showing current rank.";
   }
   updateRewards(data);
 }
