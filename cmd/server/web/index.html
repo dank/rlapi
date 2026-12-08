@@ -18,9 +18,22 @@ window.cakeFallback=function(img){
 (function(){
   var t="bw";
   try{
-    var list=(sessionStorage.getItem("rlUnlockedThemes")||"").split(",");
-    if(sessionStorage.getItem("rlThemeUnlocked")==="1") list.push("kaoruko");
-    var want=sessionStorage.getItem("rlTheme");
+    function pref(key){
+      try {
+        var saved=localStorage.getItem(key);
+        if(saved!==null) return saved;
+      }catch(e){}
+      try {
+        var previous=sessionStorage.getItem(key);
+        if(previous!==null){
+          try{localStorage.setItem(key,previous);}catch(e){}
+        }
+        return previous;
+      }catch(e){return null;}
+    }
+    var list=(pref("rlUnlockedThemes")||"").split(",");
+    if(pref("rlThemeUnlocked")==="1") list.push("kaoruko");
+    var want=pref("rlTheme");
     if((want==="kaoruko"||want==="naruto") && list.indexOf(want)>=0) t=want;
   }catch(e){}
   document.documentElement.setAttribute("data-theme",t);
