@@ -886,8 +886,8 @@ const katana=(function() {
   const FADE_IN=1000,ENERGY=1800,UNSHEATH=2800,SHINE=3500,INTRO_END=4500;
   const TILT=30,DRAW_BACK=150,SHEATH_TRAVEL=620;
   /* slash: wind-up, swing, follow-through (ms after the slash starts) */
-  const WIND_MS=240,SWING_MS=125,FOLLOW_MS=190,SW_S=WIND_MS,SW_E=WIND_MS+SWING_MS;
-  const OPEN_AT=SW_E,OPEN_MS=490,TRAIL_MS=155;
+  const WIND_MS=420,SWING_MS=190,FOLLOW_MS=280,SW_S=WIND_MS,SW_E=WIND_MS+SWING_MS;
+  const OPEN_AT=SW_S+SWING_MS*.72,OPEN_MS=560,TRAIL_MS=95;
   const BLADE_POLY=[[41,582],[41,130],[44,78],[56,20],[59,34],[59,582]];
 
   let W=0,H=0,smW=0,smH=0,KH=600,S0=KH/VBH,wrapW=KH*.115;
@@ -1004,38 +1004,35 @@ const katana=(function() {
     const off=(PY-437)*s,d=DRAW_BACK*s*pull*.6; /* 437 = middle of the sheathed sword */
     return {x:cx-(off+d)*Math.sin(a),y:cy+(off+d)*Math.cos(a),a:a,z:1};
   }
-  // Drive the entire blade through the frame instead of spinning around its grip.
-  function bladePose(cx,cy,a,z) {
-    const offset=(PY-310)*S0*z;
-    return {x:cx-offset*Math.sin(a),y:cy+offset*Math.cos(a),a:a,z:z};
-  }
+  // Animated overhead diagonal cut: the grip leads the motion, the blade
+  // lags during anticipation, then catches up and settles into the finish.
   function planSlash(p0) {
-    const center=toScreen(50,310,p0);
-    const span=Math.hypot(W,H),a=65*DEG;
-    const dx=Math.sin(a),dy=-Math.cos(a);
-    const z=Math.max(1,Math.min(1.65,.82*span/(BLADE*S0)));
+    const a=-125*DEG, z=Math.min(1.12,.74*Math.min(W,H)/(BLADE*S0));
+    const reach=(PY-310)*S0*z;
+    const impact={x:W*.5-reach*Math.sin(a),y:H*.5+reach*Math.cos(a),a:a,z:z};
     sw={
-      x0:center[0],y0:center[1],a0:p0.a,z0:p0.z,
-      xw:W*.5-dx*span*.40,yw:H*.5-dy*span*.40,aw:32*DEG,zw:z*.94,
-      xe:W*.5,ye:H*.5,ae:a,ze:z,
-      xf:W*.5+dx*span*.44,yf:H*.5+dy*span*.44,af:88*DEG,zf:z
+      start:p0,
+      lift:{x:W*.71,y:H*.39,a:5*DEG,z:z},
+      chamber:{x:W*.77,y:H*.25,a:38*DEG,z:z},
+      lead:{x:W*.72,y:H*.31,a:-42*DEG,z:z},
+      impact:impact,
+      exit:{x:W*.29,y:H*.73,a:-153*DEG,z:z},
+      rest:{x:W*.24,y:H*.77,a:-158*DEG,z:z}
     };
   }
+  function blendGrip(p,q,u) {
+    return {x:lerp(p.x,q.x,u),y:lerp(p.y,q.y,u),
+      a:lerp(p.a,q.a,u),z:lerp(p.z,q.z,u)};
+  }
   function poseSlash(st) {
-    if(st<=0) return bladePose(sw.x0,sw.y0,sw.a0,sw.z0);
-    if(st<SW_S) {
-      const u=easeOut(st/WIND_MS,3);
-      return bladePose(lerp(sw.x0,sw.xw,u),lerp(sw.y0,sw.yw,u),
-        lerp(sw.a0,sw.aw,u),lerp(sw.z0,sw.zw,u));
-    }
-    if(st<SW_E) {
-      const u=Math.pow(clamp01((st-SW_S)/SWING_MS),1.8);
-      return bladePose(lerp(sw.xw,sw.xe,u),lerp(sw.yw,sw.ye,u),
-        lerp(sw.aw,sw.ae,u),lerp(sw.zw,sw.ze,u));
-    }
-    const u=easeOut((st-SW_E)/FOLLOW_MS,3);
-    return bladePose(lerp(sw.xe,sw.xf,u),lerp(sw.ye,sw.yf,u),
-      lerp(sw.ae,sw.af,u),lerp(sw.ze,sw.zf,u));
+    if(st<=0) return sw.start;
+    if(st<WIND_MS*.70) return blendGrip(sw.start,sw.lift,easeInOut(st/(WIND_MS*.70)));
+    if(st<SW_S) return blendGrip(sw.lift,sw.chamber,easeOut((st-WIND_MS*.70)/(WIND_MS*.30),3));
+    const leadAt=SW_S+SWING_MS*.32;
+    if(st<leadAt) return blendGrip(sw.chamber,sw.lead,easeIn((st-SW_S)/(leadAt-SW_S),1.5));
+    if(st<OPEN_AT) return blendGrip(sw.lead,sw.impact,clamp01((st-leadAt)/(OPEN_AT-leadAt)));
+    if(st<SW_E) return blendGrip(sw.impact,sw.exit,easeOut((st-OPEN_AT)/(SW_E-OPEN_AT),1.5));
+    return blendGrip(sw.exit,sw.rest,easeOut((st-SW_E)/FOLLOW_MS,3));
   }
   // One shared blade axis drives the cut flash and both screen halves.
   function cutGeometry() {
@@ -1158,53 +1155,22 @@ const katana=(function() {
      and a bright line along the tip's own trajectory) */
   function drawSlash(st,sN) {
     const swEnd=SW_E+FOLLOW_MS;
-    /* motion blur: faint copies of the blade between the previous and the current pose */
-    if(st>WIND_MS*.45&&st<swEnd+40) {
-      const k=clamp01(sN*1.5)*(1-clamp01((st-SW_E-FOLLOW_MS*.6)/(FOLLOW_MS*.5)));
-      if(k>.02) {
-        for(let i=1;i<=4;i++) {
-          const pp=poseSlash(st-i*4),f=1-i/5;
-          fillBlade(pp,3,"rgba(112,82,170,"+(.13*f*k).toFixed(3)+")");
-          fillBlade(pp,0,"rgba(232,235,246,"+(.17*f*k).toFixed(3)+")");
-        }
-      }
-    }
-    const tEnd=Math.min(st,SW_E+FOLLOW_MS*.7),tStart=Math.max(SW_S+4,st-TRAIL_MS);
-    if(st>SW_S+6&&tEnd>tStart) {
-      const pts=[];
-      const add=function(tau) {
-        const p=poseSlash(tau);
-        pts.push({c:toScreen(50,560,p),b:toScreen(50,85,p),t:toScreen(57,20,p),
-          k:Math.pow(1-clamp01((st-tau)/TRAIL_MS),1.6)});
-      };
-      for(let tau=tStart;tau<tEnd;tau+=6) add(tau);
-      add(tEnd);
-      for(let i=0;i<pts.length-1;i++) {
-        const p=pts[i],q=pts[i+1],k=(p.k+q.k)/2;
-        fx.fillStyle="rgba(112,82,170,"+(.045*k).toFixed(3)+")";
-        fx.beginPath();
-        fx.moveTo(p.c[0],p.c[1]); fx.lineTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.lineTo(q.c[0],q.c[1]);
-        fx.closePath(); fx.fill();
-        fx.fillStyle="rgba(236,236,248,"+(.13*k).toFixed(3)+")";
-        fx.beginPath();
-        fx.moveTo(p.b[0],p.b[1]); fx.lineTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.lineTo(q.b[0],q.b[1]);
-        fx.closePath(); fx.fill();
-      }
-      fx.lineCap="round";
-      for(let i=0;i<pts.length-1;i++) {
-        const p=pts[i],q=pts[i+1],k=(p.k+q.k)/2;
-        fx.strokeStyle="rgba(130,96,190,"+(.3*k).toFixed(3)+")";
-        fx.lineWidth=1.5+4*k;
-        fx.beginPath(); fx.moveTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.stroke();
-        fx.strokeStyle="rgba(255,255,255,"+k.toFixed(3)+")";
-        fx.lineWidth=.7+1.8*k;
-        fx.beginPath(); fx.moveTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.stroke();
+    // Only a very short edge wake during the strike, no rotating fan or ghost swords.
+    if(st>=SW_S&&st<SW_E+TRAIL_MS) {
+      const end=Math.min(st,SW_E),start=Math.max(SW_S,st-TRAIL_MS);
+      for(let tau=start;tau<end;tau+=5) {
+        const p=poseSlash(tau),q=poseSlash(Math.min(tau+5,end));
+        const a=toScreen(41,130,p),b=toScreen(41,500,p);
+        const c=toScreen(41,500,q),d=toScreen(41,130,q);
+        const alpha=.065*Math.pow(clamp01(1-(st-tau)/TRAIL_MS),2);
+        fx.fillStyle="rgba(170,149,225,"+alpha.toFixed(3)+")";
+        fx.beginPath();fx.moveTo(a[0],a[1]);fx.lineTo(b[0],b[1]);fx.lineTo(c[0],c[1]);fx.lineTo(d[0],d[1]);fx.closePath();fx.fill();
       }
     }
     /* Flash follows the blade axis at impact, not an unrelated horizontal line. */
     const hs=st-OPEN_AT;
-    if(hs>=0&&hs<520) {
-      const c=cutGeometry(), a=1-clamp01(hs/520), L=Math.hypot(W,H)*2;
+    if(hs>=0&&hs<290) {
+      const c=cutGeometry(), a=Math.pow(1-clamp01(hs/290),2), L=Math.hypot(W,H)*2;
       fx.save();
       fx.translate(c.x,c.y);
       fx.rotate(Math.atan2(c.dy,c.dx));
@@ -1215,9 +1181,9 @@ const katana=(function() {
       fx.restore();
     }
     /* dissolve: the swept area breaks up into white and violet particles */
-    if(!burst&&st>=SW_E-20) {
+    if(!burst&&st>=OPEN_AT) {
       burst=true;
-      const n=W<700?70:120;
+      const n=W<700?28:48;
       for(let i=0;i<n;i++) {
         const tau=SW_S+10+Math.random()*(SW_E-SW_S+60),p=poseSlash(tau),p2=poseSlash(tau+8);
         const ly=40+Math.pow(Math.random(),.6)*520,a=toScreen(50,ly,p),b=toScreen(50,ly,p2);
@@ -1285,10 +1251,10 @@ const katana=(function() {
       const st=slashT===null?-1:t-slashT;
       const pose=poseAt(t),prev=poseAt(t-16);
       sNs+=(speedOf(pose,prev)-sNs)*.4;
-      const gone=st>=0?easeIn((st-(SW_E+45))/(FOLLOW_MS*.75),1.8):0;
+      const gone=st>=0?easeIn((st-(SW_E+110))/(FOLLOW_MS*.6),2):0;
       const vis=easeOut((t-FADE_IN)/900,3)*(1-gone);
       let smokeK=1,push=0;
-      if(st>=0) { smokeK=1-clamp01((st-SW_E)/550); push=2.1*easeOut((st-SW_E)/180,2); }
+      if(st>=0) { smokeK=1-clamp01((st-OPEN_AT)/550); push=2.1*easeOut((st-OPEN_AT)/180,2); }
       drawSmoke(dt,easeOut((t-300)/1400,2)*smokeK*1.2,1+.9*Math.sin(Math.PI*clamp01((t-1700)/2400)),push);
       updateKatana(t,gone,pose,sNs);
       if(text) text.style.opacity=(easeOut((t-1300)/700,2)*(1-clamp01(st/300))).toFixed(3);
