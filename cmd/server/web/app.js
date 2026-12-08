@@ -993,127 +993,73 @@ const katana=(function() {
   const brightViewport=document.createElement("div");
   Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
   const halo=document.createElement("div");
-  Object.assign(halo.style,{position:"absolute",left:"30%",right:"-3%",top:"20px",bottom:"20px",background:"radial-gradient(ellipse closest-side,rgba(220,220,220,.28) 0%,rgba(160,160,160,.13) 45%,transparent 100%)",opacity:"0",pointerEvents:"none"});
-  // Vector symbiote: a connected liquid skin and branching, tapered tendrils.
+  Object.assign(halo.style,{position:"absolute",left:"30%",right:"-3%",top:"20px",bottom:"20px",background:"radial-gradient(ellipse closest-side,rgba(110,86,135,.25) 0%,rgba(65,49,85,.12) 45%,transparent 100%)",opacity:"0",pointerEvents:"none"});
+  // Anti-magic: matte black flames with dim violet boundaries, rooted in the blade.
   const aura=document.createElement("div");
   Object.assign(aura.style,{position:"absolute",inset:"-64px -28px -28px",pointerEvents:"none"});
   const ns="http://www.w3.org/2000/svg";
   function vector(tag,attrs,parent){
     const el=document.createElementNS(ns,tag);
-    Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,String(v)));
-    if(parent)parent.appendChild(el);
-    return el;
+    Object.entries(attrs).forEach(([key,value])=>el.setAttribute(key,String(value)));
+    parent.appendChild(el);return el;
   }
   const svg=vector("svg",{width:"100%",height:"100%","aria-hidden":"true"},aura);
   const defs=vector("defs",{},svg);
-  const liquid=vector("linearGradient",{id:"symbioteLiquid",x1:"0",y1:"0",x2:"0",y2:"1"},defs);
-  [[0,"#77777b"],[.12,"#303034"],[.25,"#080809"],[.55,"#020203"],[.78,"#101013"],[.94,"#414146"],[1,"#0b0b0d"]].forEach(([offset,color])=>vector("stop",{offset,"stop-color":color},liquid));
-  // Change the original SVG paint itself, not an independently positioned overlay.
-  const swordSVG=wrap.querySelector("svg");
-  const swordDefs=swordSVG.querySelector("defs");
-  const body=wrap.querySelector("#kBody");
-  const originals=Array.from(body.querySelectorAll("path,rect")).map(el=>({
-    el,fill:el.getAttribute("fill"),stroke:el.getAttribute("stroke"),
-    opacity:el.getAttribute("opacity"),strokeOpacity:el.getAttribute("stroke-opacity")
-  }));
-  const paintSources=new Map();
-  let paintIndex=0;
-  function takeoverPaint(value){
-    if(!value||value==="none")return value;
-    if(paintSources.has(value))return "url(#"+paintSources.get(value).id+")";
-    const id="symbiotePaint"+(++paintIndex);
-    const grad=vector("linearGradient",{id,gradientUnits:"userSpaceOnUse",x1:0,y1:0,x2:0,y2:870},swordDefs);
-    // Preserve the actual original paint in the unconsumed region via a second
-    // copy of the original body, clipped in its own SVG coordinate system.
-    const first=vector("stop",{offset:0,"stop-color":"#000000"},grad);
-    const last=vector("stop",{offset:1,"stop-color":"#000000"},grad);
-    paintSources.set(value,{id,first,last});
-    return "url(#"+id+")";
-  }
-  const metalBody=body.cloneNode(true);
-  metalBody.removeAttribute("id");
-  metalBody.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
-  const metalClip=vector("clipPath",{id:"symbioteRemainingSteel",clipPathUnits:"userSpaceOnUse"},swordDefs);
-  const metalWindow=vector("path",{},metalClip);
-  metalBody.setAttribute("clip-path","url(#symbioteRemainingSteel)");
-  body.parentNode.insertBefore(metalBody,body.nextSibling);
-  // Every original metallic fill and outline is now black underneath the
-  // shrinking unconsumed copy, including edge highlights and hilt fittings.
-  for(const item of originals){
-    if(item.fill&&item.fill!=="none")item.el.setAttribute("fill",takeoverPaint(item.fill));
-    if(item.stroke&&item.stroke!=="none")item.el.setAttribute("stroke",takeoverPaint(item.stroke));
-  }
-  const outline=vector("path",{d:"M41 582V130Q41 70 56 20L59 34V582Z",fill:"none",stroke:"#242426","stroke-width":"1.5"},body);
-  const originalFilter="grayscale(1) brightness(1.12) drop-shadow(0 0 3px rgba(255,255,255,.38))";
-  function transformSword(front,t){
-    const boundary=870-900*front;
-    const wave=front>0&&front<1?10*Math.sin(t*6):0;
-    metalWindow.setAttribute("d","M -100 -100 H 200 V "+(boundary-wave)+" Q 100 "+(boundary+12)+" 50 "+boundary+" T -100 "+(boundary+wave)+" Z");
-    metalBody.style.display=front>=1?"none":"";
-    body.style.display=front<=0?"none":"";
-    // At full takeover there is no metallic copy left to render.
-    wrap.style.filter=front>0?"none":originalFilter;
-  }
-  const skin=vector("path",{fill:"url(#symbioteLiquid)",stroke:"#55555b","stroke-width":".55","stroke-linejoin":"round"},svg);
-  const sheen=vector("path",{fill:"none",stroke:"#c6c6ca","stroke-opacity":".36","stroke-width":".65","stroke-linecap":"round"},svg);
-  const tendrils=Array.from({length:13},(_,i)=>{
-    const path=vector("path",{fill:"url(#symbioteLiquid)",stroke:"#55555b","stroke-width":".55","stroke-linejoin":"round"},svg);
-    const highlight=vector("path",{fill:"none",stroke:"#c5c5ca","stroke-opacity":".32","stroke-width":".6","stroke-linecap":"round"},svg);
-    return {path,highlight,anchor:(i+.4)/13,phase:i*2.399,side:i%2?1:-1,reach:12+(i%4)*5};
+  const glow=vector("radialGradient",{id:"curseBacklight"},defs);
+  [[0,"#60516f",.35],[.48,"#393040",.24],[1,"#17131c",0]].forEach(([offset,color,opacity])=>vector("stop",{offset,"stop-color":color,"stop-opacity":opacity},glow));
+  const field=vector("ellipse",{fill:"url(#curseBacklight)"},svg);
+  const flames=Array.from({length:19},(_,i)=>{
+    const shape=vector("path",{fill:"#020103",stroke:i%4===0?"#786387":"#3d3049","stroke-width":i%4===0?.85:.65,"stroke-linejoin":"round"},svg);
+    return {shape,anchor:(i+.35)/19,side:i%3===0?1:-1,phase:i*2.399,period:1.1+(i%5)*.24,height:15+(i*17%38),width:5+(i*7%12)};
   });
-  let smokeRAF=0,smokeStopped=false,smokeStart=null,lastSmoke=0,smokeW=0,smokeH=0;
+  const core=vector("path",{fill:"#030204",stroke:"#50415e","stroke-width":".75","stroke-linejoin":"round"},svg);
+  const wisps=Array.from({length:8},(_,i)=>({shape:vector("path",{fill:"#050307",stroke:"#5c466b","stroke-width":".65","stroke-linejoin":"round"},svg),phase:i/8,anchor:(i+.5)/8,side:i%3===0?1:-1}));
+  let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
   let charge=0,absorb=0;
   function sizeSmoke(){
     smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
     svg.setAttribute("viewBox","0 0 "+smokeW+" "+smokeH);
-
   }
-  const n=v=>Math.round(v*100)/100;
-  const pt=(x,y)=>n(x)+" "+n(y);
+  const pt=(x,y)=>x.toFixed(2)+" "+y.toFixed(2);
   function renderSmoke(t){
-    const length=Math.max(1,smokeW-56),left=28+length*12/870,right=28+length*855/870,y=112;
-    const span=right-left,front=Math.max(0,Math.min(1,charge*(1-absorb)));
-    const active=1-absorb;
-    transformSword(front,t);
-    svg.style.opacity=String(active);
-    const end=left+span*front;
-    const thickness=(5+3*charge)*active;
-    const top=[],bottom=[];
-    const count=12;
-    for(let i=0;i<=count;i++){
-      const u=i/count,x=left+(end-left)*u;
-      const taper=Math.pow(Math.sin(Math.PI*u),.42);
-      const wave=1+.23*Math.sin(u*17-t*3)+.12*Math.sin(u*35+t*2);
-      top.push([x,y-thickness*taper*wave]);
-      bottom.push([x,y+thickness*taper*(1+.22*Math.sin(u*21+t*2.7))]);
+    const length=Math.max(1,smokeW-56),y=112;
+    const left=28+length*288/870,right=28+length*850/870,span=right-left;
+    const power=(.35+.65*charge)*(1-absorb);
+    svg.style.opacity=String(Math.min(1,power*1.7));
+    field.setAttribute("cx",(left+right)/2);field.setAttribute("cy",y);
+    field.setAttribute("rx",span*.64);field.setAttribute("ry",22+23*power);
+    field.setAttribute("opacity",power);
+    // A connected, uneven flame base along the steel, not a liquid coating.
+    const edge=(u,side)=>y+side*(2.6+power*(3+2*Math.sin(u*29-t*6)+1.5*Math.sin(u*61+t*3)));
+    let d="M "+pt(left,y);
+    for(let i=0;i<18;i++){
+      const u=i/18,v=(i+1)/18,m=(u+v)/2;
+      d+=" Q "+pt(left+m*span,edge(m,-1))+" "+pt(left+v*span,edge(v,-1));
     }
-    // Midpoint quadratic curves avoid the polygonal edges of the old canvas.
-    function smooth(points){
-      let d="";
-      for(let i=1;i<points.length-1;i++){
-        const p=points[i],q=points[i+1];
-        d+=" Q "+pt(...p)+" "+pt((p[0]+q[0])/2,(p[1]+q[1])/2);
-      }
-      const last=points[points.length-1];
-      return d+" T "+pt(...last);
+    d+=" L "+pt(right,y);
+    for(let i=18;i>0;i--){
+      const u=i/18,v=(i-1)/18,m=(u+v)/2;
+      d+=" Q "+pt(left+m*span,edge(m,1))+" "+pt(left+v*span,edge(v,1));
     }
-    skin.setAttribute("d","M "+pt(...top[0])+smooth(top)+" L "+pt(...bottom[bottom.length-1])+smooth(bottom.slice().reverse())+" Z");
-    sheen.setAttribute("d","M "+pt(...top[0])+smooth(top));
-    for(const f of tendrils){
-      const growth=Math.max(0,Math.min(1,(front-f.anchor)*8))*active;
-      if(growth<.01){f.path.setAttribute("d","");f.highlight.setAttribute("d","");continue;}
+    core.setAttribute("d",d+" Z");
+    for(const f of flames){
+      const cycle=(t/f.period+f.phase)%1;
+      const life=Math.pow(Math.sin(Math.PI*cycle),.75);
       const x=left+span*f.anchor,side=f.side;
-      const root=y+side*thickness*.55;
-      const wave=Math.sin(t*3+f.phase),curl=Math.cos(t*2.1+f.phase);
-      const reach=f.reach*growth,dx=(13+9*wave)*growth;
-      const tipX=Math.min(right+9,x+dx+8*growth*curl),tipY=root+side*reach;
-      const w=(2.4+1.2*growth)*growth;
-      const c1x=x+dx*.15,c1y=root+side*reach*.7;
-      const c2x=tipX-dx*.65,c2y=tipY+side*reach*.25;
-      const d="M "+pt(x-w,root)+" C "+pt(c1x-w,c1y)+" "+pt(c2x-w,c2y)+" "+pt(tipX,tipY)
-        +" C "+pt(c2x+w*.5,c2y-side*reach*.2)+" "+pt(c1x+w,c1y-side*reach*.23)+" "+pt(x+w,root)+" Z";
-      f.path.setAttribute("d",d);
-      f.highlight.setAttribute("d","M "+pt(x-w*.65,root)+" C "+pt(c1x-w*.65,c1y)+" "+pt(c2x-w*.5,c2y)+" "+pt(tipX,tipY));
+      const h=f.height*power*life,w=f.width*(.4+.6*power)*life;
+      const root=y+side*2,tipX=x+(12+9*Math.sin(f.phase+t*2))*power*life,tipY=root+side*h;
+      const bend=x-7*Math.sin(t*3+f.phase)*power;
+      f.shape.setAttribute("d","M "+pt(x-w,root)
+        +" C "+pt(x-w*1.3,root+side*h*.38)+" "+pt(bend-w,root+side*h*.66)+" "+pt(tipX,tipY)
+        +" C "+pt(tipX-w*.1,tipY-side*h*.35)+" "+pt(bend+w*.8,root+side*h*.42)+" "+pt(x+w,root)+" Z");
+      f.shape.setAttribute("opacity",Math.min(1,life*1.65)*Math.min(1,power*2));
+    }
+    for(const f of wisps){
+      const age=(t*.65+f.phase)%1,life=Math.sin(Math.PI*age);
+      const x=left+span*f.anchor+age*22*power,y0=y+f.side*(9+age*37)*power;
+      const w=5*life*power,h=11*life*power;
+      f.shape.setAttribute("d","M "+pt(x-w,y0)+" Q "+pt(x-2*w,y0-f.side*h)+" "+pt(x+w,y0-f.side*h*1.4)+" Q "+pt(x-w*.2,y0-f.side*h*.45)+" "+pt(x-w,y0)+" Z");
+      f.shape.setAttribute("opacity",life*power*.7);
     }
   }
   function smokeFrame(ts){
@@ -1136,9 +1082,8 @@ const katana=(function() {
   sizeSmoke();
   renderSmoke(0);
   if(!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
-  dark.style.display="none";
-  brightViewport.style.width="100%";
-  wrap.style.filter=originalFilter;
+  dark.style.filter="grayscale(1) brightness(.40)";
+  wrap.style.filter="grayscale(1) brightness(.85)";
   const label=loader.querySelector(".loader-text");
   const meter=document.createElement("div");
   meter.textContent="0%";
@@ -1159,11 +1104,10 @@ const katana=(function() {
   function paint(p){
     progress=p;
     const width=stage.clientWidth;
-    brightViewport.style.width=width+"px";
-    dark.style.display="none";
+    brightViewport.style.width=(width*p)+"px";
     halo.style.opacity=String(.55+.45*p);
     charge=p;
-    if(reduceMotion||p===1)renderSmoke(0);
+    if(reduceMotion)renderSmoke(0);
     meter.textContent=Math.min(99,Math.floor(p*100))+"%";
   }
   function done(){
@@ -1197,7 +1141,6 @@ const katana=(function() {
       caption.textContent="UNAVAILABLE";
       stopSmoke();
       aura.style.opacity="0";
-      transformSword(0,0);
       halo.style.opacity="0";
       if(cb)cb();
       return;
@@ -1205,9 +1148,7 @@ const katana=(function() {
     meter.textContent="100%";
     caption.textContent=stale?"CACHED":"READY";
     if(!reduceMotion){
-      renderSmoke(0);
-      await new Promise(resolve=>setTimeout(resolve,450));
-      // Absorb the liquid skin and tendrils into the steel.
+      // Pull the curse back into the steel instead of exploding the background.
       await new Promise(resolve=>{
         let began=null,finished=false,id=0;
         const end=()=>{if(finished)return;finished=true;cancelAnimationFrame(id);absorb=1;resolve();};
@@ -1231,7 +1172,6 @@ const katana=(function() {
       pulse.finished.catch(()=>{});
     }
     stopSmoke();
-    transformSword(0,0);
     aura.style.opacity="0";
     halo.style.transition=reduceMotion?"none":"opacity .18s ease-out";
     halo.style.opacity="0";
