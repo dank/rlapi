@@ -1132,8 +1132,8 @@ const katana=(function() {
       const weave=direction*Math.cos(phase);
       const grip=.22+.28*(.5+.5*Math.cos(phase+index*.85));
       const scale=Math.max(.55,Math.min(1,length/370))*(.72+.28*fade);
-      const rootX=Math.max(left,front-(middle?43:55));
-      const palmX=Math.min(right+1,front+(middle?24:16));
+      const rootX=Math.max(left,front-(middle?12:16));
+      const palmX=Math.min(right+1,front+(middle?20:14));
       const amplitude=middle?0:Math.min(24,length*.075);
       const palmY=y+amplitude*weave*fade;
       const angle=middle?.065*Math.sin(phase*1.2):Math.atan2(-direction*amplitude*4.6*Math.sin(phase),Math.max(45,span/3))*.65;
@@ -1142,20 +1142,20 @@ const katana=(function() {
       const rx=dx*cos+dy*sin,ry=-dx*sin+dy*cos;
       hand.group.setAttribute("opacity",(fade*(middle?1:.9)).toFixed(3));
       hand.group.setAttribute("transform","translate("+pt(palmX,palmY)+") rotate("+(angle*180/Math.PI).toFixed(2)+") scale("+scale.toFixed(3)+")");
-      const bend=(middle?1.5:15)*Math.sin(phase-.85)*(middle?1:direction)*fade/scale;
+      const bend=(middle?1.5:9)*Math.sin(phase-.85)*(middle?1:direction)*fade/scale;
       hand.arm.setAttribute("d","M "+pt(rx,ry-1.3)
-        +" C "+pt(rx*.72,ry*.75+bend-2)+" "+pt(rx*.28,-bend-2)+" -3 -2.2"
-        +" L 1 -1.6 L 1 2.2 C "+pt(rx*.28,-bend+2)+" "+pt(rx*.72,ry*.75+bend+2)+" "+pt(rx,ry+1.3)+" Z");
-      hand.palm.setAttribute("d","M -4 -2.2 Q -1 -3.6 2.5 -2.8 Q 5 -2 5 1.7 Q 3.5 3.4 -1 2.8 L -4 1.8 Z");
+        +" C "+pt(rx*.72,ry*.75+bend-2)+" "+pt(rx*.28,-bend-2)+" -5 -3"
+        +" L 1 -2 L 1 3 C "+pt(rx*.28,-bend+2)+" "+pt(rx*.72,ry*.75+bend+2)+" "+pt(rx,ry+1.3)+" Z");
+      hand.palm.setAttribute("d","M -5.6 -3.1 Q -1.4 -5 3.5 -3.9 Q 7 -2.8 7 2.4 Q 4.9 4.8 -1.4 3.9 L -5.6 2.5 Z");
       for(let j=0;j<5;j++){
         const thumb=j===4;
-        const baseX=thumb?0:3.4,baseY=thumb?2.2:-2.5+j*1.45;
+        const baseX=thumb?0:5.1,baseY=thumb?3.1:-3.5+j*2.03;
         const len=thumb?4.8:[6.5,8.2,7.5,5.8][j];
         const spread=thumb?3.6:(j-1.5)*1.2;
         const curl=grip*(thumb?2.6:3.4);
         const tipX=baseX+len*(1-.46*grip),tipY=baseY+spread+curl;
         const midX=baseX+len*.55,midY=baseY+spread*.48;
-        const w=thumb?.8:.62;
+        const w=thumb?.95:.76;
         hand.fingers[j].setAttribute("d","M "+pt(baseX,baseY-w)+" Q "+pt(midX,midY-w)+" "+pt(tipX,tipY-.55)+" Q "+pt(tipX+.8,tipY+.25)+" "+pt(tipX-.7,tipY+.65)+" Q "+pt(midX-1.2,midY+w)+" "+pt(baseX,baseY+w)+" Z");
       }
     }
