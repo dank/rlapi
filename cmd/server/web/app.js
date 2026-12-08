@@ -1008,6 +1008,25 @@ const katana=(function() {
   const defs=vector("defs",{},svg);
   const liquid=vector("linearGradient",{id:"symbioteLiquid",x1:"0",y1:"0",x2:"0",y2:"1"},defs);
   [[0,"#77777b"],[.12,"#303034"],[.25,"#080809"],[.55,"#020203"],[.78,"#101013"],[.94,"#414146"],[1,"#0b0b0d"]].forEach(([offset,color])=>vector("stop",{offset,"stop-color":color},liquid));
+  // The actual sword geometry is replaced by a separate, fully opaque skin.
+  // In sword coordinates the handle is at y=854, the blade tip at y=20.
+  const coating=document.createElement("div");
+  Object.assign(coating.style,{position:"absolute",inset:"0",pointerEvents:"none"});
+  const coatSVG=vector("svg",{width:"100%",height:"100%","aria-hidden":"true"},coating);
+  const coatDefs=vector("defs",{},coatSVG);
+  const coatGradient=vector("linearGradient",{id:"symbioteOpaque",x1:"0",y1:"0",x2:"1",y2:"0"},coatDefs);
+  [[0,"#09090a"],[.17,"#212124"],[.32,"#080809"],[.7,"#020203"],[.89,"#151518"],[1,"#050506"]].forEach(([offset,color])=>vector("stop",{offset,"stop-color":color},coatGradient));
+  const coatClip=vector("clipPath",{id:"symbioteTakeover",clipPathUnits:"userSpaceOnUse"},coatDefs);
+  const takeover=vector("path",{},coatClip);
+  const coatBody=vector("g",{"clip-path":"url(#symbioteTakeover)"},coatSVG);
+  const coatShape=vector("g",{fill:"url(#symbioteOpaque)",stroke:"#080809","stroke-width":"12","stroke-linejoin":"round","stroke-linecap":"round"},coatBody);
+  vector("path",{d:"M41 582V130Q41 70 56 20L59 34V582Z"},coatShape);
+  vector("rect",{x:40,y:578,width:20,height:16},coatShape);
+  vector("rect",{x:21,y:594,width:58,height:14,rx:7},coatShape);
+  vector("rect",{x:41,y:606,width:18,height:12},coatShape);
+  vector("rect",{x:42,y:608,width:16,height:232,rx:3},coatShape);
+  vector("rect",{x:40,y:838,width:20,height:16,rx:5},coatShape);
+  const coatVein=vector("path",{d:"M48 842Q57 790 47 740T49 640Q58 605 47 574T49 480T48 380T49 280T50 180Q47 100 55 33",fill:"none",stroke:"#38383c","stroke-width":"2.6","stroke-linecap":"round",opacity:".65"},coatBody);
   const skin=vector("path",{fill:"url(#symbioteLiquid)",stroke:"#55555b","stroke-width":".55","stroke-linejoin":"round"},svg);
   const sheen=vector("path",{fill:"none",stroke:"#c6c6ca","stroke-opacity":".36","stroke-width":".65","stroke-linecap":"round"},svg);
   const tendrils=Array.from({length:13},(_,i)=>{
@@ -1020,16 +1039,25 @@ const katana=(function() {
   function sizeSmoke(){
     smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
     svg.setAttribute("viewBox","0 0 "+smokeW+" "+smokeH);
+    const length=stage.clientWidth;
+    coatSVG.setAttribute("viewBox","0 0 "+length+" 96");
+    coatBody.setAttribute("transform","translate("+(length/2)+" 48) rotate(90) scale("+(length/870)+") translate(-50 -435)");
+    // Clip in the same local coordinate system as the sword.
+  
   }
   const n=v=>Math.round(v*100)/100;
   const pt=(x,y)=>n(x)+" "+n(y);
   function renderSmoke(t){
     const length=Math.max(1,smokeW-56),left=28+length*12/870,right=28+length*855/870,y=112;
-    const span=right-left,front=Math.min(1,.045+.955*charge);
+    const span=right-left,front=Math.max(0,Math.min(1,charge*(1-absorb)));
     const active=1-absorb;
+    const boundary=870-900*front;
+    const edgeWave=front>0&&front<1?11*Math.sin(t*5):0;
+    takeover.setAttribute("d","M -30 "+(boundary+edgeWave)+" Q 18 "+(boundary-16)+" 50 "+boundary+" T 130 "+(boundary-edgeWave)+" L 130 900 L -30 900 Z");
+    coating.style.visibility=front>0?"visible":"hidden";
     svg.style.opacity=String(active);
     const end=left+span*front;
-    const thickness=(4+3*charge)*active;
+    const thickness=(5+3*charge)*active;
     const top=[],bottom=[];
     const count=12;
     for(let i=0;i<=count;i++){
@@ -1049,7 +1077,7 @@ const katana=(function() {
       const last=points[points.length-1];
       return d+" T "+pt(...last);
     }
-    skin.setAttribute("d","M "+pt(...top[0])+smooth(top)+smooth(bottom.slice().reverse())+" Z");
+    skin.setAttribute("d","M "+pt(...top[0])+smooth(top)+" L "+pt(...bottom[bottom.length-1])+smooth(bottom.slice().reverse())+" Z");
     sheen.setAttribute("d","M "+pt(...top[0])+smooth(top));
     for(const f of tendrils){
       const growth=Math.max(0,Math.min(1,(front-f.anchor)*8))*active;
@@ -1075,7 +1103,7 @@ const katana=(function() {
     smokeRAF=requestAnimationFrame(smokeFrame);
   }
   function stopSmoke(){smokeStopped=true;cancelAnimationFrame(smokeRAF);}
-  stage.appendChild(halo);stage.appendChild(dark);stage.appendChild(brightViewport);stage.appendChild(aura);
+  stage.appendChild(halo);stage.appendChild(dark);stage.appendChild(brightViewport);stage.appendChild(coating);stage.appendChild(aura);
   loader.appendChild(stage);brightViewport.appendChild(wrap);
   function layout(){
     const length=stage.clientWidth;
@@ -1088,7 +1116,8 @@ const katana=(function() {
   sizeSmoke();
   renderSmoke(0);
   if(!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
-  dark.style.filter="grayscale(1) brightness(.40)";
+  dark.style.display="none";
+  brightViewport.style.width="100%";
   wrap.style.filter="grayscale(1) brightness(1.12) drop-shadow(0 0 3px rgba(255,255,255,.38))";
   const label=loader.querySelector(".loader-text");
   const meter=document.createElement("div");
@@ -1110,10 +1139,11 @@ const katana=(function() {
   function paint(p){
     progress=p;
     const width=stage.clientWidth;
-    brightViewport.style.width=(width*p)+"px";
+    brightViewport.style.width=width+"px";
+    dark.style.display="none";
     halo.style.opacity=String(.55+.45*p);
     charge=p;
-    if(reduceMotion)renderSmoke(0);
+    if(reduceMotion||p===1)renderSmoke(0);
     meter.textContent=Math.min(99,Math.floor(p*100))+"%";
   }
   function done(){
@@ -1147,6 +1177,7 @@ const katana=(function() {
       caption.textContent="UNAVAILABLE";
       stopSmoke();
       aura.style.opacity="0";
+      coating.style.visibility="hidden";
       halo.style.opacity="0";
       if(cb)cb();
       return;
@@ -1154,6 +1185,8 @@ const katana=(function() {
     meter.textContent="100%";
     caption.textContent=stale?"CACHED":"READY";
     if(!reduceMotion){
+      renderSmoke(0);
+      await new Promise(resolve=>setTimeout(resolve,450));
       // Absorb the liquid skin and tendrils into the steel.
       await new Promise(resolve=>{
         let began=null,finished=false,id=0;
@@ -1178,6 +1211,7 @@ const katana=(function() {
       pulse.finished.catch(()=>{});
     }
     stopSmoke();
+    coating.style.visibility="hidden";
     aura.style.opacity="0";
     halo.style.transition=reduceMotion?"none":"opacity .18s ease-out";
     halo.style.opacity="0";
