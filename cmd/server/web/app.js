@@ -1008,25 +1008,52 @@ const katana=(function() {
   const defs=vector("defs",{},svg);
   const liquid=vector("linearGradient",{id:"symbioteLiquid",x1:"0",y1:"0",x2:"0",y2:"1"},defs);
   [[0,"#77777b"],[.12,"#303034"],[.25,"#080809"],[.55,"#020203"],[.78,"#101013"],[.94,"#414146"],[1,"#0b0b0d"]].forEach(([offset,color])=>vector("stop",{offset,"stop-color":color},liquid));
-  // The actual sword geometry is replaced by a separate, fully opaque skin.
-  // In sword coordinates the handle is at y=854, the blade tip at y=20.
-  const coating=document.createElement("div");
-  Object.assign(coating.style,{position:"absolute",inset:"0",pointerEvents:"none"});
-  const coatSVG=vector("svg",{width:"100%",height:"100%","aria-hidden":"true"},coating);
-  const coatDefs=vector("defs",{},coatSVG);
-  const coatGradient=vector("linearGradient",{id:"symbioteOpaque",x1:"0",y1:"0",x2:"1",y2:"0"},coatDefs);
-  [[0,"#09090a"],[.17,"#212124"],[.32,"#080809"],[.7,"#020203"],[.89,"#151518"],[1,"#050506"]].forEach(([offset,color])=>vector("stop",{offset,"stop-color":color},coatGradient));
-  const coatClip=vector("clipPath",{id:"symbioteTakeover",clipPathUnits:"userSpaceOnUse"},coatDefs);
-  const takeover=vector("path",{},coatClip);
-  const coatBody=vector("g",{"clip-path":"url(#symbioteTakeover)"},coatSVG);
-  const coatShape=vector("g",{fill:"url(#symbioteOpaque)",stroke:"#080809","stroke-width":"12","stroke-linejoin":"round","stroke-linecap":"round"},coatBody);
-  vector("path",{d:"M41 582V130Q41 70 56 20L59 34V582Z"},coatShape);
-  vector("rect",{x:40,y:578,width:20,height:16},coatShape);
-  vector("rect",{x:21,y:594,width:58,height:14,rx:7},coatShape);
-  vector("rect",{x:41,y:606,width:18,height:12},coatShape);
-  vector("rect",{x:42,y:608,width:16,height:232,rx:3},coatShape);
-  vector("rect",{x:40,y:838,width:20,height:16,rx:5},coatShape);
-  const coatVein=vector("path",{d:"M48 842Q57 790 47 740T49 640Q58 605 47 574T49 480T48 380T49 280T50 180Q47 100 55 33",fill:"none",stroke:"#38383c","stroke-width":"2.6","stroke-linecap":"round",opacity:".65"},coatBody);
+  // Change the original SVG paint itself, not an independently positioned overlay.
+  const swordSVG=wrap.querySelector("svg");
+  const swordDefs=swordSVG.querySelector("defs");
+  const body=wrap.querySelector("#kBody");
+  const originals=Array.from(body.querySelectorAll("path,rect")).map(el=>({
+    el,fill:el.getAttribute("fill"),stroke:el.getAttribute("stroke"),
+    opacity:el.getAttribute("opacity"),strokeOpacity:el.getAttribute("stroke-opacity")
+  }));
+  const paintSources=new Map();
+  let paintIndex=0;
+  function takeoverPaint(value){
+    if(!value||value==="none")return value;
+    if(paintSources.has(value))return "url(#"+paintSources.get(value).id+")";
+    const id="symbiotePaint"+(++paintIndex);
+    const grad=vector("linearGradient",{id,gradientUnits:"userSpaceOnUse",x1:0,y1:0,x2:0,y2:870},swordDefs);
+    // Preserve the actual original paint in the unconsumed region via a second
+    // copy of the original body, clipped in its own SVG coordinate system.
+    const first=vector("stop",{offset:0,"stop-color":"#000000"},grad);
+    const last=vector("stop",{offset:1,"stop-color":"#000000"},grad);
+    paintSources.set(value,{id,first,last});
+    return "url(#"+id+")";
+  }
+  const metalBody=body.cloneNode(true);
+  metalBody.removeAttribute("id");
+  metalBody.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
+  const metalClip=vector("clipPath",{id:"symbioteRemainingSteel",clipPathUnits:"userSpaceOnUse"},swordDefs);
+  const metalWindow=vector("path",{},metalClip);
+  metalBody.setAttribute("clip-path","url(#symbioteRemainingSteel)");
+  body.parentNode.insertBefore(metalBody,body.nextSibling);
+  // Every original metallic fill and outline is now black underneath the
+  // shrinking unconsumed copy, including edge highlights and hilt fittings.
+  for(const item of originals){
+    if(item.fill&&item.fill!=="none")item.el.setAttribute("fill",takeoverPaint(item.fill));
+    if(item.stroke&&item.stroke!=="none")item.el.setAttribute("stroke",takeoverPaint(item.stroke));
+  }
+  const outline=vector("path",{d:"M41 582V130Q41 70 56 20L59 34V582Z",fill:"none",stroke:"#242426","stroke-width":"1.5"},body);
+  const originalFilter="grayscale(1) brightness(1.12) drop-shadow(0 0 3px rgba(255,255,255,.38))";
+  function transformSword(front,t){
+    const boundary=870-900*front;
+    const wave=front>0&&front<1?10*Math.sin(t*6):0;
+    metalWindow.setAttribute("d","M -100 -100 H 200 V "+(boundary-wave)+" Q 100 "+(boundary+12)+" 50 "+boundary+" T -100 "+(boundary+wave)+" Z");
+    metalBody.style.display=front>=1?"none":"";
+    body.style.display=front<=0?"none":"";
+    // At full takeover there is no metallic copy left to render.
+    wrap.style.filter=front>0?"none":originalFilter;
+  }
   const skin=vector("path",{fill:"url(#symbioteLiquid)",stroke:"#55555b","stroke-width":".55","stroke-linejoin":"round"},svg);
   const sheen=vector("path",{fill:"none",stroke:"#c6c6ca","stroke-opacity":".36","stroke-width":".65","stroke-linecap":"round"},svg);
   const tendrils=Array.from({length:13},(_,i)=>{
@@ -1039,11 +1066,7 @@ const katana=(function() {
   function sizeSmoke(){
     smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
     svg.setAttribute("viewBox","0 0 "+smokeW+" "+smokeH);
-    const length=stage.clientWidth;
-    coatSVG.setAttribute("viewBox","0 0 "+length+" 96");
-    coatBody.setAttribute("transform","translate("+(length/2)+" 48) rotate(90) scale("+(length/870)+") translate(-50 -435)");
-    // Clip in the same local coordinate system as the sword.
-  
+
   }
   const n=v=>Math.round(v*100)/100;
   const pt=(x,y)=>n(x)+" "+n(y);
@@ -1051,10 +1074,7 @@ const katana=(function() {
     const length=Math.max(1,smokeW-56),left=28+length*12/870,right=28+length*855/870,y=112;
     const span=right-left,front=Math.max(0,Math.min(1,charge*(1-absorb)));
     const active=1-absorb;
-    const boundary=870-900*front;
-    const edgeWave=front>0&&front<1?11*Math.sin(t*5):0;
-    takeover.setAttribute("d","M -30 "+(boundary+edgeWave)+" Q 18 "+(boundary-16)+" 50 "+boundary+" T 130 "+(boundary-edgeWave)+" L 130 900 L -30 900 Z");
-    coating.style.visibility=front>0?"visible":"hidden";
+    transformSword(front,t);
     svg.style.opacity=String(active);
     const end=left+span*front;
     const thickness=(5+3*charge)*active;
@@ -1103,7 +1123,7 @@ const katana=(function() {
     smokeRAF=requestAnimationFrame(smokeFrame);
   }
   function stopSmoke(){smokeStopped=true;cancelAnimationFrame(smokeRAF);}
-  stage.appendChild(halo);stage.appendChild(dark);stage.appendChild(brightViewport);stage.appendChild(coating);stage.appendChild(aura);
+  stage.appendChild(halo);stage.appendChild(dark);stage.appendChild(brightViewport);stage.appendChild(aura);
   loader.appendChild(stage);brightViewport.appendChild(wrap);
   function layout(){
     const length=stage.clientWidth;
@@ -1118,7 +1138,7 @@ const katana=(function() {
   if(!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
   dark.style.display="none";
   brightViewport.style.width="100%";
-  wrap.style.filter="grayscale(1) brightness(1.12) drop-shadow(0 0 3px rgba(255,255,255,.38))";
+  wrap.style.filter=originalFilter;
   const label=loader.querySelector(".loader-text");
   const meter=document.createElement("div");
   meter.textContent="0%";
@@ -1177,7 +1197,7 @@ const katana=(function() {
       caption.textContent="UNAVAILABLE";
       stopSmoke();
       aura.style.opacity="0";
-      coating.style.visibility="hidden";
+      transformSword(0,0);
       halo.style.opacity="0";
       if(cb)cb();
       return;
@@ -1211,7 +1231,7 @@ const katana=(function() {
       pulse.finished.catch(()=>{});
     }
     stopSmoke();
-    coating.style.visibility="hidden";
+    transformSword(0,0);
     aura.style.opacity="0";
     halo.style.transition=reduceMotion?"none":"opacity .18s ease-out";
     halo.style.opacity="0";
