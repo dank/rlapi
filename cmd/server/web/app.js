@@ -1015,6 +1015,19 @@ const katana=(function() {
     Object.entries(attrs).forEach(([key,value])=>el.setAttribute(key,String(value)));
     parent.appendChild(el);return el;
   }
+  // Mirror-polished steel: high contrast cross-sectional reflections plus
+  // a moving specular light confined to the original blade geometry.
+  const steelGradient=wrap.querySelector("#kBladeG");
+  if(steelGradient){
+    steelGradient.replaceChildren();
+    [[0,"#33363a"],[.10,"#fefefe"],[.19,"#bfc3c7"],[.30,"#65696e"],[.47,"#23262a"],[.51,"#dce0e4"],[.56,"#ffffff"],[.68,"#979ca1"],[.86,"#55595e"],[1,"#d0d3d6"]].forEach(([offset,color])=>vector("stop",{offset,"stop-color":color},steelGradient));
+  }
+  const metalDefs=wrap.querySelector("svg defs");
+  const bladeGroup=wrap.querySelector('g[clip-path="url(#kClipBlade)"]');
+  const reflection=vector("linearGradient",{id:"katanaSpecularSweep",gradientUnits:"userSpaceOnUse",x1:0,y1:0,x2:0,y2:150},metalDefs);
+  [[0,0],[.28,.05],[.44,.48],[.5,1],[.56,.48],[.72,.05],[1,0]].forEach(([offset,opacity])=>vector("stop",{offset,"stop-color":"#ffffff","stop-opacity":opacity},reflection));
+  const specular=vector("rect",{x:39,y:20,width:23,height:562,fill:"url(#katanaSpecularSweep)",opacity:".86"},bladeGroup);
+  const edgeReflection=vector("path",{d:"M41 582V130Q41 70 56 20",fill:"none",stroke:"url(#katanaSpecularSweep)","stroke-width":"3","stroke-linecap":"round"},wrap.querySelector("#kEdge"));
   const svg=vector("svg",{width:"100%",height:"100%","aria-hidden":"true"},aura);
   const defs=vector("defs",{},svg);
   const glow=vector("radialGradient",{id:"curseWakeLight"},defs);
@@ -1039,6 +1052,9 @@ const katana=(function() {
   }
   function renderSmoke(t){
     smokeTime=t;
+    const sweep=reduceMotion?280:650-760*((t*.62+.12)%1);
+    reflection.setAttribute("gradientTransform","translate(0 "+sweep+")");
+    specular.setAttribute("opacity",reduceMotion?".65":String(.72+.18*Math.sin(t*3.7)**2));
     const length=Math.max(1,smokeW-56),y=112,left=28+length*12/870,right=28+length*860/870;
     const span=right-left,active=1-absorb,front=left+span*charge;
     const cut=charge<=0?0:Math.min(length,Math.max(0,front-28+3+length*10/870*Math.pow(charge,8)));
@@ -1119,7 +1135,7 @@ const katana=(function() {
   renderSmoke(0);
   if(!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
   dark.style.filter="none";
-  wrap.style.filter="grayscale(1) brightness(1.12) drop-shadow(0 0 1.4px rgba(255,255,255,.38))";
+  wrap.style.filter="grayscale(1)";
   const label=loader.querySelector(".loader-text");
   const meter=document.createElement("div");
   meter.textContent="0%";
