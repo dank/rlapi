@@ -248,6 +248,16 @@ body:not(.revealed) .reveal-item { opacity:0; }
   animation-delay:calc(var(--i,0) * 85ms + 150ms);
 }
 .revealed .featured::before { animation:sheen 1.5s ease 1s both; }
+body.katana-reveal.revealed .reveal-item:not(.no-enter) {
+  animation-duration:1.05s;
+  animation-delay:calc(var(--i,0) * 125ms + 120ms);
+}
+body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
+  animation-duration:1.25s;
+}
+@media(prefers-reduced-motion:reduce) {
+  body.katana-reveal.revealed .reveal-item { animation:none; }
+}
 .revealed .no-enter { animation:none; }
 @keyframes cardIn { from { opacity:0; translate:0 16px; } to { opacity:1; translate:0 0; } }
 @keyframes featuredIn {
