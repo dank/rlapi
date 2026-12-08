@@ -859,7 +859,7 @@ const katana=(function() {
   const loader=$("loadingScreen"),wrap=$("kWrap");
   if(!loader||!wrap) return none;
   const duration=3000;
-  loader.style.background="#000";
+  loader.style.background="#151515";
   ["kTop","kBot","kSmoke","kFx","kSaya","kGlint","kTip","kGlow","kShine"].forEach(id=>{
     const el=$(id);if(el)el.style.display="none";
   });
@@ -896,7 +896,7 @@ const katana=(function() {
   const brightViewport=document.createElement("div");
   Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
   const halo=document.createElement("div");
-  Object.assign(halo.style,{position:"absolute",inset:"-44px -12px",background:"radial-gradient(ellipse,rgba(255,255,255,.075),transparent 65%)",opacity:"0",pointerEvents:"none"});
+  Object.assign(halo.style,{position:"absolute",inset:"-44px -12px",background:"radial-gradient(ellipse at 66% 50%,rgba(210,210,210,.22) 0%,rgba(160,160,160,.10) 28%,transparent 68%)",opacity:"0",pointerEvents:"none"});
   // Yami-inspired dark mana: elongated ink ribbons travel along the steel.
   const aura=document.createElement("div");
   Object.assign(aura.style,{position:"absolute",inset:"-64px -28px -28px",pointerEvents:"none"});
@@ -920,10 +920,10 @@ const katana=(function() {
     const power=(.3+.7*charge)*(1-absorb);
     if(power<.002)return;
     // Local backlight with soft, feathered edges makes the ink readable.
-    ctx.save();ctx.translate((left+right)/2,y);ctx.scale(len*.64,30);
+    ctx.save();ctx.translate((left+right)/2,y);ctx.scale(len*.69,37);
     const g=ctx.createRadialGradient(0,0,0,0,0,1);
-    g.addColorStop(0,"rgba(150,150,150,"+(.26*power)+")");
-    g.addColorStop(.45,"rgba(95,95,95,"+(.19*power)+")");
+    g.addColorStop(0,"rgba(150,150,150,"+((.28+.20*power)*(1-absorb))+")");
+    g.addColorStop(.45,"rgba(95,95,95,"+((.14+.13*power)*(1-absorb))+")");
     g.addColorStop(1,"rgba(0,0,0,0)");
     ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
     // Tapered black ribbons on both sides of the blade, with irregular edges.
@@ -940,8 +940,8 @@ const katana=(function() {
       ctx.beginPath();
       points.forEach(([x,cy,w],k)=>{if(k)ctx.lineTo(x,cy-w);else ctx.moveTo(x,cy-w);});
       for(let k=points.length-1;k>=0;k--){const [x,cy,w]=points[k];ctx.lineTo(x,cy+w);}
-      ctx.closePath();ctx.fillStyle="#020202";ctx.globalAlpha=.94*power;ctx.fill();
-      ctx.strokeStyle="rgba(150,144,160,.36)";ctx.lineWidth=.65;ctx.stroke();
+      ctx.closePath();ctx.fillStyle="#000000";ctx.globalAlpha=(.65+.35*charge)*(1-absorb);ctx.fill();
+      ctx.strokeStyle="rgba(102,97,109,.82)";ctx.lineWidth=.85;ctx.stroke();
       ctx.globalAlpha=1;
     }
     // Thin charcoal wisps and dark ash converge on the steel at completion.
@@ -951,7 +951,7 @@ const katana=(function() {
       const py=y+f.side*(9+(1-u)*f.rise)*(1-absorb);
       const opacity=power*Math.sin(Math.PI*u);
       ctx.save();ctx.translate(x,py);ctx.rotate(f.phase+t*.35);
-      ctx.fillStyle="#080808";ctx.strokeStyle="rgba(150,150,150,"+(.36*opacity)+")";
+      ctx.fillStyle="#000000";ctx.strokeStyle="rgba(135,135,135,"+(.65*opacity)+")";
       ctx.lineWidth=.55;ctx.globalAlpha=opacity;ctx.fillRect(-1,-1,2.5,1.5);ctx.strokeRect(-1,-1,2.5,1.5);ctx.restore();
     }
   }
@@ -975,7 +975,7 @@ const katana=(function() {
   sizeSmoke();
   renderSmoke(0);
   if(ctx&&!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
-  dark.style.filter="brightness(.16) saturate(0)";
+  dark.style.filter="grayscale(1) brightness(.40)";
   wrap.style.filter="grayscale(1) brightness(1.12) drop-shadow(0 0 3px rgba(255,255,255,.38))";
   const label=loader.querySelector(".loader-text");
   const meter=document.createElement("div");
@@ -998,7 +998,7 @@ const katana=(function() {
     progress=p;
     const width=stage.clientWidth;
     brightViewport.style.width=(width*p)+"px";
-    halo.style.opacity=String(.12+.58*p);
+    halo.style.opacity=String(.55+.45*p);
     charge=p;
     if(reduceMotion)renderSmoke(0);
     meter.textContent=Math.min(99,Math.floor(p*100))+"%";
