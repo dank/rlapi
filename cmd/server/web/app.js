@@ -1017,12 +1017,12 @@ const katana=(function() {
   const svg=vector("svg",{width:"100%",height:"100%","aria-hidden":"true"},aura);
   const defs=vector("defs",{},svg);
   const glow=vector("radialGradient",{id:"curseWakeLight"},defs);
-  [[0,"#777777",.62],[.46,"#393939",.45],[.8,"#222222",.16],[1,"#111111",0]].forEach(([offset,color,opacity])=>vector("stop",{offset,"stop-color":color,"stop-opacity":opacity},glow));
+  [[0,"#696969",.46],[.46,"#353535",.27],[.8,"#161616",.08],[1,"#111111",0]].forEach(([offset,color,opacity])=>vector("stop",{offset,"stop-color":color,"stop-opacity":opacity},glow));
   const field=vector("ellipse",{fill:"url(#curseWakeLight)"},svg);
-  const shadow=vector("path",{fill:"#191919"},svg);
-  const middle=vector("path",{fill:"#090909"},svg);
+  const shadow=vector("path",{fill:"#111111",opacity:".58"},svg);
+  const middle=vector("path",{fill:"#050505"},svg);
   const core=vector("path",{fill:"#000000"},svg);
-  const trails=Array.from({length:7},(_,i)=>vector("path",{fill:i%2?"#070707":"#151515"},svg));
+  const trails=Array.from({length:7},(_,i)=>vector("path",{fill:i%2?"#020202":"#0b0b0b"},svg));
   let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
   let charge=0,absorb=0;
   function sizeSmoke(){
@@ -1041,11 +1041,21 @@ const katana=(function() {
     const span=right-left,active=1-absorb,front=left+span*charge;
     const cut=charge>=1?length:charge<=0?0:Math.min(length,Math.max(0,front-28+3));
     cursedViewport.style.width=cut+"px";
-    brightViewport.style.clipPath="inset(0 0 0 "+cut+"px)";
+    // The metal ends at a moving, curved-looking jagged front instead of a flat cut.
+    // Coordinates are percentages in the full-width, 96px-high sword viewport.
+    const frontPct=100*cut/length;
+    if(charge>=1)brightViewport.style.visibility="hidden";
+    else brightViewport.style.visibility="visible";
+    if(charge<=0||charge>=1)brightViewport.style.clipPath="inset(0 0 0 "+cut+"px)";
+    else {
+      const wiggle=yy=>Math.max(0,Math.min(100,frontPct+(100/length)*(2.5*Math.sin(yy*.32-t*8)+1.2*Math.sin(yy*.71+t*5))));
+      const edge=Array.from({length:25},(_,i)=>{const yy=100-i*100/24;return wiggle(yy*.96).toFixed(2)+"% "+yy.toFixed(2)+"%";});
+      brightViewport.style.clipPath="polygon("+wiggle(0)+"% 0%,100% 0%,100% 100%,"+edge.join(",")+")";
+    }
     svg.style.opacity=String(active*Math.min(1,charge*12));
     const extent=Math.max(1,front-left),strength=active*(.65+.35*charge);
     field.setAttribute("cx",(left+front)/2);field.setAttribute("cy",y);
-    field.setAttribute("rx",extent*.61+20);field.setAttribute("ry",48*strength+8);
+    field.setAttribute("rx",extent*.61+20);field.setAttribute("ry",21*strength+4);
     field.setAttribute("opacity",active);
     // Smooth, traveling multi-scale waves: asymmetry creates rolling shadows,
     // not separate flame shapes, outlined coils or a repeated figure-eight.
@@ -1055,31 +1065,33 @@ const katana=(function() {
         for(let j=0;j<=count;j++){
           const u=side<0?j/count:1-j/count;
           const px=left+u*extent;
-          const q=px*.071-t*5+phase+side*.9;
+          const q=px*.11-t*8.5+phase+side*1.7;
           const noise=.55*Math.sin(q)+.28*Math.sin(q*2.13+t*1.7)+.17*Math.sin(q*4.37-t*2.1);
           const crest=Math.pow(Math.max(0,Math.sin(q*.67+1.2)),3);
           const taper=Math.pow(Math.max(0,Math.sin(Math.PI*u)),.32);
           const leading=Math.exp(-Math.pow((1-u)*7,2));
-          const thickness=(3+scale*(6+12*crest+6*noise)*taper+leading*scale*7)*strength;
-          const roll=leading*7*Math.sin(t*7+u*10)*strength;
+          const breath=.42+.58*Math.pow(.5+.5*Math.sin(px*.047-t*4.8+side*1.8),1.8);
+          const surge=Math.pow(Math.max(0,Math.sin(px*.083-t*6.3+side*2.1)),8);
+          const thickness=(2.6+scale*(2.8+5.5*crest+3.2*noise)*taper*breath+4.5*surge*taper+leading*scale*2.5)*strength;
+          const roll=(leading*2.3*Math.sin(t*9+u*10)+Math.sin(px*.09-t*7)*1.3*taper)*strength;
           points.push([px+side*leading*3*Math.sin(t*6)*strength,y+roll+side*Math.max(1,thickness)]);
         }
       }
       return closedCurve(points);
     }
-    shadow.setAttribute("d",mass(1.85,1.2));
-    middle.setAttribute("d",mass(1.35,.55));
-    core.setAttribute("d",mass(.9,0));
+    shadow.setAttribute("d",mass(1.28,1.2));
+    middle.setAttribute("d",mass(1.05,.55));
+    core.setAttribute("d",mass(.82,0));
     // Long tapered shadow tongues flow backward from the advancing cloak.
     for(let i=0;i<trails.length;i++){
-      const phase=(t*.86+i/trails.length)%1;
+      const phase=(t*1.35+i/trails.length)%1;
       const life=Math.sin(Math.PI*phase);
       const anchor=front-extent*(i+.5)/trails.length;
       const side=i%2?1:-1;
-      const reach=Math.min(extent*.48,45+25*Math.sin(i*2.4))*life*strength;
-      const rise=(12+12*life)*strength;
-      const root=y+side*5*strength,tip=anchor-reach,tipY=root+side*rise;
-      const w=(3+4*life)*strength;
+      const reach=Math.min(extent*.32,24+13*Math.sin(i*2.4))*life*strength;
+      const rise=(3+8*Math.pow(life,2)+4*Math.pow(Math.max(0,Math.sin(t*5+i)),6))*strength;
+      const root=y+side*2.5*strength,tip=anchor-reach,tipY=root+side*rise;
+      const w=(1.3+2*life)*strength;
       trails[i].setAttribute("d","M "+pt(anchor,root-w)+" C "+pt(anchor-reach*.24,root-side*w)+" "+pt(tip+reach*.22,tipY+side*w)+" "+pt(tip,tipY)+" C "+pt(tip+reach*.34,tipY-side*w)+" "+pt(anchor-reach*.45,root+side*w)+" "+pt(anchor,root+w)+" Z");
       trails[i].setAttribute("opacity",life*active);
     }
