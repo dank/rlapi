@@ -719,13 +719,13 @@ window.cakeFallback=function(img){
   --error-bg:#f6d7dd; --error-border:#d58b9b; --error-text:#6f2535;
   --ok-bg:#f0dde3; --ok-border:#b97d92; --ok-text:#3b2530;
 }
-/* Theme 3: hidden dark theme with moving background */
+/* Theme 3: hidden dark theme (Akatsuki clouds + chakra particles) */
 :root[data-theme="naruto"] {
   color-scheme:dark;
-  --bg:#030303; --panel:rgba(10,10,10,.55); --panel2:rgba(22,22,22,.60);
-  --border:#2a2a2a; --border-hover:#8a8a8a; --feature-border:#666666;
-  --text:#f6f6f6; --muted:#a0a0a0; --accent:#ffffff; --accent-dark:#080808;
-  --glow:#1d0b06; --feature-glow:rgba(255,120,40,.12); --avatar-start:#2b2b2b;
+  --bg:#030303; --panel:rgba(10,10,10,.58); --panel2:rgba(22,22,22,.62);
+  --border:#2a2a2a; --border-hover:#8a8a8a; --feature-border:#6a2228;
+  --text:#f6f6f6; --muted:#a3a3a3; --accent:#ffffff; --accent-dark:#080808;
+  --glow:#2a0508; --feature-glow:rgba(190,25,35,.14); --avatar-start:#2b2b2b;
   --shadow:rgba(0,0,0,.5); --shadow-strong:rgba(0,0,0,.82);
   --error-bg:#2b1416; --error-border:#7a3a40; --error-text:#ffd9dc;
   --ok-bg:#1d1d1d; --ok-border:#6e6e6e; --ok-text:#f4f4f4;
@@ -757,24 +757,33 @@ body {
   .bg-bw { background-size:auto,cover; background-position:0 0,center bottom; }
 }
 .bg-naruto {
-  inset:-4%;
-  background-image:linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.12)),url("/assets/bg-blackwhite.jpg");
-  background-size:auto,auto 100%; background-position:0 0,right bottom;
-}
-.bg-naruto::after {
-  content:""; position:absolute; inset:0; mix-blend-mode:screen;
-  background:radial-gradient(ellipse at 72% 105%,rgba(255,110,30,.28),transparent 58%),
-    radial-gradient(ellipse at 18% 110%,rgba(255,70,20,.14),transparent 55%);
-}
-@media(max-aspect-ratio:1/1) {
-  .bg-naruto { background-size:auto,cover; background-position:0 0,center bottom; }
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 118%,rgba(130,8,18,.34),transparent 70%),
+    radial-gradient(ellipse 70% 45% at 8% -8%,rgba(90,6,14,.22),transparent 70%),
+    radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(0,0,0,.65) 100%);
 }
 :root[data-theme="bw"] .bg-bw { opacity:1; }
 :root[data-theme="kaoruko"] .bg-kaoruko { opacity:1; }
-:root[data-theme="naruto"] .bg-naruto { opacity:1; animation:narutoDrift 28s ease-in-out infinite alternate; }
-:root[data-theme="naruto"] .bg-naruto::after { animation:flameGlow 3.4s ease-in-out infinite alternate; }
-@keyframes narutoDrift { from { transform:scale(1) translate(0,0); } to { transform:scale(1.07) translate(-1.5%,-1%); } }
-@keyframes flameGlow { 0% { opacity:.55; } 35% { opacity:1; } 60% { opacity:.7; } 100% { opacity:.95; } }
+:root[data-theme="naruto"] .bg-naruto { opacity:1; }
+
+/* Akatsuki-style clouds: removed from rendering (display:none) unless the Naruto theme is active. */
+.bg-clouds { position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; display:none; }
+:root[data-theme="naruto"] .bg-clouds { display:block; }
+.cloud {
+  position:absolute; left:0; top:var(--y); width:var(--w); opacity:var(--o);
+  aspect-ratio:240/140; filter:blur(var(--b,0px)); will-change:transform;
+  transform:translate3d(-100vw,0,0);
+  animation:cloudDrift var(--d) linear var(--dl) infinite;
+}
+.cloud svg { display:block; width:100%; height:100%; }
+@keyframes cloudDrift {
+  from { transform:translate3d(-100vw,0,0); }
+  to { transform:translate3d(105vw,0,0); }
+}
+@media(max-width:700px) {
+  .cloud { width:calc(var(--w) * 1.6); }
+  .cloud:nth-child(n+6) { display:none; }
+}
 #embers {
   position:fixed; inset:0; width:100%; height:100%; z-index:0; pointer-events:none;
   opacity:0; transition:opacity 800ms ease;
@@ -980,8 +989,58 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .social-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .social-text small { color:var(--muted); font-size:12px; font-weight:600; overflow-wrap:anywhere; }
 
-/* Theme-switch effects: a full-screen canvas (one big cartoon fire / pink ribbon) */
+/* Theme-switch effects: a full-screen canvas (pink ribbon for Kaoruko) */
 #fxCanvas { position:fixed; inset:0; width:100%; height:100%; z-index:10001; pointer-events:none; display:none; }
+
+/* Naruto ninja-scroll theme transition (separate from the loading screen) */
+#scrollFx {
+  position:fixed; inset:0; z-index:10001; display:none; opacity:0;
+  align-items:center; justify-content:center; overflow:hidden;
+  background:radial-gradient(ellipse at 50% 50%,#140708 0%,#000 66%);
+}
+.scroll {
+  --sh:min(76vh,140vw);
+  --rod:calc(var(--sh) * .04); --roll:calc(var(--sh) * .032); --A:calc(var(--rod) + var(--roll));
+  position:relative; height:var(--sh); width:calc(var(--sh) * .5); opacity:0;
+}
+@supports (height:1dvh) { .scroll { --sh:min(76dvh,140vw); } }
+.scroll-glow {
+  position:absolute; inset:-6% -60%; pointer-events:none; opacity:.2;
+  background:radial-gradient(ellipse at center,rgba(140,10,20,.28),transparent 62%);
+}
+.scroll-paper {
+  position:absolute; left:0; right:0; top:var(--A); bottom:var(--A);
+  clip-path:inset(50% 0 50% 0);
+  box-shadow:0 0 30px rgba(0,0,0,.6);
+}
+.scroll-paper svg { display:block; width:100%; height:100%; }
+.scroll-paper text { font-family:'Yu Mincho','Hiragino Mincho ProN','Noto Serif CJK JP','Noto Serif JP','Source Han Serif','MS Mincho',serif; font-weight:700; }
+.scroll-end { position:absolute; left:0; right:0; height:var(--A); will-change:transform; }
+.end-top { top:0; }
+.end-bot { top:calc(var(--sh) - var(--A)); }
+.end-top .scroll-rod { top:0; }
+.end-top .scroll-roll { top:var(--rod); }
+.end-bot .scroll-roll { top:0; }
+.end-bot .scroll-rod { top:var(--roll); }
+.scroll-roll {
+  position:absolute; left:0; right:0; height:var(--roll);
+  background:linear-gradient(to bottom,#8c8270 0%,#d6cdb8 22%,#f0eadb 48%,#cdc4ae 78%,#857b68 100%);
+}
+.scroll-rod {
+  position:absolute; left:-7%; width:114%; height:var(--rod); border-radius:calc(var(--rod) * .3);
+  background:
+    linear-gradient(90deg,transparent 9%,#7d0f16 9% 11.5%,transparent 11.5% 88.5%,#7d0f16 88.5% 91%,transparent 91%),
+    repeating-linear-gradient(90deg,rgba(0,0,0,.14) 0 1px,transparent 1px 7px),
+    linear-gradient(to bottom,#150b07 0%,#5b3a25 20%,#92633f 40%,#55341f 68%,#170d08 100%);
+  box-shadow:0 3px 8px rgba(0,0,0,.65);
+}
+.scroll-rod::before,.scroll-rod::after {
+  content:""; position:absolute; top:-20%; height:140%; width:calc(var(--rod) * 1.1); border-radius:3px;
+  background:linear-gradient(to bottom,#0c0606 0%,#3a1214 25%,#8a1019 48%,#34100f 72%,#080404 100%);
+  box-shadow:0 1px 4px rgba(0,0,0,.7);
+}
+.scroll-rod::before { left:0; }
+.scroll-rod::after { right:0; }
 
 /* Katana loading screen (always dark, independent of the website theme). */
 #loadingScreen {
@@ -1150,7 +1209,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
   .ring-fg { animation:none; stroke-dashoffset:0; }
   .sg-ring { display:none; }
   .sparkle { opacity:.8; }
-  :root[data-theme="naruto"] .bg-naruto,:root[data-theme="naruto"] .bg-naruto::after { animation:none; }
+  .cloud { animation:none; transform:translate3d(var(--x,10vw),0,0); }
   .revealed .reveal-item,.revealed .featured.reveal-item,.revealed .featured::before,.shake { animation:none; }
   .card,.reward-box { transition:none; }
   .card:hover,.reward-box:hover { transform:none; }
@@ -1221,6 +1280,22 @@ body:not(.revealed) .reveal-item { opacity:0; }
 <div class="bg-layer bg-bw" aria-hidden="true"></div>
 <div class="bg-layer bg-kaoruko" aria-hidden="true"></div>
 <div class="bg-layer bg-naruto" aria-hidden="true"></div>
+<div class="bg-clouds" aria-hidden="true">
+  <svg width="0" height="0" style="position:absolute" focusable="false">
+    <defs>
+      <symbol id="akCloud" viewBox="0 0 240 140">
+        <path d="M30 100C10 100 6 70 30 66C28 40 60 30 76 46C86 20 126 18 138 42C158 26 196 36 192 64C220 60 232 96 208 102C214 124 180 130 168 116C152 134 118 134 108 118C90 134 56 128 56 112C44 120 28 114 30 100Z" fill="#7a0a12" stroke="#efe6e6" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M70 82c10-15 30-6 23 9M128 70c13-17 34-3 25 11M164 96c9-10 23-3 17 7" fill="none" stroke="#efe6e6" stroke-width="3.5" stroke-linecap="round"/>
+      </symbol>
+    </defs>
+  </svg>
+  <div class="cloud" style="--w:46vw;--y:4%;--o:.12;--d:150s;--dl:-35s;--b:1px;--x:8vw"><svg viewBox="0 0 240 140"><use href="#akCloud"/></svg></div>
+  <div class="cloud" style="--w:28vw;--y:26%;--o:.10;--d:115s;--dl:-85s;--b:2px;--x:55vw"><svg viewBox="0 0 240 140"><use href="#akCloud"/></svg></div>
+  <div class="cloud" style="--w:58vw;--y:44%;--o:.13;--d:180s;--dl:-120s;--b:1.5px;--x:30vw"><svg viewBox="0 0 240 140"><use href="#akCloud"/></svg></div>
+  <div class="cloud" style="--w:24vw;--y:68%;--o:.15;--d:100s;--dl:-18s;--b:0px;--x:70vw"><svg viewBox="0 0 240 140"><use href="#akCloud"/></svg></div>
+  <div class="cloud" style="--w:38vw;--y:82%;--o:.11;--d:135s;--dl:-65s;--b:1px;--x:20vw"><svg viewBox="0 0 240 140"><use href="#akCloud"/></svg></div>
+  <div class="cloud" style="--w:20vw;--y:15%;--o:.14;--d:90s;--dl:-50s;--b:0px;--x:85vw"><svg viewBox="0 0 240 140"><use href="#akCloud"/></svg></div>
+</div>
 <canvas id="embers" aria-hidden="true"></canvas>
 
 <main>
@@ -1350,6 +1425,15 @@ body:not(.revealed) .reveal-item { opacity:0; }
 
 <canvas id="fxCanvas" aria-hidden="true"></canvas>
 
+<div id="scrollFx" aria-hidden="true">
+  <div class="scroll">
+    <div class="scroll-glow"></div>
+    <div class="scroll-paper"></div>
+    <div class="scroll-end end-top"><div class="scroll-rod"></div><div class="scroll-roll"></div></div>
+    <div class="scroll-end end-bot"><div class="scroll-roll"></div><div class="scroll-rod"></div></div>
+  </div>
+</div>
+
 <script>
 const PLAYER_ID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0";
 const DASH = "\u2014";
@@ -1426,36 +1510,66 @@ function applyTheme(name) {
   syncEmbers();
 }
 
-/* ---------- Floating embers (hidden dark theme only) ---------- */
+/* ---------- Chakra particles (hidden dark theme only) ---------- */
 const embersCanvas=document.getElementById("embers");
 const embersCtx=embersCanvas.getContext("2d");
-let embers=[],embersRAF=0,embersLast=0,embersStop=null,ew=0,eh=0;
+let chakra=[],embersRAF=0,embersLast=0,embersStop=null,ew=0,eh=0;
+const chakraSprites={};
+/* Glow is pre-rendered once per colour, so no per-frame shadowBlur. */
+function chakraSprite(rgb) {
+  if(chakraSprites[rgb]) return chakraSprites[rgb];
+  const s=64,c=document.createElement("canvas");
+  c.width=s; c.height=s;
+  const x=c.getContext("2d"),g=x.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  g.addColorStop(0,"rgba("+rgb+",1)");
+  g.addColorStop(.18,"rgba("+rgb+",.85)");
+  g.addColorStop(.45,"rgba("+rgb+",.28)");
+  g.addColorStop(1,"rgba("+rgb+",0)");
+  x.fillStyle=g; x.fillRect(0,0,s,s);
+  chakraSprites[rgb]=c;
+  return c;
+}
 function sizeEmbers() {
   const dpr=Math.min(window.devicePixelRatio||1,1.5);
   ew=window.innerWidth; eh=window.innerHeight;
   embersCanvas.width=Math.round(ew*dpr); embersCanvas.height=Math.round(eh*dpr);
   embersCtx.setTransform(dpr,0,0,dpr,0,0);
 }
-function newEmber(initial) {
-  return {x:Math.random()*ew,y:initial?Math.random()*eh:eh+10,vy:18+Math.random()*50,
-    r:.8+Math.random()*2.2,ph:Math.random()*6.28,a:.25+Math.random()*.55};
+/* Picks a new drift direction; the particle eases toward it, so turns are gentle. */
+function chakraHeading(p) {
+  const a=Math.random()*6.2832;
+  p.tvx=Math.cos(a)*p.speed;
+  p.tvy=Math.sin(a)*p.speed-p.speed*.35; /* slight upward bias */
+  p.turn=2.5+Math.random()*5;
+}
+function newChakra() {
+  const size=1.6+Math.random()*4.2; /* bigger = closer = faster */
+  const p={x:Math.random()*ew,y:Math.random()*eh,vx:0,vy:0,size:size,speed:5+size*4,
+    white:Math.random()<.32,life:Math.random()*8,span:7+Math.random()*9,turn:0,tvx:0,tvy:0};
+  chakraHeading(p);
+  p.vx=p.tvx; p.vy=p.tvy;
+  return p;
 }
 function emberFrame(ts) {
   const dt=Math.min(.05,(ts-embersLast)/1000)||.016;
   embersLast=ts;
   embersCtx.clearRect(0,0,ew,eh);
-  for(let i=0;i<embers.length;i++) {
-    const e=embers[i];
-    e.ph+=dt*1.4;
-    e.y-=e.vy*dt;
-    e.x+=Math.sin(e.ph)*18*dt;
-    if(e.y<-10) { embers[i]=newEmber(false); continue; }
-    const fade=Math.max(0,Math.min(1,e.y/(eh*.35)));
-    embersCtx.fillStyle="rgba(255,"+Math.round(150+e.a*80)+",110,"+(e.a*fade).toFixed(2)+")";
-    embersCtx.beginPath();
-    embersCtx.arc(e.x,e.y,e.r,0,6.2832);
-    embersCtx.fill();
+  const red=chakraSprite("225,28,40"),white=chakraSprite("255,238,238");
+  for(let i=0;i<chakra.length;i++) {
+    const p=chakra[i];
+    p.life+=dt; p.turn-=dt;
+    if(p.life>=p.span) { chakra[i]=newChakra(); chakra[i].life=0; continue; }
+    if(p.turn<=0) chakraHeading(p);
+    const k=Math.min(1,dt*.7);
+    p.vx+=(p.tvx-p.vx)*k; p.vy+=(p.tvy-p.vy)*k;
+    p.x+=p.vx*dt; p.y+=p.vy*dt;
+    if(p.x<-20) p.x=ew+20; else if(p.x>ew+20) p.x=-20;
+    if(p.y<-20) p.y=eh+20; else if(p.y>eh+20) p.y=-20;
+    embersCtx.globalAlpha=Math.sin(Math.PI*p.life/p.span)*(p.white?.55:.8); /* fade in, then out */
+    const d=p.size*6;
+    embersCtx.drawImage(p.white?white:red,p.x-d/2,p.y-d/2,d,d);
   }
+  embersCtx.globalAlpha=1;
   embersRAF=requestAnimationFrame(emberFrame);
 }
 function syncEmbers() {
@@ -1465,9 +1579,9 @@ function syncEmbers() {
     embersCanvas.classList.add("on");
     if(!embersRAF) {
       sizeEmbers();
-      embers=[];
-      const count=Math.round(Math.min(60,Math.max(28,ew/22)));
-      for(let i=0;i<count;i++) embers.push(newEmber(true));
+      chakra=[];
+      const count=Math.round(Math.min(44,Math.max(22,ew/32)));
+      for(let i=0;i<count;i++) chakra.push(newChakra());
       embersLast=performance.now();
       embersRAF=requestAnimationFrame(emberFrame);
     }
@@ -1479,7 +1593,7 @@ function syncEmbers() {
 document.addEventListener("visibilitychange",syncEmbers);
 window.addEventListener("resize",()=>{ if(embersRAF) sizeEmbers(); });
 
-/* ---------- Theme-switch effects: one big cartoon fire / pink ribbon ---------- */
+/* ---------- Theme-switch effects: ninja scroll (Naruto) / pink ribbon (Kaoruko) ---------- */
 function fxSetup() {
   const canvas=document.getElementById("fxCanvas");
   const ctx=canvas.getContext("2d");
@@ -1524,96 +1638,180 @@ function runFx(render,SWAP,DUR,onPeak) {
   });
 }
 
-/* ===== Naruto: ONE big hand-drawn flame ===== */
-const FIRE_RISE=1500,FIRE_HOLD=2100,FIRE_DUR=3200;
-/* Every tongue is drawn back-to-front with 5 cel-shaded layers (dark red > red > orange > yellow > hot core). */
-const FIRE_LAYERS=[
-  {c:"#650803",kw:1,   kh:1},
-  {c:"#c9240a",kw:.88, kh:.93},
-  {c:"#ff7d12",kw:.72, kh:.83},
-  {c:"#ffc62e",kw:.54, kh:.70},
-  {c:"#fff0a6",kw:.34, kh:.52}
-];
-const FIRE_TONGUES=[ /* x = centre, bw = base width (both fractions of screen width), hh = height (fraction of screen height), ln = lean */
-  /* back row: darker, taller, fills the sky */
-  {x:.08, bw:.30,hh:.84,ln:-.22,ph:1.7,sp:.0030,back:1},
-  {x:.34, bw:.30,hh:.98,ln:.16, ph:4.4,sp:.0027,back:1},
-  {x:.66, bw:.30,hh:1.02,ln:-.14,ph:.3, sp:.0029,back:1},
-  {x:.92, bw:.30,hh:.88,ln:.24, ph:2.9,sp:.0031,back:1},
-  /* front row */
-  {x:-.02,bw:.34,hh:.52,ln:-.36,ph:.5, sp:.0042},
-  {x:1.02,bw:.34,hh:.56,ln:.38, ph:5.2,sp:.0044},
-  {x:.15, bw:.34,hh:.70,ln:-.32,ph:2.1,sp:.0036},
-  {x:.85, bw:.34,hh:.74,ln:.34, ph:3.3,sp:.0038},
-  {x:.30, bw:.38,hh:.88,ln:-.26,ph:4.0,sp:.0031},
-  {x:.70, bw:.38,hh:.92,ln:.28, ph:1.2,sp:.0033},
-  {x:.41, bw:.32,hh:.78,ln:.24, ph:.9, sp:.0047},
-  {x:.59, bw:.32,hh:.82,ln:-.22,ph:2.7,sp:.0045},
-  {x:.50, bw:.48,hh:1.06,ln:.10,ph:3.9,sp:.0028}
-];
-/* one flame tongue: convex left edge, S-curved right edge, hooked tip. Drawn in a mirrored frame when it leans left. */
-function tonguePath(ctx,cx,bw,hh,tx,BY) {
-  const lean=Math.abs(tx-cx),ty=BY-hh;
-  ctx.beginPath();
-  ctx.moveTo(-bw/2,BY+6);
-  ctx.bezierCurveTo(-bw*.74,BY-hh*.30, -bw*.26+lean*.22,BY-hh*.68, lean,ty);
-  ctx.bezierCurveTo(lean+bw*.02,BY-hh*.70, bw*.06+lean*.34,BY-hh*.36, bw*.52,BY+6);
-  ctx.closePath();
-}
-function renderFire(ctx,w,h,t,st) {
-  if(!st.embers) {
-    st.embers=[];
-    for(let i=0;i<14;i++) st.embers.push({x:Math.random(),off:Math.random(),sp:.10+Math.random()*.2,
-      r:1.6+Math.random()*2.4,ph:Math.random()*6.28});
+/* ===== Naruto: ninja-scroll transition =====
+   Order: black fades in > scroll appears > unrolls (ink appears) > theme is applied while the
+   scroll is fully open > wait until every theme transition has finished > scroll rolls up >
+   black fades away. The theme is never changed after the scroll has gone. */
+const SC_FADE_IN=350,SC_APPEAR=550,SC_UNROLL=2800,SC_HOLD=1500,SC_ROLLUP=1900,SC_FADE_OUT=500;
+const SC_CY=345; /* vertical centre of the 400x690 parchment artwork */
+const SC_INK="#0c0b0b",SC_RED="#9d1019";
+
+function scrollArtMarkup() {
+  let s="";
+  const txt=(ch,x,y,size,fill,extra)=>'<text class="ink-fade" data-y="'+y+'" x="'+x+'" y="'+y+'" font-size="'+size+'" text-anchor="middle" fill="'+fill+'"'+(extra||"")+'>'+ch+'</text>';
+  const brush=(d,w,color,y)=>'<path class="ink-stroke" data-y="'+y+'" pathLength="1" d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>';
+  const ring=(r,w,color)=>'<circle class="ink-stroke" data-y="345" pathLength="1" cx="200" cy="345" r="'+r+'" fill="none" stroke="'+color+'" stroke-width="'+w+'"/>';
+  const star=(x,y)=>'<path class="ink-fade" data-y="'+y+'" transform="translate('+x+' '+y+') scale(.38)" fill="'+SC_INK+'" fill-rule="evenodd" d="M0 -40L9 -9L40 0L9 9L0 40L-9 9L-40 0L-9 -9ZM5 0A5 5 0 1 0 -5 0A5 5 0 1 0 5 0Z"/>';
+
+  /* parchment: base, stains, grain, aged edges, shade where the paper meets the rollers */
+  s+='<defs>'+
+    '<linearGradient id="scBase" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#a99e88"/><stop offset=".07" stop-color="#d8d0bc"/><stop offset=".5" stop-color="#ebe5d5"/><stop offset=".93" stop-color="#d3cbb6"/><stop offset="1" stop-color="#a0957f"/></linearGradient>'+
+    '<linearGradient id="scShade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".42"/><stop offset=".07" stop-color="#000" stop-opacity=".1"/><stop offset=".12" stop-color="#000" stop-opacity="0"/><stop offset=".88" stop-color="#000" stop-opacity="0"/><stop offset=".93" stop-color="#000" stop-opacity=".1"/><stop offset="1" stop-color="#000" stop-opacity=".42"/></linearGradient>'+
+    '<radialGradient id="scAge" cx=".5" cy=".5" r=".75"><stop offset=".55" stop-color="#3a2210" stop-opacity="0"/><stop offset="1" stop-color="#3a2210" stop-opacity=".38"/></radialGradient>'+
+    '<filter id="scGrain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="3" seed="7"/><feColorMatrix values="0 0 0 0 .28  0 0 0 0 .22  0 0 0 0 .15  1.1 0 0 0 -.38"/></filter>'+
+    '<filter id="scStain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".007 .012" numOctaves="3" seed="23"/><feColorMatrix values="0 0 0 0 .36  0 0 0 0 .25  0 0 0 0 .14  1.5 0 0 0 -.62"/></filter>'+
+    '</defs>';
+  s+='<rect width="400" height="690" fill="url(#scBase)"/>';
+  s+='<rect width="400" height="690" filter="url(#scStain)" opacity=".55"/>';
+  s+='<rect width="400" height="690" filter="url(#scGrain)" opacity=".7"/>';
+  s+='<rect width="400" height="690" fill="url(#scAge)"/>';
+  s+='<rect width="400" height="690" fill="url(#scShade)"/>';
+
+  /* header: brush lines, red enso, shinobi */
+  s+=brush("M62 40C140 33 262 46 338 38",5,SC_INK,40);
+  s+=brush("M90 50C160 46 250 54 312 49",2,SC_INK,50);
+  s+=brush("M243 71A58 58 0 1 0 256 99",5,SC_RED,112);
+  s+=txt("\u5FCD",200,138,86,SC_INK);
+
+  /* side columns: Rasengan (left), Hidden Leaf Village (right) */
+  const left="\u87BA\u65CB\u4E38",right="\u6728\u30CE\u8449\u9690\u308C\u306E\u91CC";
+  for(let i=0;i<left.length;i++) s+=txt(left.charAt(i),50,185+i*36,28,SC_INK);
+  for(let i=0;i<right.length;i++) s+=txt(right.charAt(i),350,172+i*31,24,i===right.length-1?SC_RED:SC_INK);
+
+  /* seal circle with the twelve zodiac characters and a leaf spiral */
+  s+=ring(112,2.6,SC_INK)+ring(106,1.4,SC_RED)+ring(76,2,SC_INK)+ring(70,1.2,SC_RED);
+  const zodiac="\u5B50\u4E11\u5BC5\u536F\u8FB0\u5DF3\u5348\u672A\u7533\u9149\u620C\u4EA5";
+  for(let i=0;i<12;i++) {
+    const a=i*Math.PI/6,x=200+91*Math.sin(a),y=345-91*Math.cos(a);
+    s+=txt(zodiac.charAt(i),x.toFixed(1),y.toFixed(1),17,SC_INK,' dy=".35em" transform="rotate('+(i*30)+' '+x.toFixed(1)+' '+y.toFixed(1)+')"');
   }
-  const BY=h+10;
-  const wide=Math.min(1.9,Math.max(1,(h/w)*.8));   /* fatter tongues on tall phone screens */
-  const up=easeOut(t/FIRE_RISE,2.4),down=easeIn((t-FIRE_HOLD)/(FIRE_DUR-FIRE_HOLD),2.2);
-  const G=up*(1-down);
-  if(G<=0.003) return;
+  let d="";
+  for(let t=0;t<=14.45;t+=.15) {
+    const r=4+t*2.8;
+    d+=(d?"L":"M")+(200+r*Math.cos(t)).toFixed(1)+" "+(345+r*Math.sin(t)).toFixed(1);
+  }
+  s+=brush(d,6,SC_INK,345);
 
-  ctx.fillStyle="rgba(40,4,0,"+(G*.6).toFixed(3)+")";
-  ctx.fillRect(0,0,w,h);
-  const glow=ctx.createLinearGradient(0,h,0,h-h*1.0*G);
-  glow.addColorStop(0,"rgba(255,110,20,"+(.8*G).toFixed(3)+")");
-  glow.addColorStop(1,"rgba(255,70,10,0)");
-  ctx.fillStyle=glow; ctx.fillRect(0,0,w,h);
+  /* red hanko stamp (animated separately once the scroll is fully open) */
+  s+='<g id="scHanko" style="transform-box:fill-box;transform-origin:center" opacity="0">'+
+     '<rect x="168" y="508" width="64" height="64" rx="5" fill="'+SC_RED+'"/>'+
+     '<rect x="173" y="513" width="54" height="54" rx="3" fill="none" stroke="#f3e7e1" stroke-width="1.6"/>'+
+     '<text x="200" y="540" font-size="24" text-anchor="middle" fill="#f3e7e1">\u706B</text>'+
+     '<text x="200" y="563" font-size="24" text-anchor="middle" fill="#f3e7e1">\u5F71</text></g>';
 
-  const lw=Math.max(4,Math.min(8,w*.005));
-  ctx.fillStyle=FIRE_LAYERS[0].c;
-  ctx.fillRect(0,BY-h*.14*G,w,h*.14*G+20);
+  /* footer: brush strokes, Shadow Clone Jutsu, shuriken, ink splatter */
+  s+=brush("M58 600C130 588 270 612 342 596",6,SC_INK,600);
+  s+=brush("M80 610C160 602 250 618 320 608",2,SC_INK,610);
+  s+=txt("\u5F71\u5206\u8EAB\u306E\u8853",200,652,24,SC_INK,' letter-spacing="7"');
+  s+=star(62,652)+star(338,652);
+  const dots=[[132,96,2.2],[300,150,1.6],[96,300,1.8],[318,418,2.4],[150,488,1.5],[255,584,2],[48,420,1.6],[352,500,2]];
+  for(let i=0;i<dots.length;i++) s+='<circle class="ink-fade" data-y="'+dots[i][1]+'" cx="'+dots[i][0]+'" cy="'+dots[i][1]+'" r="'+dots[i][2]+'" fill="'+SC_INK+'"/>';
+  return s;
+}
 
-  for(const f of FIRE_TONGUES) {
-    const cx=f.x*w,bw=f.bw*w*wide,dir=f.ln<0?-1:1;
-    for(let L=0;L<FIRE_LAYERS.length;L++) {
-      if(f.back&&L>2) continue;            /* back row stays dark red / orange */
-      const ly=FIRE_LAYERS[L],tt=t-L*80;
-      const hh=f.hh*h*G*ly.kh*(1+.03*Math.sin(tt*f.sp*1.7+f.ph*1.3));
-      const sway=Math.sin(tt*f.sp+f.ph)*bw*.12;
-      const lean=(Math.abs(f.ln)*bw+dir*sway)*(.55+.45*ly.kw);
-      ctx.save();
-      ctx.translate(cx,0); ctx.scale(dir,1);
-      tonguePath(ctx,0,bw*ly.kw,hh,Math.max(0,lean),BY);
-      ctx.fillStyle=ly.c;
-      if(L===0) { ctx.lineWidth=lw; ctx.strokeStyle="#240401"; ctx.stroke(); ctx.fill(); }
-      else {
-        ctx.fill();
-        if(L<=2) { ctx.lineWidth=2; ctx.strokeStyle="rgba(50,6,1,.34)"; ctx.stroke(); }
-      }
-      ctx.restore();
+let scrollFx=null;
+function buildScrollFx() {
+  if(scrollFx) return scrollFx;
+  const root=document.getElementById("scrollFx");
+  const paper=root.querySelector(".scroll-paper");
+  paper.innerHTML='<svg viewBox="0 0 400 690" xmlns="http://www.w3.org/2000/svg" focusable="false">'+scrollArtMarkup()+'</svg>';
+  const marks=[];
+  paper.querySelectorAll("[data-y]").forEach(el=>{
+    /* d = how far from the scroll centre the mark sits (0..1); it inks in when the paper reaches it */
+    const d=Math.min(.86,Math.abs(Number(el.getAttribute("data-y"))-SC_CY)/SC_CY);
+    const stroke=el.classList.contains("ink-stroke");
+    if(stroke) { el.style.strokeDasharray="1"; el.style.strokeDashoffset="1"; }
+    el.style.opacity="0";
+    marks.push({el:el,d:d,stroke:stroke,r:-1});
+  });
+  scrollFx={root:root,scroll:root.querySelector(".scroll"),paper:paper,glow:root.querySelector(".scroll-glow"),
+    top:root.querySelector(".end-top"),bot:root.querySelector(".end-bot"),
+    hanko:paper.querySelector("#scHanko"),marks:marks,paperH:0,stampT:null};
+  return scrollFx;
+}
+
+/* p = 0 closed, 1 fully open. The scroll opens outward from the centre; the ink stays put on the paper. */
+function renderScroll(fx,p,now) {
+  const half=((1-p)*50).toFixed(3)+"%";
+  fx.paper.style.clipPath="inset("+half+" 0 "+half+" 0)";
+  const off=(1-p)*fx.paperH/2;
+  fx.top.style.transform="translate3d(0,"+off.toFixed(2)+"px,0)";
+  fx.bot.style.transform="translate3d(0,"+(-off).toFixed(2)+"px,0)";
+  fx.glow.style.opacity=(.2+.8*p).toFixed(3);
+  for(let i=0;i<fx.marks.length;i++) {
+    const m=fx.marks[i],r=Math.round(clamp01((p-m.d)/.14)*200)/200;
+    if(r===m.r) continue;
+    m.r=r;
+    if(m.stroke) { m.el.style.strokeDashoffset=String(1-r); m.el.style.opacity=String(Math.min(1,r*4)); }
+    else m.el.style.opacity=String(r);
+  }
+  const s=fx.stampT===null?0:clamp01((now-fx.stampT)/380);
+  fx.hanko.style.opacity=String(s);
+  fx.hanko.style.transform="scale("+(1.3-.3*easeOut(s,3)).toFixed(3)+")";
+}
+function tween(ms,fn) {
+  return new Promise(resolve=>{
+    let start=null;
+    function step(ts) {
+      if(start===null) start=ts;
+      const u=clamp01((ts-start)/ms);
+      fn(u,ts);
+      if(u<1) requestAnimationFrame(step); else resolve();
     }
-  }
-
-  ctx.fillStyle="#ffe27a";
-  for(const e of st.embers) {
-    const y=BY-((t*e.sp+e.off*h*1.2)%(h*1.15));
-    const x=e.x*w+Math.sin(t*.002+e.ph)*26;
-    ctx.globalAlpha=G*clamp01(y/(h*.3))*.85;
-    ctx.beginPath(); ctx.arc(x,y,e.r,0,6.2832); ctx.fill();
-  }
-  ctx.globalAlpha=1;
+    requestAnimationFrame(step);
+  });
 }
-function playFire(onPeak) { return runFx(renderFire,FIRE_RISE,FIRE_DUR,onPeak); }
+/* Resolves once the freshly applied theme has really finished: two frames, all CSS transitions
+   (the palette animates for 800 ms), artwork decoded, fonts ready. 3 s safety cap. */
+function themeSettled() {
+  return new Promise(resolve=>{
+    let done=false;
+    const fin=()=>{ if(!done) { done=true; resolve(); } };
+    setTimeout(fin,3000);
+    requestAnimationFrame(()=>requestAnimationFrame(async()=>{
+      try {
+        const waits=[];
+        document.querySelectorAll(".peak-art-naruto").forEach(img=>{ if(img.decode) waits.push(img.decode().catch(()=>{})); });
+        if(document.getAnimations && typeof CSSTransition!=="undefined") {
+          document.getAnimations().forEach(a=>{ if(a instanceof CSSTransition) waits.push(a.finished.catch(()=>{})); });
+        }
+        if(document.fonts && document.fonts.ready) waits.push(document.fonts.ready);
+        await Promise.all(waits);
+      } catch (_) {}
+      setTimeout(fin,120);
+    }));
+  });
+}
+async function playScroll(onPeak) {
+  const fx=buildScrollFx();
+  let applied=false;
+  const apply=()=>{ if(!applied) { applied=true; onPeak(); } };
+  try {
+    fx.stampT=null;
+    fx.root.style.display="flex";
+    fx.root.style.opacity="0";
+    fx.scroll.style.opacity="0";
+    fx.paperH=fx.paper.offsetHeight;
+    renderScroll(fx,0,performance.now());
+    await tween(SC_FADE_IN,u=>{ fx.root.style.opacity=String(u); });
+    await tween(SC_APPEAR,u=>{
+      const e=easeOut(u,2);
+      fx.scroll.style.opacity=String(e);
+      fx.scroll.style.transform="scale("+(.94+.06*e).toFixed(3)+")";
+    });
+    await tween(SC_UNROLL,(u,ts)=>renderScroll(fx,easeInOut(u),ts));
+    fx.stampT=performance.now();
+    apply(); /* theme is applied underneath the fully open scroll */
+    await Promise.all([tween(SC_HOLD,(u,ts)=>renderScroll(fx,1,ts)),themeSettled()]);
+    await tween(SC_ROLLUP,(u,ts)=>renderScroll(fx,1-easeInOut(u),ts));
+    await tween(SC_FADE_OUT,u=>{ fx.root.style.opacity=String(1-u); });
+  } finally {
+    apply(); /* only reached early if something threw */
+    fx.root.style.display="none";
+    fx.root.style.opacity="0";
+    fx.scroll.style.transform="";
+  }
+}
 
 /* ===== Kaoruko: pink ribbon circles the cake, then wipes into the site ===== */
 const fxCake=new Image();
@@ -1721,8 +1919,8 @@ function switchTheme(name) {
   if(name===currentTheme()||fxBusy) return;
   if(reduceMotion || SECRET_THEMES.indexOf(name)<0) { applyTheme(name); return; }
   fxBusy=true;
-  const effect=name==="naruto"?playFire:playRibbon;
-  effect(()=>applyTheme(name)).then(()=>{ fxBusy=false; });
+  const effect=name==="naruto"?playScroll:playRibbon;
+  effect(()=>applyTheme(name)).then(()=>{ fxBusy=false; },()=>{ fxBusy=false; });
 }
 
 /* ---------- Theme popup ---------- */
