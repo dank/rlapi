@@ -87,6 +87,15 @@ type App struct {
 	expiresAt    time.Time
 	authState    string
 	authError    string
+	persistPending bool
+	persistRetry time.Time
+	authRetry time.Time
+	authFailures int
+	manualRequired bool
+	deviceDeadline time.Time
+	bridgeStatus string
+	epicStatus string
+	psyStatus string
 }
 
 // A snapshot is immutable once published. Both public endpoints share it.
@@ -396,102 +405,152 @@ func (a *App) connectLocked() error {
 	return nil
 }
 
-func (a *App) acceptToken(token *rlapi.EOSTokenResponse) error {
-	if token.RefreshToken == "" {
-		return fmt.Errorf("Epic returned an empty refresh token")
+// All token rotation, persistence and PsyNet connection changes are serialized
+// by App.mu. Never replace a fresh in-memory token with an older D1 token.
+func (a *App) installTokenLocked(token *rlapi.EOSTokenResponse) error {
+	if token == nil || token.RefreshToken == "" || token.AccessToken == "" || token.AccountID == "" {
+		return fmt.Errorf("Epic returned incomplete credentials")
 	}
-	if err := saveToken(token.RefreshToken); err != nil {
-		return err
+	if a.rpc != nil {
+		a.rpc.Close()
+		a.rpc = nil
 	}
-
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
 	a.refreshToken = token.RefreshToken
 	a.accessToken = token.AccessToken
 	a.accountID = token.AccountID
 	a.expiresAt = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
-
-	if token.ExpiresAt != "" {
-		if parsed, err := time.Parse(time.RFC3339, token.ExpiresAt); err == nil {
-			a.expiresAt = parsed
-		}
+	if parsed, err := time.Parse(time.RFC3339, token.ExpiresAt); err == nil {
+		a.expiresAt = parsed
 	}
-	return a.connectLocked()
+	a.epicStatus = "authenticated"
+	a.manualRequired = false
+	a.persistPending = true
+	a.persistRetry = time.Time{}
+	// Store in RAM before attempting the bridge. The current process remains
+	// usable during D1 outages, although a restart before persistence is risky.
+	a.persistLocked()
+	return nil
 }
 
-func (a *App) restoreAuth() {
-	data, err := bridge(http.MethodGet, "")
-	if err != nil {
-		log.Printf("Could not load saved authentication: %v", err)
+func (a *App) persistLocked() {
+	if !a.persistPending || time.Now().Before(a.persistRetry) {
 		return
 	}
+	if err := saveToken(a.refreshToken); err != nil {
+		a.bridgeStatus = "save_pending"
+		a.persistRetry = time.Now().Add(15*time.Second)
+		log.Println("Authentication bridge save failed; retaining latest token in memory")
+		return
+	}
+	a.persistPending = false
+	a.persistRetry = time.Time{}
+	a.bridgeStatus = "saved"
+}
 
-	var result struct {
-		RefreshToken string `json:"refresh_token"`
-	}
-	if err := json.Unmarshal(data, &result); err != nil {
-		log.Println("Could not parse saved authentication")
-		return
-	}
-	if result.RefreshToken == "" {
-		log.Println("No saved Epic authentication")
-		return
-	}
+func (a *App) authFailureLocked(stage string, err error) error {
+	a.authFailures++
+	delay := []time.Duration{5*time.Second, 15*time.Second, 30*time.Second, 60*time.Second}
+	idx := a.authFailures-1
+	if idx >= len(delay) { idx = len(delay)-1 }
+	a.authRetry = time.Now().Add(delay[idx])
+	a.authState = "recovering"
+	a.authError = stage + " temporarily unavailable"
+	log.Printf("Authentication recovery: %s failed; retry in %s", stage, delay[idx])
+	return fmt.Errorf("%s: %w", stage, err)
+}
 
-	token, err := a.egs.RefreshEOSToken(result.RefreshToken)
-	if err != nil {
-		log.Printf("Saved authentication could not be refreshed: %v", err)
-		return
-	}
-	if err := a.acceptToken(token); err != nil {
-		log.Printf("Could not connect to PsyNet: %v", err)
-		return
-	}
-
-	a.mu.Lock()
-	a.authState = "authenticated"
-	a.authError = ""
-	a.mu.Unlock()
-	log.Println("Epic authentication restored")
+func invalidRefresh(err error) bool {
+	if err == nil { return false }
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "invalid_grant") ||
+		strings.Contains(msg, "invalid_refresh_token") ||
+		strings.Contains(msg, "refresh_token_not_found") ||
+		strings.Contains(msg, "refresh_token_expired")
 }
 
 func (a *App) ensureAuthLocked() error {
-	if a.refreshToken == "" {
-		return fmt.Errorf("Epic authentication required")
+	// Manual device authorization owns the token lifecycle until it finishes.
+	if a.authState == "awaiting_authorization" && time.Now().After(a.deviceDeadline) {
+		a.device = nil
+		a.authState = "recovering"
 	}
-
-	if time.Until(a.expiresAt) < 5*time.Minute {
+	if a.authState == "starting" || a.authState == "processing" || a.authState == "awaiting_authorization" {
+		if a.rpc != nil && a.rpc.IsConnected() && time.Now().Before(a.expiresAt) { return nil }
+		return fmt.Errorf("manual authorization in progress")
+	}
+	a.persistLocked()
+	if a.manualRequired {
+		return fmt.Errorf("manual Epic authorization required")
+	}
+	usable := a.rpc != nil && a.rpc.IsConnected() && time.Now().Before(a.expiresAt)
+	if time.Now().Before(a.authRetry) {
+		if usable { return nil }
+		return fmt.Errorf("authentication recovery is waiting to retry")
+	}
+	if a.refreshToken == "" {
+		data, err := bridge(http.MethodGet, "")
+		if err != nil {
+			a.bridgeStatus = "unavailable"
+			return a.authFailureLocked("bridge read", err)
+		}
+		var saved struct { RefreshToken string `json:"refresh_token"` }
+		if err := json.Unmarshal(data, &saved); err != nil {
+			a.bridgeStatus = "invalid_response"
+			return a.authFailureLocked("bridge read", err)
+		}
+		if saved.RefreshToken == "" {
+			a.bridgeStatus = "no_token"
+			a.manualRequired = true
+			a.authState = "manual_required"
+			a.authError = "No saved Epic credentials"
+			return fmt.Errorf("manual Epic authorization required")
+		}
+		a.bridgeStatus = "loaded"
+		a.refreshToken = saved.RefreshToken
+	}
+	if a.accessToken == "" || time.Until(a.expiresAt) < 5*time.Minute {
 		token, err := a.egs.RefreshEOSToken(a.refreshToken)
 		if err != nil {
-			return err
-		}
-		if token.RefreshToken == "" {
-			return fmt.Errorf("Epic returned an empty refresh token")
-		}
-		if err := saveToken(token.RefreshToken); err != nil {
-			return err
-		}
-
-		a.refreshToken = token.RefreshToken
-		a.accessToken = token.AccessToken
-		a.accountID = token.AccountID
-		a.expiresAt = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
-
-		if token.ExpiresAt != "" {
-			if parsed, err := time.Parse(time.RFC3339, token.ExpiresAt); err == nil {
-				a.expiresAt = parsed
+			a.epicStatus = "refresh_failed"
+			if invalidRefresh(err) {
+				a.manualRequired = true
+				a.authState = "manual_required"
+				a.authError = "Epic rejected the refresh token"
+				return fmt.Errorf("manual Epic authorization required")
 			}
+			failure := a.authFailureLocked("Epic refresh", err)
+			if usable { return nil }
+			return failure
 		}
-		if err := a.connectLocked(); err != nil {
-			return err
+		if err := a.installTokenLocked(token); err != nil {
+			return a.authFailureLocked("Epic token", err)
 		}
 	}
-
 	if a.rpc == nil || !a.rpc.IsConnected() {
-		return a.connectLocked()
+		if err := a.connectLocked(); err != nil {
+			a.psyStatus = "disconnected"
+			return a.authFailureLocked("PsyNet", err)
+		}
 	}
+	a.psyStatus = "connected"
+	a.authState = "authenticated"
+	a.authError = ""
+	a.authFailures = 0
+	a.authRetry = time.Time{}
 	return nil
+}
+
+// The HTTP listener can start immediately; this worker restores and maintains
+// authentication even without a visitor. It stops with the Render process.
+func (a *App) maintainAuth() {
+	ticker := time.NewTicker(5*time.Second)
+	defer ticker.Stop()
+	for {
+		a.mu.Lock()
+		_ = a.ensureAuthLocked()
+		a.mu.Unlock()
+		<-ticker.C
+	}
 }
 
 func adminOnly(next http.HandlerFunc) http.HandlerFunc {
@@ -774,7 +833,7 @@ func main() {
 		egs:       rlapi.NewEGS(),
 		authState: "not_authenticated",
 	}
-	app.restoreAuth()
+	go app.maintainAuth()
 
 	limiter := newUnlockLimiter()
 	mux := http.NewServeMux()
@@ -828,22 +887,36 @@ func main() {
 	mux.HandleFunc("POST /unlock-theme", themeUnlockHandler(limiter))
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		app.mu.Lock()
-		connected := app.rpc != nil && app.rpc.IsConnected()
+		if !app.mu.TryLock() {
+			writeJSON(w, http.StatusOK, map[string]interface{}{"online": true, "authenticated": nil, "busy": true})
+			return
+		}
+		connected := app.rpc != nil && app.rpc.IsConnected() && time.Now().Before(app.expiresAt)
 		app.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]bool{
-			"online": true, "authenticated": connected,
-		})
+		writeJSON(w, http.StatusOK, map[string]bool{"online": true, "authenticated": connected})
 	})
 
 	mux.HandleFunc("GET /auth/start", adminOnly(func(w http.ResponseWriter, r *http.Request) {
-		device, err := app.egs.AuthenticateWithDevice()
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		app.mu.Lock()
+		if app.authState == "processing" || app.authState == "starting" {
+			app.mu.Unlock()
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "Authorization already in progress"})
 			return
 		}
+		app.authState = "starting"
+		app.device = nil
+		app.mu.Unlock()
+		device, err := app.egs.AuthenticateWithDevice()
 		app.mu.Lock()
+		if err != nil {
+			app.authState = "failed"
+			app.authError = "Could not start device authorization"
+			app.mu.Unlock()
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not start device authorization"})
+			return
+		}
 		app.device = device
+		app.deviceDeadline = time.Now().Add(time.Duration(device.ExpiresIn)*time.Second)
 		app.authState = "awaiting_authorization"
 		app.authError = ""
 		app.mu.Unlock()
@@ -857,7 +930,7 @@ func main() {
 	mux.HandleFunc("POST /auth/complete", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
 		device := app.device
-		if device == nil || app.authState != "awaiting_authorization" {
+		if device == nil || app.authState != "awaiting_authorization" || time.Now().After(app.deviceDeadline) {
 			app.mu.Unlock()
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Start authentication first"})
 			return
@@ -867,19 +940,19 @@ func main() {
 
 		go func() {
 			token, err := app.egs.WaitForDeviceAuthorization(device)
-			if err == nil {
-				err = app.acceptToken(token)
-			}
 			app.mu.Lock()
 			defer app.mu.Unlock()
 			app.device = nil
+			if err == nil { err = app.installTokenLocked(token) }
 			if err != nil {
 				app.authState = "failed"
-				app.authError = err.Error()
+				app.authError = "Device authorization failed"
 				return
 			}
-			app.authState = "authenticated"
-			app.authError = ""
+			app.authState = "recovering"
+			app.authFailures = 0
+			app.authRetry = time.Time{}
+			_ = app.ensureAuthLocked()
 		}()
 		writeJSON(w, http.StatusOK, map[string]string{"status": "processing"})
 	}))
@@ -887,8 +960,12 @@ func main() {
 	mux.HandleFunc("GET /auth/status", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		app.mu.Lock()
 		defer app.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]string{
+		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"status": app.authState, "error": app.authError,
+			"epic": app.epicStatus, "psynet": app.psyStatus, "bridge": app.bridgeStatus,
+			"connected": app.rpc != nil && app.rpc.IsConnected(),
+			"token_save_pending": app.persistPending, "manual_required": app.manualRequired,
+			"expires_at": app.expiresAt, "retry_at": app.authRetry,
 		})
 	}))
 
