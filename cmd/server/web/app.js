@@ -746,7 +746,14 @@ function numericMMR(skill) {
   const n=Number(skill.MMR);
   return Number.isFinite(n)?Math.round(n*20+100):null;
 }
-function appendModePeak(card,peak) {
+function peakDifference(skill,peak) {
+  const current=numericMMR(skill);
+  if(current===null||!peak||peak.peak_mmr==null) return null;
+  const best=Number(peak.peak_mmr);
+  if(!Number.isFinite(best)) return null;
+  return current-Math.round(best);
+}
+function appendModePeak(card,peak,skill) {
   const section=createElement("div","mode-peak");
   Object.assign(section.style,{borderTop:"1px solid var(--border)",marginTop:"15px",paddingTop:"12px"});
   section.appendChild(createElement("div","stat-label","Recorded personal best"));
@@ -765,6 +772,15 @@ function appendModePeak(card,peak) {
   detail.appendChild(createElement("div","mode-division",displayPeakMMR(peak)+" MMR · "+(peak.season||"Season unknown")));
   row.appendChild(badge);row.appendChild(detail);section.appendChild(row);
   if(peak.first_recorded_at) section.appendChild(createElement("div","mode-division","First recorded "+formatRecordedDate(peak.first_recorded_at)));
+  const difference=peakDifference(skill,peak);
+  if(difference!==null){
+    const label=difference<0?Math.abs(difference).toLocaleString()+" MMR below peak":
+      difference===0?"At recorded peak":"+"+difference.toLocaleString()+" MMR above recorded peak";
+    const gap=createElement("div","mode-peak-difference",label);
+    Object.assign(gap.style,{marginTop:"9px",fontSize:"12px",fontWeight:"700",color:difference>=0?"var(--text)":"var(--muted)",fontVariantNumeric:"tabular-nums"});
+    gap.title=difference>0?"Current MMR exceeds the saved record; the record may still be synchronizing.":"Difference between current MMR and recorded personal best";
+    section.appendChild(gap);
+  }
   card.appendChild(section);
 }
 function appendMMRChange(mmr,delta) {
@@ -804,7 +820,7 @@ function makeModeCard(skill,index,peak,delta) {
   stats.appendChild(makeStat("Matches played",formatNumber(skill.MatchesPlayed)));
   stats.appendChild(makeStat("Win streak",formatStreak(skill.WinStreak)));
   card.appendChild(stats);
-  appendModePeak(card,peak);
+  appendModePeak(card,peak,skill);
   return card;
 }
 function makeUnavailableCard(name,index) {
