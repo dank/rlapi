@@ -22,7 +22,16 @@ import (
 	"github.com/dank/rlapi"
 )
 
-const rankPlayerID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0"
+var rankPlayerID = os.Getenv("RL_PLAYER_ID")
+
+func trackerURL() string {
+	parts := strings.Split(rankPlayerID, "|")
+	if len(parts) < 2 {
+		return "#"
+	}
+	return "https://rocketleague.tracker.network/rocket-league/profile/epic/" + url.PathEscape(parts[1]) + "/overview"
+}
+
 
 var shortRankNames = []string{
 	"U",
@@ -1319,7 +1328,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
       Socials
     </button>
   </div>
-  <a class="tracker-link" href="https://rocketleague.tracker.network/rocket-league/profile/epic/db7d4a06fec3433bb3d2248a5c28ba10/overview" target="_blank" rel="noopener noreferrer">
+  <<a class="tracker-link" href="{{TRACKER_URL}}" target="_blank" rel="noopener noreferrer">
     Tracker.gg Stats <span aria-hidden="true">&#8599;</span>
   </a>
   </div>
@@ -1446,7 +1455,6 @@ body:not(.revealed) .reveal-item { opacity:0; }
 </div>
 
 <script>
-const PLAYER_ID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0";
 const DASH = "\u2014";
 const LOADER_MS = 2800; /* keep in sync with the 2.8s loader animations in the CSS */
 const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -2330,7 +2338,7 @@ async function loadStats(initial=false) {
   error.replaceChildren();
 
   try {
-    const response=await fetch("/get-skills?playerId="+encodeURIComponent(PLAYER_ID),{cache:"no-store"});
+    const response=await fetch("/get-skills",{cache:"no-store"});
     if(!response.ok) {
       let message="API returned HTTP "+response.status;
       try { const body=await response.json(); if(body.error) message=body.error; } catch (_) {}
@@ -2385,7 +2393,7 @@ func main() {
 	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = io.WriteString(w, dashboardHTML)
+        _, _ = io.WriteString(w, strings.ReplaceAll(dashboardHTML, "{{TRACKER_URL}}", trackerURL()))
 	}
 
 	mux.HandleFunc("GET /", dashboardHandler)
@@ -2469,11 +2477,12 @@ func main() {
 	}))
 
 	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
-		playerID := strings.TrimSpace(r.URL.Query().Get("playerId"))
-		if playerID == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "No player ID specified"})
-			return
-		}
+		playerID := rankPlayerID
+if playerID == "" {
+	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Player ID not configured"})
+	return
+}
+
 		if _, _, err := rlapi.ParsePlayerID(playerID); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid player ID"})
 			return
