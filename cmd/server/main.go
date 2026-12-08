@@ -498,12 +498,24 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
-// themeUnlockHandler checks the submitted key against THEME_SECRET_CODE.
+// Each secret key unlocks one hidden theme.
+var themeKeys = []struct{ Theme, Env string }{
+	{"kaoruko", "THEME_SECRET_CODE"},
+	{"naruto", "THEME_SECRET_CODE_NARUTO"},
+}
+
+// themeUnlockHandler checks the submitted key against the keys in the
+// environment (THEME_SECRET_CODE and THEME_SECRET_CODE_NARUTO).
 // The secret never appears in the page or in any response.
 func themeUnlockHandler(limiter *unlockLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		secret := strings.TrimSpace(os.Getenv("THEME_SECRET_CODE"))
-		if secret == "" {
+		configured := 0
+		for _, k := range themeKeys {
+			if strings.TrimSpace(os.Getenv(k.Env)) != "" {
+				configured++
+			}
+		}
+		if configured == 0 {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Theme unlock is not configured"})
 			return
 		}
@@ -526,8 +538,18 @@ func themeUnlockHandler(limiter *unlockLimiter) http.HandlerFunc {
 
 		// Hash both values so the comparison is constant-time and length-independent.
 		given := sha256.Sum256([]byte(strings.TrimSpace(body.Code)))
-		wanted := sha256.Sum256([]byte(secret))
-		if subtle.ConstantTimeCompare(given[:], wanted[:]) != 1 {
+		matched := ""
+		for _, k := range themeKeys { // always checks every key, no early exit
+			secret := strings.TrimSpace(os.Getenv(k.Env))
+			if secret == "" {
+				continue
+			}
+			wanted := sha256.Sum256([]byte(secret))
+			if subtle.ConstantTimeCompare(given[:], wanted[:]) == 1 && matched == "" {
+				matched = k.Theme
+			}
+		}
+		if matched == "" {
 			limiter.fail(ip, time.Now())
 			time.Sleep(300 * time.Millisecond) // slows down guessing
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Incorrect secret key"})
@@ -535,7 +557,7 @@ func themeUnlockHandler(limiter *unlockLimiter) http.HandlerFunc {
 		}
 
 		limiter.reset(ip)
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "theme": matched})
 	}
 }
 
@@ -635,7 +657,10 @@ const dashboardHTML = `<!DOCTYPE html>
 (function(){
   var t="bw";
   try{
-    if(sessionStorage.getItem("rlThemeUnlocked")==="1" && sessionStorage.getItem("rlTheme")==="kaoruko") t="kaoruko";
+    var list=(sessionStorage.getItem("rlUnlockedThemes")||"").split(",");
+    if(sessionStorage.getItem("rlThemeUnlocked")==="1") list.push("kaoruko");
+    var want=sessionStorage.getItem("rlTheme");
+    if((want==="kaoruko"||want==="naruto") && list.indexOf(want)>=0) t=want;
   }catch(e){}
   document.documentElement.setAttribute("data-theme",t);
 })();
@@ -678,13 +703,24 @@ const dashboardHTML = `<!DOCTYPE html>
 /* Theme 2: Kaoruko (unlocked with the secret key) */
 :root[data-theme="kaoruko"] {
   color-scheme:light;
-  --bg:#fbeef0; --panel:rgba(255,248,249,.55); --panel2:rgba(253,234,239,.60);
-  --border:#ebc3cd; --border-hover:#d98ca1; --feature-border:#d79aab;
-  --text:#4b2f39; --muted:#8a6874; --accent:#b84f6d; --accent-dark:#ffffff;
-  --glow:#f8d4dc; --feature-glow:rgba(228,140,166,.30); --avatar-start:#f7d6de;
-  --shadow:rgba(184,79,109,.14); --shadow-strong:rgba(184,79,109,.30);
-  --error-bg:#ffe3e7; --error-border:#e39aa7; --error-text:#7a2a3a;
-  --ok-bg:#fff0f3; --ok-border:#d98ca1; --ok-text:#4b2f39;
+  --bg:#e6d0d6; --panel:rgba(240,222,228,.60); --panel2:rgba(231,206,215,.66);
+  --border:#cfa9b5; --border-hover:#b97d92; --feature-border:#bf8a9b;
+  --text:#3b2530; --muted:#7a5a66; --accent:#a8455f; --accent-dark:#fff7f9;
+  --glow:#e0bac5; --feature-glow:rgba(200,120,146,.28); --avatar-start:#e9c9d2;
+  --shadow:rgba(120,60,80,.18); --shadow-strong:rgba(120,60,80,.34);
+  --error-bg:#f6d7dd; --error-border:#d58b9b; --error-text:#6f2535;
+  --ok-bg:#f0dde3; --ok-border:#b97d92; --ok-text:#3b2530;
+}
+/* Theme 3: hidden dark theme with moving background */
+:root[data-theme="naruto"] {
+  color-scheme:dark;
+  --bg:#030303; --panel:rgba(10,10,10,.55); --panel2:rgba(22,22,22,.60);
+  --border:#2a2a2a; --border-hover:#8a8a8a; --feature-border:#666666;
+  --text:#f6f6f6; --muted:#a0a0a0; --accent:#ffffff; --accent-dark:#080808;
+  --glow:#1d0b06; --feature-glow:rgba(255,120,40,.12); --avatar-start:#2b2b2b;
+  --shadow:rgba(0,0,0,.5); --shadow-strong:rgba(0,0,0,.82);
+  --error-bg:#2b1416; --error-border:#7a3a40; --error-text:#ffd9dc;
+  --ok-bg:#1d1d1d; --ok-border:#6e6e6e; --ok-text:#f4f4f4;
 }
 
 * { box-sizing:border-box; }
@@ -706,14 +742,36 @@ body {
   background-size:auto,auto 100%; background-position:0 0,right bottom;
 }
 .bg-kaoruko {
-  background-image:linear-gradient(rgba(255,255,255,.03),rgba(255,255,255,.03)),url("/assets/bg-kaoruko.jpg");
+  background-image:linear-gradient(rgba(70,36,50,.20),rgba(70,36,50,.20)),url("/assets/bg-kaoruko.jpg");
   background-size:auto,cover; background-position:0 0,15% 100%;
 }
 @media(max-aspect-ratio:1/1) {
   .bg-bw { background-size:auto,cover; background-position:0 0,center bottom; }
 }
-:root:not([data-theme="kaoruko"]) .bg-bw { opacity:1; }
+.bg-naruto {
+  inset:-4%;
+  background-image:linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.12)),url("/assets/bg-blackwhite.jpg");
+  background-size:auto,auto 100%; background-position:0 0,right bottom;
+}
+.bg-naruto::after {
+  content:""; position:absolute; inset:0; mix-blend-mode:screen;
+  background:radial-gradient(ellipse at 72% 105%,rgba(255,110,30,.28),transparent 58%),
+    radial-gradient(ellipse at 18% 110%,rgba(255,70,20,.14),transparent 55%);
+}
+@media(max-aspect-ratio:1/1) {
+  .bg-naruto { background-size:auto,cover; background-position:0 0,center bottom; }
+}
+:root[data-theme="bw"] .bg-bw { opacity:1; }
 :root[data-theme="kaoruko"] .bg-kaoruko { opacity:1; }
+:root[data-theme="naruto"] .bg-naruto { opacity:1; animation:narutoDrift 28s ease-in-out infinite alternate; }
+:root[data-theme="naruto"] .bg-naruto::after { animation:flameGlow 3.4s ease-in-out infinite alternate; }
+@keyframes narutoDrift { from { transform:scale(1) translate(0,0); } to { transform:scale(1.07) translate(-1.5%,-1%); } }
+@keyframes flameGlow { 0% { opacity:.55; } 35% { opacity:1; } 60% { opacity:.7; } 100% { opacity:.95; } }
+#embers {
+  position:fixed; inset:0; width:100%; height:100%; z-index:0; pointer-events:none;
+  opacity:0; transition:opacity 800ms ease;
+}
+#embers.on { opacity:1; }
 
 main { position:relative; z-index:1; width:min(1050px,100%); margin:auto; padding:35px 20px 60px; }
 header { text-align:center; margin-bottom:18px; position:relative; }
@@ -804,8 +862,9 @@ button:focus-visible,input:focus-visible { outline:2px solid var(--accent); outl
   -webkit-mask-image:radial-gradient(ellipse closest-side,#000 55%,transparent 100%);
   mask-image:radial-gradient(ellipse closest-side,#000 55%,transparent 100%);
 }
-:root:not([data-theme="kaoruko"]) .peak-art-bw { opacity:.14; mix-blend-mode:screen; }
+:root[data-theme="bw"] .peak-art-bw { opacity:.14; mix-blend-mode:screen; }
 :root[data-theme="kaoruko"] .peak-art-kaoruko { opacity:.15; mix-blend-mode:multiply; }
+:root[data-theme="naruto"] .peak-art-naruto { opacity:.16; mix-blend-mode:screen; }
 .featured-label { position:relative; z-index:1; color:var(--accent); font-size:11px; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
 .featured-content { display:flex; align-items:center; gap:22px; margin-top:18px; position:relative; z-index:1; }
 .rank-emblem { width:100px; height:100px; flex-shrink:0; display:grid; place-items:center; }
@@ -892,7 +951,8 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .theme-option[aria-pressed="true"] { border-color:var(--accent); }
 .swatch { width:26px; height:26px; border-radius:50%; flex-shrink:0; border:1px solid rgba(127,127,127,.5); }
 .swatch-bw { background:linear-gradient(135deg,#050505 50%,#ffffff 50%); }
-.swatch-kaoruko { background:linear-gradient(135deg,#fbeef0 50%,#d98ca1 50%); }
+.swatch-kaoruko { background:linear-gradient(135deg,#e6d0d6 50%,#b97d92 50%); }
+.swatch-naruto { background:linear-gradient(135deg,#050505 50%,#c8121b 50%); }
 .shake { animation:shake .35s ease; }
 @keyframes shake { 20%,60% { transform:translateX(-6px); } 40%,80% { transform:translateX(6px); } }
 
@@ -911,6 +971,52 @@ body:not(.revealed) .reveal-item { opacity:0; }
 }
 .social-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .social-text small { color:var(--muted); font-size:12px; font-weight:600; overflow-wrap:anywhere; }
+
+/* Theme-switch effects: fire (hidden dark theme) and flower (pink theme) */
+#fxCanvas { position:fixed; inset:0; width:100%; height:100%; z-index:10001; pointer-events:none; display:none; }
+#fxFlower { position:fixed; inset:0; z-index:10001; pointer-events:none; overflow:hidden; opacity:0; visibility:hidden; }
+#fxFlower::before {
+  content:""; position:absolute; inset:0;
+  background:radial-gradient(circle at 50% 46%,rgba(250,205,218,.55),rgba(70,34,48,.38) 72%);
+}
+#fxFlower.play { visibility:visible; animation:fxFade 3s ease forwards; }
+@keyframes fxFade { 0% { opacity:0; } 14% { opacity:1; } 76% { opacity:1; } 100% { opacity:0; } }
+.bloom {
+  position:absolute; left:50%; top:46%; width:min(72vw,320px); aspect-ratio:1;
+  transform:translate(-50%,-50%); animation:bloomTurn 3s ease-out both;
+}
+.bp {
+  --w:26%; --h:50%; --a:45deg;
+  position:absolute; left:50%; top:50%; width:var(--w); height:var(--h);
+  margin-left:calc(var(--w) / -2); margin-top:calc(var(--h) * -1); transform-origin:50% 100%;
+  border-radius:50% 50% 46% 46% / 72% 72% 28% 28%;
+  background:linear-gradient(to top,#c9647f,#f7bccb); box-shadow:0 0 18px rgba(255,170,195,.55);
+  transform:rotate(calc(var(--k) * var(--a))) scale(0);
+  animation:petalOpen .9s cubic-bezier(.2,.8,.2,1) calc(var(--k) * 70ms + 80ms) both;
+}
+.bp.in { --w:19%; --h:34%; --a:60deg; background:linear-gradient(to top,#e0809b,#fde3ea); animation-delay:calc(var(--k) * 70ms + 520ms); }
+.bc {
+  position:absolute; left:50%; top:50%; width:9%; height:9%; margin:-4.5% 0 0 -4.5%; border-radius:50%;
+  background:radial-gradient(circle,#ffe9a8,#e7b24a); opacity:0; animation:bcIn .5s ease 1s forwards;
+}
+.fp {
+  position:absolute; left:var(--x); top:0; width:13px; height:17px; border-radius:0 100% 0 100%;
+  animation:petalFall var(--t) linear var(--d) both;
+}
+@keyframes petalOpen {
+  from { transform:rotate(calc(var(--k) * var(--a))) scale(0); }
+  to { transform:rotate(calc(var(--k) * var(--a))) scale(1); }
+}
+@keyframes bloomTurn {
+  from { transform:translate(-50%,-50%) rotate(-30deg); }
+  to { transform:translate(-50%,-50%) rotate(8deg); }
+}
+@keyframes bcIn { to { opacity:1; } }
+@keyframes petalFall {
+  0% { transform:translate(0,-12vh) rotate(0deg) scale(var(--s)); opacity:0; }
+  10% { opacity:1; }
+  100% { transform:translate(var(--sway),112vh) rotate(540deg) scale(var(--s)); opacity:.9; }
+}
 
 /* Katana loading screen (always dark, independent of the website theme). */
 #loadingScreen {
@@ -960,8 +1066,66 @@ body:not(.revealed) .reveal-item { opacity:0; }
   position:absolute; left:0; right:0; z-index:2; text-align:center; padding:0 18px;
   bottom:calc(env(safe-area-inset-bottom,0px) + 28px);
 }
-.loader-title { color:#f4f4f4; font-size:16px; font-weight:850; letter-spacing:.2em; }
-.loader-subtitle { color:#8d8d8d; font-size:12px; margin-top:9px; }
+.loader-title { color:var(--lt,#f4f4f4); font-size:16px; font-weight:850; letter-spacing:.2em; }
+.loader-subtitle { color:var(--ls,#8d8d8d); font-size:12px; margin-top:9px; }
+/* Loading-screen variants follow the active theme */
+.loader-variant { position:absolute; inset:0; display:none; }
+:root[data-theme="bw"] .v-bw,
+:root[data-theme="kaoruko"] .v-kaoruko,
+:root[data-theme="naruto"] .v-naruto { display:block; }
+:root[data-theme="kaoruko"] #loadingScreen {
+  background:radial-gradient(ellipse at 50% 48%,#f0dde2 0%,#d8b6c1 75%); --lt:#5a3342; --ls:#85606d;
+}
+:root[data-theme="naruto"] #loadingScreen {
+  background:radial-gradient(ellipse at 50% 52%,#2b0b0b 0%,#050000 66%); --lt:#f4f4f4; --ls:#a08a8a;
+}
+.loader-clock {
+  position:absolute; width:0; height:0; overflow:hidden; visibility:hidden;
+  animation:loaderClock 2.8s linear forwards;
+}
+@keyframes loaderClock { from { opacity:0; } to { opacity:.01; } }
+/* cake */
+.cake-stage { position:absolute; left:50%; top:44%; width:min(64vw,300px); aspect-ratio:1; transform:translate(-50%,-50%); }
+.cake-ring { position:absolute; left:-9px; top:-9px; width:calc(100% + 18px); height:calc(100% + 18px); }
+.ring-bg { fill:none; stroke:rgba(168,69,95,.22); stroke-width:1.6; }
+.ring-fg {
+  fill:none; stroke:#a8455f; stroke-width:2; stroke-linecap:round;
+  stroke-dasharray:296; stroke-dashoffset:296; animation:ringFill 2.8s linear forwards;
+}
+.cake-img {
+  position:absolute; inset:0; width:100%; height:100%; border-radius:50%; object-fit:cover;
+  box-shadow:0 14px 34px rgba(110,55,75,.32);
+  animation:cakeIn .9s cubic-bezier(.2,.8,.2,1) both,cakeFloat 3.2s ease-in-out .9s infinite;
+}
+.sparkle { position:absolute; color:#a8455f; font-size:18px; opacity:0; animation:twinkle 1.8s ease-in-out infinite; }
+.sp1 { left:-14%; top:12%; } .sp2 { right:-10%; top:4%; animation-delay:.5s; font-size:14px; }
+.sp3 { right:-16%; bottom:18%; animation-delay:1s; } .sp4 { left:-8%; bottom:6%; animation-delay:.3s; font-size:13px; }
+.sp5 { left:46%; top:-16%; animation-delay:.8s; font-size:15px; }
+@keyframes ringFill { to { stroke-dashoffset:0; } }
+@keyframes cakeIn { from { opacity:0; transform:scale(.6); } to { opacity:1; transform:scale(1); } }
+@keyframes cakeFloat {
+  0%,100% { transform:translateY(0) rotate(-1.5deg); }
+  50% { transform:translateY(-8px) rotate(1.5deg); }
+}
+@keyframes twinkle { 0%,100% { opacity:0; transform:scale(.5); } 50% { opacity:1; transform:scale(1.2); } }
+/* sharingan */
+.sg-stage { position:absolute; left:50%; top:44%; width:min(60vw,280px); aspect-ratio:1; transform:translate(-50%,-50%); }
+.sg-ring {
+  position:absolute; inset:0; border:2px solid rgba(225,30,40,.55); border-radius:50%; opacity:0;
+  animation:sgPulse 2s ease-out infinite;
+}
+.sg-ring.r2 { animation-delay:1s; }
+.sg-open { position:absolute; inset:0; animation:sgOpen .9s cubic-bezier(.2,.8,.2,1) both; }
+.sg-eye,.sg-spin { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.sg-eye { filter:drop-shadow(0 0 16px rgba(225,25,35,.6)); animation:sgGlow 1.5s ease-in-out .9s infinite alternate; }
+.sg-spin { animation:sgSpin 2.8s cubic-bezier(.25,.1,.15,1) forwards; }
+@keyframes sgOpen { from { opacity:0; transform:scale(.15); } to { opacity:1; transform:scale(1); } }
+@keyframes sgSpin { from { transform:rotate(-900deg); } to { transform:rotate(0deg); } }
+@keyframes sgGlow {
+  from { filter:drop-shadow(0 0 10px rgba(225,25,35,.45)); }
+  to { filter:drop-shadow(0 0 26px rgba(255,40,50,.85)); }
+}
+@keyframes sgPulse { 0% { transform:scale(.7); opacity:.6; } 100% { transform:scale(1.55); opacity:0; } }
 @keyframes katanaRise {
   from { transform:translate(-50%,80vh); transform:translate(-50%,80dvh); }
   to { transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
@@ -998,7 +1162,12 @@ body:not(.revealed) .reveal-item { opacity:0; }
   .bg-layer,.peak-art,.modal-backdrop,.modal-box,#loadingScreen { transition-duration:.01ms; }
   .katana-mover { animation:none; opacity:1; transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
   .katana-beam { animation:none; transform:translateX(-50%) scaleY(.95); }
-  .art-smoke { animation:none; }
+  .art-smoke,.sg-open,.sg-spin,.sg-eye,.sg-ring,.cake-img,.sparkle,.loader-clock { animation:none; }
+  .ring-fg { animation:none; stroke-dashoffset:0; }
+  .sg-ring { display:none; }
+  .sparkle { opacity:.8; }
+  :root[data-theme="naruto"] .bg-naruto,:root[data-theme="naruto"] .bg-naruto::after { animation:none; }
+  #fxFlower { display:none; }
   .revealed .reveal-item,.revealed .featured.reveal-item,.revealed .featured::before,.shake { animation:none; }
   .card,.reward-box { transition:none; }
   .card:hover,.reward-box:hover { transform:none; }
@@ -1008,6 +1177,8 @@ body:not(.revealed) .reveal-item { opacity:0; }
 </head>
 <body>
 <div id="loadingScreen" role="status" aria-live="polite">
+  <div class="loader-clock" id="loaderClock" aria-hidden="true"></div>
+  <div class="loader-variant v-bw">
   <div class="katana-stage" aria-hidden="true">
     <div class="katana-beam"></div>
     <div class="katana-mover" id="katanaMover">
@@ -1019,6 +1190,31 @@ body:not(.revealed) .reveal-item { opacity:0; }
       </div>
     </div>
   </div>
+  </div>
+  <div class="loader-variant v-kaoruko" aria-hidden="true">
+    <div class="cake-stage">
+      <svg class="cake-ring" viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="47"/><circle class="ring-fg" cx="50" cy="50" r="47" transform="rotate(-90 50 50)"/></svg>
+      <img class="cake-img" src="/assets/loader-cake.jpg" alt="" decoding="async" onerror="this.style.display='none'">
+      <span class="sparkle sp1">&#10022;</span><span class="sparkle sp2">&#10022;</span><span class="sparkle sp3">&#10022;</span><span class="sparkle sp4">&#10022;</span><span class="sparkle sp5">&#10022;</span>
+    </div>
+  </div>
+  <div class="loader-variant v-naruto" aria-hidden="true">
+    <div class="sg-stage">
+      <span class="sg-ring"></span><span class="sg-ring r2"></span>
+      <div class="sg-open">
+        <svg class="sg-eye" viewBox="-100 -100 200 200">
+          <defs><radialGradient id="sgg" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="96"><stop offset="0" stop-color="#e5161e"/><stop offset=".65" stop-color="#b30b13"/><stop offset="1" stop-color="#6a0409"/></radialGradient></defs>
+          <circle r="96" fill="url(#sgg)" stroke="#000" stroke-width="5"/>
+          <circle r="64" fill="none" stroke="#000" stroke-width="3"/>
+        </svg>
+        <svg class="sg-spin" viewBox="-100 -100 200 200">
+          <defs><g id="sgt"><circle cx="0" cy="-40" r="11" fill="#000"/><path d="M-9.5 -45C-14 -60 -2 -71 15 -66C6 -63 2 -55 8 -47Z" fill="#000"/></g></defs>
+          <use href="#sgt"/><use href="#sgt" transform="rotate(120)"/><use href="#sgt" transform="rotate(240)"/>
+          <circle r="15" fill="#000"/>
+        </svg>
+      </div>
+    </div>
+  </div>
   <div class="loader-text">
     <div class="loader-title">ROCKET LEAGUE STATS</div>
     <div class="loader-subtitle">Loading your competitive profile...</div>
@@ -1027,6 +1223,8 @@ body:not(.revealed) .reveal-item { opacity:0; }
 
 <div class="bg-layer bg-bw" aria-hidden="true"></div>
 <div class="bg-layer bg-kaoruko" aria-hidden="true"></div>
+<div class="bg-layer bg-naruto" aria-hidden="true"></div>
+<canvas id="embers" aria-hidden="true"></canvas>
 
 <main>
 <header>
@@ -1078,6 +1276,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 <section class="card featured reveal-item" id="featured" style="--i:4">
   <img class="peak-art peak-art-bw" src="/assets/peak-blackwhite.png" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
   <img class="peak-art peak-art-kaoruko" src="/assets/peak-kaoruko.png" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
+  <img class="peak-art peak-art-naruto" src="/assets/sharingan.svg" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
   <div class="featured-label">Highest recorded competitive peak</div>
   <div class="featured-content">
     <div class="rank-emblem" id="peakEmblem"></div>
@@ -1144,17 +1343,29 @@ body:not(.revealed) .reveal-item { opacity:0; }
       <h3>Choose theme</h3>
       <div class="theme-options">
         <button class="theme-option" type="button" data-theme-choice="bw" aria-pressed="false"><span class="swatch swatch-bw"></span>Black &amp; White</button>
-        <button class="theme-option" type="button" data-theme-choice="kaoruko" aria-pressed="false"><span class="swatch swatch-kaoruko"></span>Secret Theme</button>
+        <button class="theme-option" type="button" data-theme-choice="kaoruko" aria-pressed="false" hidden><span class="swatch swatch-kaoruko"></span>Secret Theme 1</button>
+        <button class="theme-option" type="button" data-theme-choice="naruto" aria-pressed="false" hidden><span class="swatch swatch-naruto"></span>Secret Theme 2</button>
       </div>
-      <div class="modal-actions"><button class="secondary-btn" id="pickClose" type="button">Close</button></div>
+      <div class="modal-actions"><button class="secondary-btn" id="pickMore" type="button">Enter a key</button><button class="secondary-btn" id="pickClose" type="button">Close</button></div>
     </div>
+  </div>
+</div>
+
+<canvas id="fxCanvas" aria-hidden="true"></canvas>
+<div id="fxFlower" aria-hidden="true">
+  <div class="bloom">
+    <span class="bp" style="--k:0"></span><span class="bp" style="--k:1"></span><span class="bp" style="--k:2"></span><span class="bp" style="--k:3"></span>
+    <span class="bp" style="--k:4"></span><span class="bp" style="--k:5"></span><span class="bp" style="--k:6"></span><span class="bp" style="--k:7"></span>
+    <span class="bp in" style="--k:0"></span><span class="bp in" style="--k:1"></span><span class="bp in" style="--k:2"></span>
+    <span class="bp in" style="--k:3"></span><span class="bp in" style="--k:4"></span><span class="bp in" style="--k:5"></span>
+    <span class="bc"></span>
   </div>
 </div>
 
 <script>
 const PLAYER_ID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0";
 const DASH = "\u2014";
-const KATANA_MS = 2800; /* keep in sync with the 2.8s katana animations in the CSS */
+const LOADER_MS = 2800; /* keep in sync with the 2.8s loader animations in the CSS */
 const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 const rankNames = [
   "Unranked",
@@ -1181,26 +1392,223 @@ const rankBadgeFiles = [
 const playlistNames = {10:"1v1 Duel",11:"2v2 Doubles",13:"3v3 Standard"};
 const mainPlaylistIDs = [10,11,13];
 
-/* ---------- Themes: Black & White (bw) and Kaoruko ---------- */
-const SESSION_UNLOCK_KEY = "rlThemeUnlocked";
+/* ---------- Themes: Black & White (bw) plus two hidden themes ---------- */
+const SESSION_UNLOCK_KEY = "rlUnlockedThemes";
 const SESSION_THEME_KEY = "rlTheme";
-const THEME_COLORS = {bw:"#050505", kaoruko:"#fbeef0"};
+const SECRET_THEMES = ["kaoruko","naruto"];
+const THEME_COLORS = {bw:"#050505", kaoruko:"#e6d0d6", naruto:"#030303"};
 
 function sessionGet(key) { try { return sessionStorage.getItem(key); } catch (_) { return null; } }
 function sessionSet(key,value) { try { sessionStorage.setItem(key,value); } catch (_) {} }
-function isUnlocked() { return sessionGet(SESSION_UNLOCK_KEY)==="1"; }
+function unlockedThemes() {
+  const raw=sessionGet(SESSION_UNLOCK_KEY);
+  const list=raw?raw.split(","):[];
+  if(sessionGet("rlThemeUnlocked")==="1" && list.indexOf("kaoruko")<0) list.push("kaoruko");
+  return list.filter(t=>SECRET_THEMES.indexOf(t)>=0);
+}
+function unlockTheme(name) {
+  const list=unlockedThemes();
+  if(list.indexOf(name)<0) list.push(name);
+  sessionSet(SESSION_UNLOCK_KEY,list.join(","));
+}
+function isUnlocked(name) {
+  const list=unlockedThemes();
+  return name?list.indexOf(name)>=0:list.length>0;
+}
+function allUnlocked() { return unlockedThemes().length===SECRET_THEMES.length; }
+function currentTheme() { return document.documentElement.getAttribute("data-theme")||"bw"; }
 
+function updatePicker() {
+  const current=currentTheme();
+  document.querySelectorAll("[data-theme-choice]").forEach(btn=>{
+    const name=btn.getAttribute("data-theme-choice");
+    btn.hidden=name!=="bw" && !isUnlocked(name);
+    btn.setAttribute("aria-pressed",name===current?"true":"false");
+  });
+  const more=document.getElementById("pickMore");
+  if(more) more.hidden=allUnlocked();
+}
 function applyTheme(name) {
-  const next=name==="kaoruko" && isUnlocked() ? "kaoruko" : "bw";
+  const next=SECRET_THEMES.indexOf(name)>=0 && isUnlocked(name) ? name : "bw";
   document.documentElement.setAttribute("data-theme",next);
   sessionSet(SESSION_THEME_KEY,next);
   const meta=document.querySelector('meta[name="theme-color"]');
   if(meta) meta.setAttribute("content",THEME_COLORS[next]);
-  document.querySelectorAll("[data-theme-choice]").forEach(btn=>{
-    btn.setAttribute("aria-pressed",btn.getAttribute("data-theme-choice")===next?"true":"false");
-  });
+  updatePicker();
+  syncEmbers();
 }
 
+/* ---------- Floating embers (hidden dark theme only) ---------- */
+const embersCanvas=document.getElementById("embers");
+const embersCtx=embersCanvas.getContext("2d");
+let embers=[],embersRAF=0,embersLast=0,embersStop=null,ew=0,eh=0;
+function sizeEmbers() {
+  const dpr=Math.min(window.devicePixelRatio||1,1.5);
+  ew=window.innerWidth; eh=window.innerHeight;
+  embersCanvas.width=Math.round(ew*dpr); embersCanvas.height=Math.round(eh*dpr);
+  embersCtx.setTransform(dpr,0,0,dpr,0,0);
+}
+function newEmber(initial) {
+  return {x:Math.random()*ew,y:initial?Math.random()*eh:eh+10,vy:18+Math.random()*50,
+    r:.8+Math.random()*2.2,ph:Math.random()*6.28,a:.25+Math.random()*.55};
+}
+function emberFrame(ts) {
+  const dt=Math.min(.05,(ts-embersLast)/1000)||.016;
+  embersLast=ts;
+  embersCtx.clearRect(0,0,ew,eh);
+  for(let i=0;i<embers.length;i++) {
+    const e=embers[i];
+    e.ph+=dt*1.4;
+    e.y-=e.vy*dt;
+    e.x+=Math.sin(e.ph)*18*dt;
+    if(e.y<-10) { embers[i]=newEmber(false); continue; }
+    const fade=Math.max(0,Math.min(1,e.y/(eh*.35)));
+    embersCtx.fillStyle="rgba(255,"+Math.round(150+e.a*80)+",110,"+(e.a*fade).toFixed(2)+")";
+    embersCtx.beginPath();
+    embersCtx.arc(e.x,e.y,e.r,0,6.2832);
+    embersCtx.fill();
+  }
+  embersRAF=requestAnimationFrame(emberFrame);
+}
+function syncEmbers() {
+  const on=currentTheme()==="naruto" && !reduceMotion && !document.hidden;
+  clearTimeout(embersStop);
+  if(on) {
+    embersCanvas.classList.add("on");
+    if(!embersRAF) {
+      sizeEmbers();
+      embers=[];
+      const count=Math.round(Math.min(60,Math.max(28,ew/22)));
+      for(let i=0;i<count;i++) embers.push(newEmber(true));
+      embersLast=performance.now();
+      embersRAF=requestAnimationFrame(emberFrame);
+    }
+  } else if(embersRAF) {
+    embersCanvas.classList.remove("on");
+    embersStop=setTimeout(()=>{ cancelAnimationFrame(embersRAF); embersRAF=0; },900);
+  }
+}
+document.addEventListener("visibilitychange",syncEmbers);
+window.addEventListener("resize",()=>{ if(embersRAF) sizeEmbers(); });
+
+/* ---------- Theme-switch effects: fire / flower ---------- */
+const flameSprites=[];
+function buildFlameSprites() {
+  if(flameSprites.length) return;
+  for(let i=0;i<12;i++) {
+    const k=i/11;
+    const c=document.createElement("canvas");
+    c.width=c.height=64;
+    const g=c.getContext("2d");
+    const gg=Math.round(225-k*195),bb=Math.round(120-k*120);
+    const grad=g.createRadialGradient(32,32,0,32,32,32);
+    grad.addColorStop(0,"rgba(255,"+gg+","+bb+",1)");
+    grad.addColorStop(.45,"rgba(255,"+Math.round(gg*.55)+",0,.5)");
+    grad.addColorStop(1,"rgba(255,"+Math.round(gg*.3)+",0,0)");
+    g.fillStyle=grad;
+    g.fillRect(0,0,64,64);
+    flameSprites.push(c);
+  }
+}
+function playFire(onPeak) {
+  return new Promise(resolve=>{
+    buildFlameSprites();
+    const canvas=document.getElementById("fxCanvas");
+    const ctx=canvas.getContext("2d");
+    const dpr=Math.min(window.devicePixelRatio||1,1.5);
+    const w=window.innerWidth,h=window.innerHeight;
+    canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr);
+    canvas.style.display="block";
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    const DUR=2600,PEAK=1000;
+    const speed=Math.max(.6,Math.min(1.25,h/800));
+    const parts=[];
+    let start=null,last=0,fired=false,finished=false;
+    const finish=()=>{
+      if(finished) return;
+      finished=true;
+      if(!fired) { fired=true; onPeak(); }
+      canvas.style.display="none";
+      ctx.clearRect(0,0,w,h);
+      resolve();
+    };
+    setTimeout(finish,DUR+1500);
+    function frame(ts) {
+      if(finished) return;
+      if(start===null) { start=ts; last=ts; }
+      const t=ts-start,dt=Math.min(.05,(ts-last)/1000);
+      last=ts;
+      const spread=Math.min(1,.12+t/800);
+      const rate=t<PEAK+500?1:Math.max(0,1-(t-PEAK-500)/700);
+      const n=Math.round(300*dt*rate*(t<300?1.6:1));
+      for(let i=0;i<n;i++) {
+        parts.push({x:w/2+(Math.random()-.5)*w*spread,y:h+10,vx:(Math.random()-.5)*50,
+          vy:-(180+Math.random()*320)*speed,life:0,max:.9+Math.random()*.9,size:40+Math.random()*60});
+      }
+      ctx.clearRect(0,0,w,h);
+      const cover=t<PEAK?t/PEAK:(t<DUR-700?1:Math.max(0,(DUR-t)/700));
+      ctx.globalCompositeOperation="source-over";
+      ctx.globalAlpha=1;
+      ctx.fillStyle="rgba(8,0,0,"+(cover*.62).toFixed(3)+")";
+      ctx.fillRect(0,0,w,h);
+      ctx.globalCompositeOperation="lighter";
+      for(let i=parts.length-1;i>=0;i--) {
+        const p=parts[i];
+        p.life+=dt/p.max;
+        if(p.life>=1||p.y<-100) { parts.splice(i,1); continue; }
+        p.x+=(p.vx+Math.sin((p.y+i)*.02)*40)*dt;
+        p.y+=p.vy*dt;
+        p.vy*=.995;
+        const r=p.size*(1-p.life*.5);
+        ctx.globalAlpha=(1-p.life)*.8;
+        ctx.drawImage(flameSprites[Math.min(11,Math.floor(p.life*12))],p.x-r,p.y-r,r*2,r*2);
+      }
+      ctx.globalAlpha=1;
+      ctx.globalCompositeOperation="source-over";
+      if(!fired&&t>=PEAK) { fired=true; onPeak(); }
+      if(t<DUR) requestAnimationFrame(frame); else finish();
+    }
+    requestAnimationFrame(frame);
+  });
+}
+function playFlower(onPeak) {
+  return new Promise(resolve=>{
+    const box=document.getElementById("fxFlower");
+    box.querySelectorAll(".fp").forEach(n=>n.remove());
+    const colors=[["#f6b8c7","#e58aa3"],["#f9cdd8","#e9a0b4"],["#e98aa3","#c9647f"],["#fbe0e6","#f0b4c3"]];
+    for(let i=0;i<26;i++) {
+      const petal=document.createElement("span");
+      petal.className="fp";
+      const c=colors[i%colors.length];
+      petal.style.setProperty("--x",(Math.random()*100).toFixed(1)+"%");
+      petal.style.setProperty("--d",(Math.random()*1.1).toFixed(2)+"s");
+      petal.style.setProperty("--t",(2.2+Math.random()*1.4).toFixed(2)+"s");
+      petal.style.setProperty("--s",(.7+Math.random()*.9).toFixed(2));
+      petal.style.setProperty("--sway",(Math.random()*120-60).toFixed(0)+"px");
+      petal.style.background="linear-gradient(135deg,"+c[0]+","+c[1]+")";
+      box.appendChild(petal);
+    }
+    box.classList.remove("play");
+    void box.offsetWidth;
+    box.classList.add("play");
+    setTimeout(onPeak,1000);
+    setTimeout(()=>{
+      box.classList.remove("play");
+      box.querySelectorAll(".fp").forEach(n=>n.remove());
+      resolve();
+    },3050);
+  });
+}
+let fxBusy=false;
+function switchTheme(name) {
+  if(name===currentTheme()||fxBusy) return;
+  if(reduceMotion || SECRET_THEMES.indexOf(name)<0) { applyTheme(name); return; }
+  fxBusy=true;
+  const effect=name==="naruto"?playFire:playFlower;
+  effect(()=>applyTheme(name)).then(()=>{ fxBusy=false; });
+}
+
+/* ---------- Theme popup ---------- */
 const themeModal=document.getElementById("themeModal");
 const unlockView=document.getElementById("unlockView");
 const pickView=document.getElementById("pickView");
@@ -1209,7 +1617,6 @@ const secretKey=document.getElementById("secretKey");
 const unlockMessage=document.getElementById("unlockMessage");
 const unlockSubmit=document.getElementById("unlockSubmit");
 let lastFocus=null;
-let closeTimer=null;
 
 function showUnlockMessage(text,ok) {
   unlockMessage.textContent=text;
@@ -1221,24 +1628,25 @@ function showUnlockMessage(text,ok) {
     secretKey.classList.add("shake");
   }
 }
-function openThemeModal() {
-  clearTimeout(closeTimer);
-  lastFocus=document.activeElement;
-  const unlocked=isUnlocked();
-  unlockView.hidden=unlocked;
-  pickView.hidden=!unlocked;
+function showThemeView(view) {
+  unlockView.hidden=view!=="unlock";
+  pickView.hidden=view!=="pick";
   unlockMessage.hidden=true;
   secretKey.value="";
-  themeModal.classList.add("open");
-  themeModal.setAttribute("aria-hidden","false");
-  document.body.classList.add("modal-open");
+  if(view==="pick") updatePicker();
   setTimeout(()=>{
-    const target=unlocked?pickView.querySelector("[data-theme-choice]"):secretKey;
+    const target=view==="pick"?pickView.querySelector("[data-theme-choice]:not([hidden])"):secretKey;
     if(target) target.focus();
   },60);
 }
+function openThemeModal() {
+  lastFocus=document.activeElement;
+  themeModal.classList.add("open");
+  themeModal.setAttribute("aria-hidden","false");
+  document.body.classList.add("modal-open");
+  showThemeView(isUnlocked()?"pick":"unlock");
+}
 function closeThemeModal() {
-  clearTimeout(closeTimer);
   themeModal.classList.remove("open");
   themeModal.setAttribute("aria-hidden","true");
   document.body.classList.remove("modal-open");
@@ -1262,11 +1670,12 @@ async function submitSecret(event) {
       cache:"no-store"
     });
     if(response.ok) {
-      sessionSet(SESSION_UNLOCK_KEY,"1");
-      secretKey.value="";
-      showUnlockMessage("Theme unlocked.",true);
-      applyTheme("kaoruko");
-      closeTimer=setTimeout(closeThemeModal,800);
+      let data={};
+      try { data=await response.json(); } catch (_) {}
+      const theme=SECRET_THEMES.indexOf(data.theme)>=0?data.theme:"kaoruko";
+      unlockTheme(theme);
+      closeThemeModal();
+      switchTheme(theme);
       return;
     }
     let message="Incorrect secret key. Please try again.";
@@ -1287,21 +1696,25 @@ async function submitSecret(event) {
   }
 }
 function modalFocusables() {
-  const view=isUnlocked()?pickView:unlockView;
+  const view=unlockView.hidden?pickView:unlockView;
   return Array.prototype.slice.call(view.querySelectorAll("button,input")).filter(el=>!el.disabled&&el.offsetParent!==null);
 }
 function initAppearance() {
   try { localStorage.removeItem("rlStatsAppearance"); } catch (_) {}
-  applyTheme(document.documentElement.getAttribute("data-theme"));
+  applyTheme(currentTheme());
 
   document.getElementById("themeToggle").addEventListener("click",openThemeModal);
-  document.getElementById("unlockCancel").addEventListener("click",closeThemeModal);
+  document.getElementById("unlockCancel").addEventListener("click",()=>{
+    if(isUnlocked()) showThemeView("pick"); else closeThemeModal();
+  });
+  document.getElementById("pickMore").addEventListener("click",()=>showThemeView("unlock"));
   document.getElementById("pickClose").addEventListener("click",closeThemeModal);
   unlockForm.addEventListener("submit",submitSecret);
   document.querySelectorAll("[data-theme-choice]").forEach(btn=>{
     btn.addEventListener("click",()=>{
-      applyTheme(btn.getAttribute("data-theme-choice"));
-      closeTimer=setTimeout(closeThemeModal,350);
+      const name=btn.getAttribute("data-theme-choice");
+      closeThemeModal();
+      switchTheme(name);
     });
   });
   themeModal.addEventListener("mousedown",e=>{ if(e.target===themeModal) closeThemeModal(); });
@@ -1561,20 +1974,20 @@ function renderSkills(skills,data) {
 
 /* ---------- Loading: the dashboard is revealed only when BOTH the Katana
    animation has reached the top AND the first stats request has finished. ---------- */
-const katanaFinished=new Promise(resolve=>{
-  const mover=document.getElementById("katanaMover");
-  if(!mover) { resolve(); return; }
+const loaderFinished=new Promise(resolve=>{
+  const clock=document.getElementById("loaderClock");
+  if(!clock) { resolve(); return; }
   if(reduceMotion) { setTimeout(resolve,700); return; }
   let done=false;
   const finish=()=>{ if(!done) { done=true; resolve(); } };
-  mover.addEventListener("animationend",e=>{ if(e.animationName==="katanaRise") finish(); });
-  setTimeout(finish,KATANA_MS+1200); /* safety net */
+  clock.addEventListener("animationend",e=>{ if(e.animationName==="loaderClock") finish(); });
+  setTimeout(finish,LOADER_MS+1200); /* safety net */
 });
 let initialLoadFinished=false;
 async function finishInitialLoading() {
   if(initialLoadFinished) return;
   initialLoadFinished=true;
-  await katanaFinished;
+  await loaderFinished;
   const loader=document.getElementById("loadingScreen");
   document.body.classList.add("revealed");
   if(loader) {
