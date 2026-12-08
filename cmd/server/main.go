@@ -1055,8 +1055,10 @@ body:not(.revealed) .reveal-item { opacity:0; }
 #loadingScreen.loader-hidden { opacity:0; visibility:hidden; pointer-events:none; }
 
 /* ---- Katana awakening loader (Black & White theme) ----
-   Layers, bottom to top: two black halves (they part along the slash line to reveal the site),
-   smoke canvas, violet glow, katana SVG, effects canvas (slash + particles).
+   Layers, bottom to top: two black halves (they part along the cut line to reveal the site),
+   smoke canvas, violet glow, katana SVG, effects canvas (slash trail + particles).
+   The katana is positioned by JavaScript: its pivot is the hand grip, so the whole sword
+   (and the sheath, which has its own transform inside the SVG) can tilt, draw and swing.
    Everything is driven by one JavaScript timeline (see "Katana awakening loader"). */
 :root[data-theme="bw"] #loadingScreen { background:transparent; }
 .v-bw { --kh:min(70vh,700px); }
@@ -1068,13 +1070,13 @@ body:not(.revealed) .reveal-item { opacity:0; }
 #kSmoke { z-index:1; }
 #kFx { z-index:4; }
 .k-glow {
-  position:absolute; left:50%; top:50%; z-index:1; width:calc(var(--kh) * .9); height:calc(var(--kh) * 1.15);
-  transform:translate(-50%,-50%); opacity:0; pointer-events:none;
-  background:radial-gradient(ellipse at center,rgba(104,78,150,.16),rgba(104,78,150,0) 64%);
+  position:absolute; left:0; top:0; z-index:1; width:calc(var(--kh) * 1.1); height:calc(var(--kh) * 1.3);
+  margin:calc(var(--kh) * -.65) 0 0 calc(var(--kh) * -.55); opacity:0; pointer-events:none; will-change:transform,opacity;
+  background:radial-gradient(ellipse at center,rgba(112,82,168,.22),rgba(112,82,168,0) 64%);
 }
 .k-wrap {
-  position:absolute; left:50%; top:50%; z-index:3; height:var(--kh); width:calc(var(--kh) * .115);
-  transform:translate(-50%,-50%); opacity:0; will-change:transform,opacity;
+  position:absolute; left:0; top:0; z-index:3; height:var(--kh); width:calc(var(--kh) * .115);
+  transform-origin:50% 80.46%; transform:translate3d(-9999px,0,0); opacity:0; will-change:transform,opacity;
 }
 .k-wrap svg { display:block; width:100%; height:100%; overflow:visible; }
 :root[data-theme="bw"] .loader-text { opacity:0; }
@@ -1245,18 +1247,23 @@ body:not(.revealed) .reveal-item { opacity:0; }
             <rect x="40" y="838" width="20" height="16" rx="5"/>
           </clipPath>
         </defs>
+        <!-- Blade + handle: one rigid body. The wrapper pivots around the hand grip at (50,700). -->
         <g id="kBody">
           <path d="M41 582V130Q41 70 56 20L59 34V582Z" fill="url(#kBladeG)"/>
           <g clip-path="url(#kClipBlade)">
             <path d="M50 582V70" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width=".8"/>
-            <path d="M45 578q3 -10 0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/>
+            <path d="M45 578q3 -10 0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/>
             <rect id="kLitB" x="20" y="900" width="60" height="0" fill="#5a4388" opacity="0"/>
             <rect id="kEnB" x="20" y="900" width="60" height="150" fill="url(#kEnergyG)" opacity="0"/>
             <rect id="kShine" x="20" y="700" width="60" height="160" fill="url(#kShineG)" opacity="0"/>
+            <rect id="kGlint" x="20" y="900" width="60" height="70" fill="url(#kShineG)" opacity="0"/>
           </g>
           <g id="kEdge" opacity="0">
-            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#7a62b8" stroke-opacity=".28" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#7a62b8" stroke-opacity=".10" stroke-width="9" stroke-linecap="round"/>
+            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#7a62b8" stroke-opacity=".18" stroke-width="5.5" stroke-linecap="round"/>
+            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#7a62b8" stroke-opacity=".32" stroke-width="3.2" stroke-linecap="round"/>
             <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#b6a6e2" stroke-width="1.1" stroke-linecap="round"/>
+            <path d="M59.5 36V582" fill="none" stroke="#8f76c4" stroke-opacity=".22" stroke-width="3.5" stroke-linecap="round"/>
           </g>
           <path id="kTip" d="M57 6L58.4 20.6L73 22L58.4 23.4L57 38L55.6 23.4L41 22L55.6 20.6Z" fill="#fff" opacity="0"/>
           <rect x="40" y="578" width="20" height="16" fill="url(#kMetal)"/>
@@ -1269,6 +1276,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
             <rect id="kEnH" x="20" y="900" width="60" height="150" fill="url(#kEnergyG)" opacity="0"/>
           </g>
         </g>
+        <!-- Sheath: its own group, slides (and drops away) independently of the blade. -->
         <g id="kSaya">
           <rect x="38" y="34" width="24" height="558" rx="7" fill="url(#kLacquer)"/>
           <rect x="42.5" y="60" width="2" height="500" rx="1" fill="url(#kGloss)" opacity=".5"/>
@@ -1360,7 +1368,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
       Socials
     </button>
   </div>
-  <<a class="tracker-link" href="{{TRACKER_URL}}" target="_blank" rel="noopener noreferrer">
+  <a class="tracker-link" href="{{TRACKER_URL}}" target="_blank" rel="noopener noreferrer">
     Tracker.gg Stats <span aria-hidden="true">&#8599;</span>
   </a>
   </div>
@@ -2339,16 +2347,20 @@ function renderSkills(skills,data) {
 }
 
 /* ===== Katana awakening loader (Black & White theme only) =====
-   One master clock drives the whole sequence:
+   The sword is one rigid body (blade + handle) that pivots around the hand grip, plus a separate
+   sheath group. JavaScript places the grip on screen (x, y), the sword's angle and a zoom factor
+   (pose), so the same pose function drives the sword, the slash trail, the motion blur and the aura.
      0.0s  black screen
      0.3s  dark smoke with soft white and purple wisps drifts in
-     1.0s  katana (sheathed, vertical) fades into the centre
-     1.8s  a faint violet glow runs from the handle up to the tip
-     2.8s  the saya (sheath) slides off, the blade is revealed, the violet glow chases it up
-     3.4s  metallic shine sweeps along the blade, a soft glint at the tip
-     4.4s  intro finished -> waits (idle) until the page and the first stats request are ready
-     then  horizontal slash -> the slash dissolves into glowing particles, the black screen
-           parts along the cut and the website is revealed underneath.
+     1.0s  katana (sheathed) fades in at a diagonal tilt (about 30 degrees) in the centre
+     1.8s  a violet glow runs from the handle up to the tip
+     2.8s  iai draw: the hand pulls the handle back while the sheath slides forward and drops away;
+           the blade emerges from the sheath mouth with a travelling glint
+     3.5s  metallic shine sweeps along the blade; the aura and sparkles react to the sword's speed
+     4.5s  intro finished -> the sword idles (gentle sway) until the page and the first stats request are ready
+     then  wind-up (sword chambers back), swing (the whole sword rotates through a wide arc, motion blur
+           and a trail that follows the real blade path), the trail dissolves into white / violet
+           particles, the smoke is blown apart, the black screen parts along the cut and the site appears.
    Reduced motion: a static, fully drawn katana is shown briefly, then the loader fades out. */
 const katana=(function() {
   const none={active:false,introDone:Promise.resolve(),finish:function(cb) { if(cb) cb(); return Promise.resolve(); }};
@@ -2356,21 +2368,28 @@ const katana=(function() {
 
   const $=function(id) { return document.getElementById(id); };
   const loader=$("loadingScreen"),wrap=$("kWrap"),glow=$("kGlow"),smokeCv=$("kSmoke"),fxCv=$("kFx"),
-    topHalf=$("kTop"),botHalf=$("kBot"),sayaG=$("kSaya"),bodyG=$("kBody"),
+    topHalf=$("kTop"),botHalf=$("kBot"),sayaG=$("kSaya"),
     litH=$("kLitH"),enH=$("kEnH"),litS=$("kLitS"),enS=$("kEnS"),litB=$("kLitB"),enB=$("kEnB"),
-    shineR=$("kShine"),edge=$("kEdge"),tip=$("kTip");
+    shineR=$("kShine"),glintR=$("kGlint"),edge=$("kEdge"),tip=$("kTip");
   const text=loader?loader.querySelector(".loader-text"):null;
-  if(!loader||!wrap||!glow||!smokeCv||!fxCv||!topHalf||!botHalf||!sayaG||!bodyG||!litH||!enH||!litS||!enS||!litB||!enB||!shineR||!edge||!tip) return none;
+  if(!loader||!wrap||!glow||!smokeCv||!fxCv||!topHalf||!botHalf||!sayaG||!litH||!enH||!litS||!enS||!litB||!enB||!shineR||!glintR||!edge||!tip) return none;
   const sx=smokeCv.getContext("2d"),fx=fxCv.getContext("2d");
   if(!sx||!fx) return none;
 
-  const FADE_IN=1000,ENERGY=1800,UNSHEATH=2800,SHINE=3350,INTRO_END=4400;
-  const SLASH_MS=260,SLASH_LAG=130,OPEN_AT=260,OPEN_MS=760;
-  let W=0,H=0,smW=0,smH=0;
+  /* sword geometry: SVG units, viewBox 100 x 870. The pivot is the hand grip on the handle. */
+  const DEG=Math.PI/180,PX=50,PY=700,VBH=870,BLADE=562;
+  const FADE_IN=1000,ENERGY=1800,UNSHEATH=2800,SHINE=3500,INTRO_END=4500;
+  const TILT=30,DRAW_BACK=150,SHEATH_TRAVEL=620;
+  /* slash: wind-up, swing, follow-through (ms after the slash starts) */
+  const WIND_MS=380,SWING_MS=230,FOLLOW_MS=170,SW_S=WIND_MS,SW_E=WIND_MS+SWING_MS;
+  const OPEN_AT=SW_E-45,OPEN_MS=760,TRAIL_MS=320;
+  const BLADE_POLY=[[41,582],[41,130],[44,78],[56,20],[59,34],[59,582]];
+
+  let W=0,H=0,smW=0,smH=0,KH=600,S0=KH/VBH,wrapW=KH*.115;
   let t0=null,last=0,raf=0,stopped=false,failed=false,staticMode=false;
-  let introReached=false,slashReq=false,slashT=null,revealed=false,burst=false,lastTail=0;
+  let introReached=false,slashReq=false,slashT=null,revealed=false,burst=false,burst2=false,sNs=0;
   let onReveal=null,resolveIntro=null,resolveDone=null;
-  let puffs=[],parts=[],darkSp=[],whiteSp=[],purpleSp=[],glowSp={};
+  let puffs=[],parts=[],darkSp=[],whiteSp=[],purpleSp=[],glowSp={},sw=null;
   const api={active:true,
     introDone:new Promise(function(r) { resolveIntro=r; }),
     finish:function(cb) {
@@ -2379,6 +2398,7 @@ const katana=(function() {
       slashReq=true;
       return new Promise(function(r) { resolveDone=r; });
     }};
+  const lerp=function(a,b,u) { return a+(b-a)*u; };
 
   /* ----- smoke sprites and puffs ----- */
   function puffSprite(rgb,seed) {
@@ -2433,8 +2453,12 @@ const katana=(function() {
     fx.setTransform(dpr,0,0,dpr,0,0);
     smW=Math.max(2,Math.round(W*.5)); smH=Math.max(2,Math.round(H*.5)); /* smoke is soft, so half resolution is plenty */
     smokeCv.width=smW; smokeCv.height=smH;
+    KH=wrap.offsetHeight||Math.min(H*.7,700);
+    wrapW=wrap.offsetWidth||KH*.115;
+    S0=KH/VBH;
   }
-  function drawSmoke(dt,inten,purpleBoost) {
+  /* push > 0 blows the smoke outward from the centre (used when the sword swings through it) */
+  function drawSmoke(dt,inten,purpleBoost,push) {
     sx.globalCompositeOperation="source-over";
     sx.clearRect(0,0,smW,smH);
     if(inten<.003) return;
@@ -2443,8 +2467,8 @@ const katana=(function() {
       let p=puffs[i];
       p.age+=dt;
       if(p.age>=p.life) { p=puffs[i]=newPuff(false); }
-      p.x+=(p.vx+Math.sin(p.age*.5+p.ph)*smW*.012)*dt;
-      p.y+=p.vy*dt;
+      p.x+=(p.vx+Math.sin(p.age*.5+p.ph)*smW*.012)*dt+(p.x-smW/2)*push*dt;
+      p.y+=p.vy*dt+(p.y-smH/2)*push*.6*dt;
       p.rot+=p.rv*dt;
       const k=p.age/p.life,alpha=p.a*Math.sin(Math.PI*k)*inten*(p.purple?purpleBoost:1);
       if(alpha<.003) continue;
@@ -2460,7 +2484,54 @@ const katana=(function() {
     sx.globalCompositeOperation="source-over";
   }
 
-  /* ----- katana: everything here is a pure function of time t (ms) ----- */
+  /* ----- sword pose: grip position (x,y in CSS px), angle a (radians, clockwise, 0 = tip up), zoom z.
+     Everything on screen (sword, trail, blur, particles) is derived from these pure functions of time. ----- */
+  function toScreen(lx,ly,p) {
+    const s=S0*p.z,dx=(lx-PX)*s,dy=(ly-PY)*s,c=Math.cos(p.a),sn=Math.sin(p.a);
+    return [p.x+dx*c-dy*sn,p.y+dx*sn+dy*c];
+  }
+  /* before the slash: tilted ~30 degrees, centred, with a slow sway; the hand pulls back during the draw */
+  function poseIdle(t) {
+    const s=S0,ap=easeOut((t-FADE_IN)/900,3),pull=easeInOut((t-UNSHEATH-80)/1050);
+    const sway=Math.sin(t*.0017)*easeOut((t-FADE_IN)/1500,2);
+    const a=(TILT-4*pull+1.4*sway)*DEG;
+    const cx=W/2,cy=H/2+(1-ap)*14+2.5*Math.sin(t*.0023)*ap;
+    const off=(PY-437)*s,d=DRAW_BACK*s*pull*.6; /* 437 = middle of the sheathed sword */
+    return {x:cx-(off+d)*Math.sin(a),y:cy+(off+d)*Math.cos(a),a:a,z:1};
+  }
+  function planSlash(p0) {
+    const asp=W/Math.max(1,H),wa=(35+35*clamp01((asp-.5)/.7))*DEG; /* narrower screens wind up less */
+    const zW=1.1,zM=Math.max(1.5,Math.min(2.3,.62*W/(BLADE*S0)));
+    const Rw=BLADE*S0*zW;
+    const gxW=Math.min(.72*W,Math.max(.34*W,.06*W+Rw*Math.sin(wa)));
+    sw={x0:p0.x,y0:p0.y,a0:p0.a,
+      xw:gxW,yw:H*.6,aw:-wa,zw:zW,          /* wind-up: sword chambered back to the left */
+      xe:W*.5,ye:H*.5,ae:100*DEG,ze:zM,     /* end of swing: blade horizontal across the centre line */
+      xf:W*.56,yf:H*.53,af:118*DEG};        /* follow-through */
+  }
+  function poseSlash(st) {
+    if(st<=0) return {x:sw.x0,y:sw.y0,a:sw.a0,z:1};
+    if(st<SW_S) {
+      const u=easeInOut(st/WIND_MS);
+      return {x:lerp(sw.x0,sw.xw,u),y:lerp(sw.y0,sw.yw,u),a:lerp(sw.a0,sw.aw,u),z:lerp(1,sw.zw,u)};
+    }
+    if(st<SW_E) {
+      const v=(st-SW_S)/SWING_MS,e=easeInOut(v);
+      return {x:lerp(sw.xw,sw.xe,e),y:lerp(sw.yw,sw.ye,e),a:lerp(sw.aw,sw.ae,e),z:lerp(sw.zw,sw.ze,easeOut(v,2))};
+    }
+    const f=easeOut((st-SW_E)/FOLLOW_MS,2);
+    return {x:lerp(sw.xe,sw.xf,f),y:lerp(sw.ye,sw.yf,f),a:lerp(sw.ae,sw.af,f),z:sw.ze};
+  }
+  function poseAt(t) {
+    if(slashT!==null&&t>=slashT) return poseSlash(t-slashT);
+    return poseIdle(t);
+  }
+  function speedOf(a,b) {
+    const w=Math.abs(a.a-b.a)/16,v=Math.hypot(a.x-b.x,a.y-b.y)/16;
+    return clamp01(w/.010+v/2.2);
+  }
+
+  /* ----- katana drawing: handle, blade and sheath are separate parts ----- */
   function setLayer(lit,en,p,litA,enA) {
     const hy=880-p*960; /* energy front: from below the handle to above the tip */
     lit.setAttribute("y",hy.toFixed(1));
@@ -2469,103 +2540,175 @@ const katana=(function() {
     en.setAttribute("y",(hy-30).toFixed(1));
     en.setAttribute("opacity",enA.toFixed(3));
   }
-  function updateKatana(t,gone) {
+  function updateKatana(t,gone,pose,sN) {
     const ap=easeOut((t-FADE_IN)/900,3),vis=ap*(1-gone);
     wrap.style.opacity=vis.toFixed(3);
-    wrap.style.transform="translate(-50%,calc(-50% + "+((1-ap)*14).toFixed(2)+"px))";
-    glow.style.opacity=(vis*.5).toFixed(3);
+    wrap.style.transform="translate3d("+(pose.x-wrapW/2).toFixed(1)+"px,"+(pose.y-KH*PY/VBH).toFixed(1)+"px,0) rotate("+(pose.a/DEG).toFixed(2)+"deg) scale("+pose.z.toFixed(3)+")";
+    /* soft violet haze follows the sword and swells with its speed */
+    const gc=toScreen(50,380,pose);
+    glow.style.opacity=Math.min(1,vis*(.62+.5*sN)).toFixed(3);
+    glow.style.transform="translate3d("+gc[0].toFixed(1)+"px,"+gc[1].toFixed(1)+"px,0) rotate("+(pose.a/DEG).toFixed(2)+"deg) scale("+(pose.z*(1+.15*sN)).toFixed(3)+")";
+
     /* pass 1: handle -> tip over the sheathed sword */
     const p1=easeInOut((t-ENERGY)/1100),env1=Math.sqrt(Math.sin(Math.PI*clamp01(p1)));
-    const decay=1-.8*clamp01((t-3300)/900);
-    setLayer(litH,enH,p1,.16*decay,.6*env1);
-    setLayer(litS,enS,p1,.16*decay,.6*env1);
-    /* unsheathing: the saya slides up and away, the sword settles slightly */
-    const sp=easeInOut((t-UNSHEATH)/1200);
-    sayaG.setAttribute("transform","translate(0 "+(-sp*640).toFixed(1)+")");
-    sayaG.setAttribute("opacity",(1-clamp01((sp-.78)/.22)).toFixed(3));
-    bodyG.setAttribute("transform","translate(0 "+(sp*8).toFixed(2)+")");
-    /* pass 2: violet glow follows the blade as it is revealed, then settles to a soft edge glow */
+    const decay=1-.7*clamp01((t-3300)/900);
+    setLayer(litH,enH,p1,Math.min(.5,.22*decay+.16*sN),.75*env1);
+    setLayer(litS,enS,p1,.22*decay,.75*env1);
+
+    /* iai draw: the sheath slides toward the tip while the hand pulls the handle back (see poseIdle),
+       so the blade comes out of the sheath mouth; the sheath then turns, drifts away and fades */
+    const sp=easeInOut((t-UNSHEATH)/1200),late=easeIn((t-UNSHEATH-1000)/700,2);
+    const sy=-(sp*SHEATH_TRAVEL+late*220);
+    sayaG.setAttribute("transform","translate(0 "+sy.toFixed(1)+") rotate("+(-late*9).toFixed(2)+" 50 300)");
+    sayaG.setAttribute("opacity",(1-clamp01(late*1.3)).toFixed(3));
+
+    /* pass 2: violet glow follows the blade as it is revealed, then settles to a soft edge glow that
+       brightens whenever the sword moves */
     const p2=easeInOut((t-UNSHEATH)/1100),env2=Math.sqrt(Math.sin(Math.PI*clamp01(p2)));
-    setLayer(litB,enB,p2,.18*(1-.7*clamp01((t-3900)/800)),.55*env2);
-    /* metallic shine sweep + tip glint */
+    const restLit=.26-.15*clamp01((t-3900)/800);
+    setLayer(litB,enB,p2,Math.min(.55,restLit*(1+1.1*sN)),.7*env2);
+
+    /* a bright glint rides along the sheath mouth while the blade is revealed */
+    const mouth=594+sy;
+    glintR.setAttribute("y",(mouth-40).toFixed(1));
+    glintR.setAttribute("opacity",(.95*Math.sin(Math.PI*clamp01(sp/.96))*(1-clamp01(late*3))).toFixed(3));
+
+    /* metallic reflection: one long sweep after the draw, then a highlight that slides with the blade's angle */
     const shp=easeInOut((t-SHINE)/1000);
-    shineR.setAttribute("y",(640-shp*810).toFixed(1));
-    shineR.setAttribute("opacity",(.9*Math.sin(Math.PI*clamp01(shp))).toFixed(3));
-    const edgeA=.9*clamp01((t-3300)/600)*(1-.5*clamp01((t-4000)/800))*(1+.06*Math.sin(t*.004));
+    let shY=640-shp*810,shA=.9*Math.sin(Math.PI*clamp01(shp));
+    if(t>SHINE+1000) {
+      shY=60+440*(.5+.5*Math.sin(pose.a*2.4));
+      shA=(.16+.55*sN)*clamp01((t-SHINE-1000)/500);
+    }
+    shineR.setAttribute("y",shY.toFixed(1));
+    shineR.setAttribute("opacity",Math.min(1,shA).toFixed(3));
+
+    const edgeA=.95*clamp01((t-3300)/600)*(1-.3*clamp01((t-4000)/800))*(1+.07*Math.sin(t*.004))*(1+.5*sN);
     edge.setAttribute("opacity",Math.min(1,edgeA).toFixed(3));
-    tip.setAttribute("opacity",(.75*Math.sin(Math.PI*clamp01((t-4000)/800))).toFixed(3));
+    tip.setAttribute("opacity",Math.min(1,.75*Math.sin(Math.PI*clamp01((t-4000)/800))+.55*sN).toFixed(3));
   }
 
-  /* ----- slash + particles (effects canvas, CSS pixel coordinates) ----- */
-  function headX(ms) { return -.12*W+1.24*W*easeOut(ms/SLASH_MS,2.4); }
-  function drawStreak(a,b,y,wmax,r,g,bl,alpha) {
-    if(b-a<2||alpha<=.003) return;
-    const N=32,up=[],dn=[];
-    for(let i=0;i<=N;i++) {
-      const p=i/N,x=a+(b-a)*p,pr=Math.pow(p,.7)*(1-Math.pow(p,8)),bow=-3*Math.sin(Math.PI*p);
-      up.push([x,y+bow-wmax*pr]);
-      dn.push([x,y+bow+wmax*pr]);
+  /* ----- effects canvas (CSS pixel coordinates) ----- */
+  function addParticle(x,y,vx,vy,life,size,rgb) {
+    if(parts.length>420) return;
+    parts.push({x:x,y:y,vx:vx,vy:vy,age:0,life:life,size:size,
+      spr:glowSprite(rgb||(Math.random()<.62?"244,244,250":"98,68,142"))});
+  }
+  /* violet energy sheds from the blade and trails opposite to its motion */
+  function emitAura(t,pose,prev,sN,vis) {
+    if(t<UNSHEATH+900||vis<.25) return;
+    const rate=(W<700?.45:.8)*(.5+7*sN);
+    let n=Math.floor(rate);
+    if(Math.random()<rate-n) n++;
+    for(let i=0;i<n;i++) {
+      const ly=50+Math.random()*500,lx=40+Math.random()*5;
+      const a=toScreen(lx,ly,pose),b=toScreen(lx,ly,prev);
+      addParticle(a[0],a[1],-(a[0]-b[0])/.016*.12+(Math.random()-.5)*26,-(a[1]-b[1])/.016*.12+(Math.random()-.5)*26-6,
+        .55+Math.random()*.6,1.3+Math.random()*2.2,"118,84,176");
     }
-    const col=r+","+g+","+bl,grad=fx.createLinearGradient(a,0,b,0);
-    grad.addColorStop(0,"rgba("+col+",0)");
-    grad.addColorStop(.7,"rgba("+col+","+(alpha*.8).toFixed(3)+")");
-    grad.addColorStop(1,"rgba("+col+","+alpha.toFixed(3)+")");
-    fx.fillStyle=grad;
+  }
+  function fillBlade(p,widen,style) {
+    fx.fillStyle=style;
     fx.beginPath();
-    fx.moveTo(up[0][0],up[0][1]);
-    for(let i=1;i<=N;i++) fx.lineTo(up[i][0],up[i][1]);
-    for(let i=N;i>=0;i--) fx.lineTo(dn[i][0],dn[i][1]);
+    for(let i=0;i<BLADE_POLY.length;i++) {
+      const v=BLADE_POLY[i],q=toScreen(v[0]+(v[0]<50?-widen:widen),v[1],p);
+      if(i) fx.lineTo(q[0],q[1]); else fx.moveTo(q[0],q[1]);
+    }
     fx.closePath();
     fx.fill();
   }
-  function addParticle(x,y,vx,vy,life,size) {
-    if(parts.length>420) return;
-    const r=Math.random();
-    parts.push({x:x,y:y,vx:vx,vy:vy,age:0,life:life,size:size,
-      spr:glowSprite(r<.62?"244,244,250":"98,68,142")});
-  }
-  function burstKatana() {
-    const rc=wrap.getBoundingClientRect();
-    const n=W<700?45:70;
-    for(let i=0;i<n;i++) {
-      addParticle(rc.left+(Math.random()*1.8-.4)*rc.width,rc.top+Math.random()*rc.height,
-        (Math.random()-.5)*40,-(10+Math.random()*70),.9+Math.random()*.8,1.2+Math.random()*2.6);
+  /* the trail is rebuilt every frame from the sword's real path: it samples poseSlash() over the last
+     TRAIL_MS, so it always follows the actual blade (a purple fan from the blade, a white fan near the tip
+     and a bright line along the tip's own trajectory) */
+  function drawSlash(st,sN) {
+    const swEnd=SW_E+FOLLOW_MS;
+    /* motion blur: faint copies of the blade between the previous and the current pose */
+    if(st>WIND_MS*.45&&st<swEnd+40) {
+      const k=clamp01(sN*1.5)*(1-clamp01((st-SW_E-FOLLOW_MS*.6)/(FOLLOW_MS*.5)));
+      if(k>.02) {
+        for(let i=1;i<=9;i++) {
+          const pp=poseSlash(st-i*3.6),f=1-i/10;
+          fillBlade(pp,3,"rgba(112,82,170,"+(.13*f*k).toFixed(3)+")");
+          fillBlade(pp,0,"rgba(232,235,246,"+(.17*f*k).toFixed(3)+")");
+        }
+      }
     }
-  }
-  function drawFx(st,dt) {
-    fx.clearRect(0,0,W,H);
-    const y=H/2,head=headX(st),tail=headX(st-SLASH_LAG),fade=1-clamp01((st-380)/400);
-    const total=W<700?110:200;
-    /* the streak dissolves into particles where its tail passes */
-    const from=Math.max(lastTail,0),to=Math.min(tail,W);
-    if(to>from) {
-      const n=Math.round((to-from)/W*total);
+    const tEnd=Math.min(st,SW_E+FOLLOW_MS*.7),tStart=Math.max(SW_S+4,st-TRAIL_MS);
+    if(st>SW_S+6&&tEnd>tStart) {
+      const pts=[];
+      const add=function(tau) {
+        const p=poseSlash(tau);
+        pts.push({c:toScreen(50,560,p),b:toScreen(50,210,p),t:toScreen(57,20,p),
+          k:Math.pow(1-clamp01((st-tau)/TRAIL_MS),1.6)});
+      };
+      for(let tau=tStart;tau<tEnd;tau+=6) add(tau);
+      add(tEnd);
+      for(let i=0;i<pts.length-1;i++) {
+        const p=pts[i],q=pts[i+1],k=(p.k+q.k)/2;
+        fx.fillStyle="rgba(112,82,170,"+(.16*k).toFixed(3)+")";
+        fx.beginPath();
+        fx.moveTo(p.c[0],p.c[1]); fx.lineTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.lineTo(q.c[0],q.c[1]);
+        fx.closePath(); fx.fill();
+        fx.fillStyle="rgba(236,236,248,"+(.24*k).toFixed(3)+")";
+        fx.beginPath();
+        fx.moveTo(p.b[0],p.b[1]); fx.lineTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.lineTo(q.b[0],q.b[1]);
+        fx.closePath(); fx.fill();
+      }
+      fx.lineCap="round";
+      for(let i=0;i<pts.length-1;i++) {
+        const p=pts[i],q=pts[i+1],k=(p.k+q.k)/2;
+        fx.strokeStyle="rgba(130,96,190,"+(.3*k).toFixed(3)+")";
+        fx.lineWidth=2+7*k;
+        fx.beginPath(); fx.moveTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.stroke();
+        fx.strokeStyle="rgba(255,255,255,"+k.toFixed(3)+")";
+        fx.lineWidth=.8+2.8*k;
+        fx.beginPath(); fx.moveTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.stroke();
+      }
+    }
+    /* the cut: a hairline of light along the centre line, exactly where the black screen will part */
+    const hs=st-(SW_E-25);
+    if(hs>0&&hs<520) {
+      const a=1-clamp01(hs/520),y=H/2;
+      const g=fx.createLinearGradient(0,0,W,0);
+      g.addColorStop(0,"rgba(240,236,252,0)");
+      g.addColorStop(.12,"rgba(240,236,252,"+(.9*a).toFixed(3)+")");
+      g.addColorStop(.88,"rgba(240,236,252,"+(.9*a).toFixed(3)+")");
+      g.addColorStop(1,"rgba(240,236,252,0)");
+      fx.fillStyle=g;
+      fx.fillRect(0,y-.8,W,1.6);
+      const g2=fx.createLinearGradient(0,0,W,0);
+      g2.addColorStop(0,"rgba(112,82,170,0)");
+      g2.addColorStop(.15,"rgba(112,82,170,"+(.22*a).toFixed(3)+")");
+      g2.addColorStop(.85,"rgba(112,82,170,"+(.22*a).toFixed(3)+")");
+      g2.addColorStop(1,"rgba(112,82,170,0)");
+      fx.fillStyle=g2;
+      fx.fillRect(0,y-4,W,8);
+    }
+    /* dissolve: the swept area breaks up into white and violet particles */
+    if(!burst&&st>=SW_E-20) {
+      burst=true;
+      const n=W<700?70:120;
       for(let i=0;i<n;i++) {
-        const dir=Math.random()<.5?-1:1;
-        addParticle(from+Math.random()*(to-from),y+(Math.random()-.5)*3,(Math.random()-.5)*40,
-          dir*(25+Math.random()*95),.9+Math.random()*1.0,1.2+Math.random()*2.8);
+        const tau=SW_S+10+Math.random()*(SW_E-SW_S+60),p=poseSlash(tau),p2=poseSlash(tau+8);
+        const ly=40+Math.pow(Math.random(),.6)*520,a=toScreen(50,ly,p),b=toScreen(50,ly,p2);
+        addParticle(a[0],a[1],(b[0]-a[0])/.008*.022+(Math.random()-.5)*60,(b[1]-a[1])/.008*.022+(Math.random()-.5)*60-10,
+          .9+Math.random()*1.0,1.2+Math.random()*2.6);
       }
     }
-    lastTail=tail;
-    if(head>0&&head<W) {
-      for(let i=0;i<2;i++) addParticle(head,y+(Math.random()-.5)*4,40+Math.random()*120,(Math.random()-.5)*90,.3+Math.random()*.4,1+Math.random()*1.4);
+    if(!burst2&&st>=SW_E+FOLLOW_MS*.55) {
+      burst2=true;
+      const p=poseSlash(st),n=W<700?35:55;
+      for(let i=0;i<n;i++) {
+        const a=toScreen(50,30+Math.random()*560,p);
+        addParticle(a[0],a[1],(Math.random()-.5)*90,(Math.random()-.5)*90-12,.8+Math.random()*.9,1.2+Math.random()*2.6);
+      }
     }
+  }
+  function drawFx(t,st,dt,pose,prev,sN,vis) {
+    fx.clearRect(0,0,W,H);
     fx.globalCompositeOperation="lighter";
-    if(fade>0) {
-      const ce=Math.min(head,W);
-      if(ce>0&&st>40) {
-        const g=fx.createLinearGradient(0,0,ce,0);
-        g.addColorStop(0,"rgba(240,236,250,0)");
-        g.addColorStop(.08,"rgba(240,236,250,"+(.5*fade).toFixed(3)+")");
-        g.addColorStop(1,"rgba(240,236,250,"+(.5*fade).toFixed(3)+")");
-        fx.fillStyle=g;
-        fx.fillRect(0,y-.7,ce,1.4);
-      }
-      drawStreak(tail,head,y,16,110,84,165,.16*fade);
-      drawStreak(tail,head,y,8,190,172,230,.30*fade);
-      drawStreak(tail,head,y,4.2,248,246,252,.78*fade);
-      drawStreak(tail,head,y,1.8,255,255,255,fade);
-    }
+    if(st>=0) drawSlash(st,sN);
+    emitAura(t,pose,prev,sN,vis);
     const drag=Math.exp(-1.3*dt);
     for(let i=parts.length-1;i>=0;i--) {
       const p=parts[i];
@@ -2608,28 +2751,29 @@ const katana=(function() {
       const t=now-t0,dt=Math.min(.05,Math.max(.001,(now-last)/1000));
       last=now;
       if(!introReached&&t>=INTRO_END) { introReached=true; resolveIntro(); }
-      if(slashReq&&slashT===null&&introReached) slashT=t;
+      if(slashReq&&slashT===null&&introReached) { slashT=t; planSlash(poseIdle(t)); }
       const st=slashT===null?-1:t-slashT;
-      let smokeK=1,gone=0;
-      if(st>=0) { smokeK=1-clamp01(st/450); gone=easeIn((st-120)/260,2); }
-      drawSmoke(dt,easeOut((t-300)/1400,2)*smokeK*1.2,1+.6*Math.sin(Math.PI*clamp01((t-1700)/2400)));
-      updateKatana(t,gone);
+      const pose=poseAt(t),prev=poseAt(t-16);
+      sNs+=(speedOf(pose,prev)-sNs)*.4;
+      const gone=st>=0?easeIn((st-(SW_E+15))/(FOLLOW_MS*.8),1.6):0;
+      const vis=easeOut((t-FADE_IN)/900,3)*(1-gone);
+      let smokeK=1,push=0;
+      if(st>=0) { smokeK=1-clamp01((st-180)/1000); push=.9*easeIn(st/650,2); }
+      drawSmoke(dt,easeOut((t-300)/1400,2)*smokeK*1.2,1+.9*Math.sin(Math.PI*clamp01((t-1700)/2400)),push);
+      updateKatana(t,gone,pose,sNs);
       if(text) text.style.opacity=(easeOut((t-1300)/700,2)*(1-clamp01(st/300))).toFixed(3);
-      if(st>=0) {
-        if(st>=130&&!burst) { burst=true; burstKatana(); }
-        if(st>=OPEN_AT) {
-          if(!revealed) { revealed=true; if(onReveal) onReveal(); }
-          const oh=easeInOut((st-OPEN_AT)/OPEN_MS);
-          topHalf.style.transform="translate3d(0,"+(-oh*101).toFixed(3)+"%,0)";
-          botHalf.style.transform="translate3d(0,"+(oh*101).toFixed(3)+"%,0)";
-          if(st>=OPEN_AT+OPEN_MS) loader.style.pointerEvents="none";
-        }
-        drawFx(st,dt);
-        if((st>1100&&parts.length===0)||st>3200) {
-          shutDown();
-          if(resolveDone) resolveDone();
-          return;
-        }
+      if(st>=OPEN_AT) {
+        if(!revealed) { revealed=true; if(onReveal) onReveal(); }
+        const oh=easeInOut((st-OPEN_AT)/OPEN_MS);
+        topHalf.style.transform="translate3d(0,"+(-oh*101).toFixed(3)+"%,0)";
+        botHalf.style.transform="translate3d(0,"+(oh*101).toFixed(3)+"%,0)";
+        if(st>=OPEN_AT+OPEN_MS) loader.style.pointerEvents="none";
+      }
+      drawFx(t,st,dt,pose,prev,sNs,vis);
+      if(st>=0&&((st>OPEN_AT+OPEN_MS+20&&parts.length===0)||st>3600)) {
+        shutDown();
+        if(resolveDone) resolveDone();
+        return;
       }
       raf=requestAnimationFrame(frame);
     } catch (err) {
@@ -2647,9 +2791,9 @@ const katana=(function() {
     for(let i=0;i<2;i++) whiteSp.push(puffSprite("226,226,234",2468+i*811));
     for(let i=0;i<2;i++) purpleSp.push(puffSprite("104,78,150",4321+i*613));
     if(reduceMotion) {
-      /* static, fully drawn katana (saya removed, blade lit softly) and no canvas work */
+      /* static, fully drawn katana (sheath removed, blade lit softly) and no canvas work */
       staticMode=true;
-      updateKatana(6000,0);
+      updateKatana(6000,0,poseIdle(6000),0);
       if(text) text.style.opacity="1";
       setTimeout(function() { resolveIntro(); },700);
     } else {
@@ -2763,7 +2907,7 @@ func main() {
 	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 		w.Header().Set("Cache-Control", "no-store")
-        _, _ = io.WriteString(w, strings.ReplaceAll(dashboardHTML, "{{TRACKER_URL}}", trackerURL()))
+		_, _ = io.WriteString(w, strings.ReplaceAll(dashboardHTML, "{{TRACKER_URL}}", trackerURL()))
 	}
 
 	mux.HandleFunc("GET /", dashboardHandler)
@@ -2848,10 +2992,10 @@ func main() {
 
 	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
 		playerID := rankPlayerID
-if playerID == "" {
-	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Player ID not configured"})
-	return
-}
+		if playerID == "" {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Player ID not configured"})
+			return
+		}
 
 		if _, _, err := rlapi.ParsePlayerID(playerID); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid player ID"})
