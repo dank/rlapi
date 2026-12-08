@@ -928,7 +928,8 @@ const katana=(function() {
     ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
     // Tapered black ribbons on both sides of the blade, with irregular edges.
     for(const r of ribbons){
-      const a=((t*.13*r.speed+r.phase*.159)%1)*(1-r.span);
+      // Continuous drift: no modulo wrap that teleports a visible ribbon.
+      const a=(.5+.5*Math.sin(t*.82*r.speed+r.phase))*(1-r.span);
       const b=a+r.span,points=[];
       for(let k=0;k<=36;k++){
         const v=k/36,u=a+(b-a)*v,env=Math.pow(Math.sin(Math.PI*v),.8);
@@ -946,10 +947,11 @@ const katana=(function() {
     }
     // Thin charcoal wisps and dark ash converge on the steel at completion.
     for(const f of fragments){
-      const u=(t*f.speed+f.phase)%1;
-      const x=left+len*f.anchor+Math.sin(u*6.283+f.phase)*8*(1-absorb);
+      const phase=t*f.speed*Math.PI*2+f.phase;
+      const u=.5+.5*Math.sin(phase);
+      const x=left+len*f.anchor+Math.sin(phase*.73+f.phase)*8*(1-absorb);
       const py=y+f.side*(9+(1-u)*f.rise)*(1-absorb);
-      const opacity=power*Math.sin(Math.PI*u);
+      const opacity=power*(.35+.65*Math.sin(Math.PI*u));
       ctx.save();ctx.translate(x,py);ctx.rotate(f.phase+t*.35);
       ctx.fillStyle="#000000";ctx.strokeStyle="rgba(135,135,135,"+(.65*opacity)+")";
       ctx.lineWidth=.55;ctx.globalAlpha=opacity;ctx.fillRect(-1,-1,2.5,1.5);ctx.strokeRect(-1,-1,2.5,1.5);ctx.restore();
