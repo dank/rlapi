@@ -859,7 +859,7 @@ const katana=(function() {
   const loader=$("loadingScreen"),wrap=$("kWrap");
   if(!loader||!wrap) return none;
   const duration=3000;
-  loader.style.background="#050505";
+  loader.style.background="#000";
   ["kTop","kBot","kSmoke","kFx","kSaya","kGlint","kTip","kGlow","kShine"].forEach(id=>{
     const el=$(id);if(el)el.style.display="none";
   });
@@ -897,73 +897,71 @@ const katana=(function() {
   Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
   const halo=document.createElement("div");
   Object.assign(halo.style,{position:"absolute",inset:"-44px -12px",background:"radial-gradient(ellipse,rgba(255,255,255,.075),transparent 65%)",opacity:"0",pointerEvents:"none"});
-  // A small, local smoke field. Soft textured sprites curl and rise from
-  // the sword rather than moving visible oval shapes around it.
+  // Cursed ink flames: coherent tapered silhouettes rooted along the
+  // cutting edge, with a soft smoke wake and narrow silver rim.
   const aura=document.createElement("div");
-  Object.assign(aura.style,{position:"absolute",inset:"-88px -34px -42px",pointerEvents:"none",opacity:".55"});
+  Object.assign(aura.style,{position:"absolute",inset:"-86px -24px -30px",pointerEvents:"none",opacity:"1"});
   const smoke=document.createElement("canvas");
   Object.assign(smoke.style,{width:"100%",height:"100%",display:"block"});
   aura.appendChild(smoke);
   const ctx=smoke.getContext("2d");
-  const auraMotions=[];
   let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
-  // Generate irregular, translucent smoke textures once. No per-frame
-  // gradients, shadowBlur, pixel processing, or full-screen canvas.
-  function smokeTexture(seed){
-    const c=document.createElement("canvas");c.width=c.height=144;
-    const g=c.getContext("2d");
-    let n=seed;
-    const random=()=>{n=n*16807%2147483647;return n/2147483647;};
-    for(let k=0;k<24;k++){
-      const a=random()*Math.PI*2,r=random()*33;
-      const x=72+Math.cos(a)*r,y=72+Math.sin(a)*r;
-      const radius=15+random()*26,shade=95+Math.floor(random()*65);
-      const grad=g.createRadialGradient(x,y,0,x,y,radius);
-      grad.addColorStop(0,"rgba("+shade+","+shade+","+shade+",.19)");
-      grad.addColorStop(.45,"rgba("+shade+","+shade+","+shade+",.11)");
-      grad.addColorStop(1,"rgba("+shade+","+shade+","+shade+",0)");
-      g.fillStyle=grad;g.fillRect(0,0,144,144);
-    }
-    return c;
-  }
-  const smokeTextures=ctx?[1237,3721,8459,16763].map(smokeTexture):[];
-  const clouds=Array.from({length:18},(_,i)=>({
-    origin:(i+.5)/18,phase:i/18,life:2.7+(i%5)*.24,
-    drift:(i%2?1:-1)*(14+i%4*5),angle:i*1.73,
-    size:48+i%5*7,texture:smokeTextures[i%4]
+  let charge=0,absorb=0;
+  const tongues=Array.from({length:13},(_,i)=>({
+    u:(i+.5)/13,phase:i*2.399,rate:.73+(i%4)*.13,
+    height:22+(i*17)%36,width:8+(i*7)%11
   }));
   function sizeSmoke(){
     smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
-    // CSS-pixel resolution is sufficient for soft smoke.
     smoke.width=smokeW;smoke.height=smokeH;
   }
   function renderSmoke(t){
     if(!ctx)return;
     ctx.clearRect(0,0,smokeW,smokeH);
-    for(const p of clouds){
-      const u=(t/p.life+p.phase)%1;
-      const fade=Math.pow(Math.sin(Math.PI*u),1.3);
-      const x=34+p.origin*(smokeW-68)+p.drift*u+Math.sin(u*5+p.angle)*9;
-      const y=136-u*103+Math.sin(u*4+p.angle)*7;
-      const d=p.size*(.65+u*.85);
-      ctx.globalAlpha=.64*fade;
-      ctx.save();ctx.translate(x,y);ctx.rotate(p.angle+u*.65);
-      ctx.drawImage(p.texture,-d/2,-d/2,d,d);
-      ctx.restore();
+    const length=Math.max(1,smokeW-48),baseY=86+48-length*9/870;
+    // Rotated blade extends from about 33% to 98% of the sword's length.
+    const left=24+length*.33,right=24+length*.977;
+    const power=(.2+.8*charge)*(1-absorb);
+    ctx.save();
+    ctx.globalAlpha=power;
+    // A neutral, narrow backlight gives the black ink a readable silhouette.
+    const glow=ctx.createLinearGradient(0,baseY-65,0,baseY+16);
+    glow.addColorStop(0,"rgba(150,150,150,0)");
+    glow.addColorStop(.55,"rgba(145,145,145,.11)");
+    glow.addColorStop(.86,"rgba(195,195,195,.23)");
+    glow.addColorStop(1,"rgba(150,150,150,0)");
+    ctx.fillStyle=glow;
+    ctx.fillRect(left-10,baseY-65,right-left+20,81);
+    for(const f of tongues){
+      const x=left+(right-left)*f.u;
+      const phase=t*f.rate*2.8+f.phase;
+      const h=f.height*(.66+.34*Math.sin(phase))*(.45+.55*charge)*(1-.8*absorb);
+      const w=f.width*(.8+.2*Math.cos(phase*1.2));
+      const bend=Math.sin(phase*.8)*w*1.5;
+      const y=baseY+1;
+      ctx.beginPath();
+      ctx.moveTo(x-w,y);
+      ctx.bezierCurveTo(x-w*1.5,y-h*.35,x+bend-w*.8,y-h*.52,x+bend,y-h);
+      ctx.bezierCurveTo(x+bend+w*.2,y-h*.63,x+w*1.25,y-h*.32,x+w,y);
+      ctx.quadraticCurveTo(x,y+4,x-w,y);
+      ctx.fillStyle="#020202";ctx.fill();
+      ctx.strokeStyle="rgba(190,190,190,.30)";ctx.lineWidth=.85;ctx.stroke();
+      // Fine smoke filaments extend naturally from selected flame tips.
+      if(f.u<charge+.12){
+        ctx.beginPath();ctx.moveTo(x+bend,y-h);
+        ctx.bezierCurveTo(x+bend+9,y-h-9,x+bend-11,y-h-17,x+bend+Math.sin(phase)*13,y-h-28);
+        ctx.strokeStyle="rgba(150,150,150,.17)";ctx.lineWidth=1.4;ctx.stroke();
+      }
     }
-    ctx.globalAlpha=1;
+    ctx.restore();
   }
   function smokeFrame(ts){
     if(smokeStopped)return;
     if(smokeStart===null)smokeStart=ts;
-    if(ts-lastSmoke>=32){
-      lastSmoke=ts;renderSmoke((ts-smokeStart)/1000);
-    }
+    if(ts-lastSmoke>=32){lastSmoke=ts;renderSmoke((ts-smokeStart)/1000);}
     smokeRAF=requestAnimationFrame(smokeFrame);
   }
-  function stopSmoke(){
-    smokeStopped=true;cancelAnimationFrame(smokeRAF);
-  }
+  function stopSmoke(){smokeStopped=true;cancelAnimationFrame(smokeRAF);}
   stage.appendChild(halo);stage.appendChild(aura);stage.appendChild(dark);stage.appendChild(brightViewport);
   loader.appendChild(stage);brightViewport.appendChild(wrap);
   function layout(){
@@ -1021,7 +1019,8 @@ const katana=(function() {
     const width=stage.clientWidth;
     brightViewport.style.width=(width*p)+"px";
     halo.style.opacity=String(.12+.58*p);
-    aura.style.opacity=String(.55+.4*p);
+    charge=p;
+    if(reduceMotion)renderSmoke(0);
     meter.textContent=Math.min(99,Math.floor(p*100))+"%";
     arc.style.left=(width*p)+"px";
     const tick=Math.floor(p*35);
@@ -1057,20 +1056,31 @@ const katana=(function() {
     caption.textContent="READY";
     arc.style.opacity="0";
     motions.forEach(a=>a.cancel());
-    if(!reduceMotion&&aura.animate){
-      const disperse=aura.animate([{transform:"scale(1)",opacity:.85},{transform:"scale(1.35)",opacity:0}],{duration:380,easing:"ease-out",fill:"forwards"});
-      disperse.finished.catch(()=>{});
+    if(!reduceMotion&&ctx){
+      // Pull the curse back into the steel instead of exploding the background.
+      await new Promise(resolve=>{
+        let began=null,finished=false,id=0;
+        const end=()=>{if(finished)return;finished=true;cancelAnimationFrame(id);absorb=1;resolve();};
+        const timer=setTimeout(end,380);
+        function step(ts){
+          if(finished)return;
+          if(began===null)began=ts;
+          absorb=clamp01((ts-began)/300);
+          if(absorb<1)id=requestAnimationFrame(step);
+          else {clearTimeout(timer);end();}
+        }
+        id=requestAnimationFrame(step);
+      });
     }
-    if(!reduceMotion&&halo.animate){
-      const pulse=halo.animate([
-        {transform:"scale(1)",opacity:.65},
-        {transform:"scale(1.15)",opacity:.8,offset:.3},
-        {transform:"scale(1.4)",opacity:0}
-      ],{duration:380,easing:"ease-out",fill:"forwards"});
-      await Promise.race([pulse.finished.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,450))]);
+    if(!reduceMotion&&wrap.animate){
+      const pulse=wrap.animate([
+        {filter:"grayscale(1) brightness(1.12) drop-shadow(0 0 3px rgba(255,255,255,.38))"},
+        {filter:"grayscale(1) brightness(1.5) drop-shadow(0 0 5px rgba(255,255,255,.55))",offset:.35},
+        {filter:"grayscale(1) brightness(1.12) drop-shadow(0 0 3px rgba(255,255,255,.38))"}
+      ],{duration:180,easing:"ease-out"});
+      pulse.finished.catch(()=>{});
     }
     stopSmoke();
-    auraMotions.forEach(a=>a.cancel());
     aura.style.opacity="0";
     if(cb)cb();
   }};
