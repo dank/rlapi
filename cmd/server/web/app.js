@@ -1268,27 +1268,25 @@ const kamuiLoader=(function(){
   Object.assign(stage.style,{position:"absolute",inset:"0",overflow:"hidden",background:"radial-gradient(ellipse at 50% 43%,#210507 0%,#080102 48%,#000 75%)"});
   const art=node("svg",{width:"100%",height:"100%",viewBox:"-500 -500 1000 1000",preserveAspectRatio:"xMidYMid slice","aria-hidden":"true"},stage);
   art.style.display="block";
+  // Reveal the real theme background, not a separately rendered copy.
+  const clouds=document.querySelector(".bg-clouds");
+  const dashboard=document.querySelector("main");
+  const originalCloudTransform=clouds?clouds.style.transform:"";
+  const originalMainOpacity=dashboard?dashboard.style.opacity:"";
+  if(dashboard)dashboard.style.opacity="0";
+  loader.style.background="transparent";
+  stage.style.background="transparent";
+  const veil=document.createElement("div");
+  Object.assign(veil.style,{position:"absolute",inset:"0",background:"radial-gradient(ellipse at 50% 43%,#210507 0%,#080102 48%,#000 75%)",pointerEvents:"none"});
+  stage.insertBefore(veil,art);
+  Object.assign(art.style,{position:"relative"});
+  if(clouds)Object.assign(clouds.style,{transformOrigin:"50% 43%",willChange:"transform"});
   const defs=node("defs",{},art);
   const irisGradient=node("radialGradient",{id:"kamuiIris"},defs);
   [[0,"#6d0209"],[.24,"#cb0915"],[.58,"#a30812"],[.84,"#ed2630"],[1,"#340006"]].forEach(([offset,color])=>node("stop",{offset,"stop-color":color},irisGradient));
   const whiteGradient=node("radialGradient",{id:"kamuiSclera",cx:".5",cy:".45",r:".65"},defs);
   [[0,"#ddd1cd"],[.55,"#8f7775"],[1,"#2d171b"]].forEach(([offset,color])=>node("stop",{offset,"stop-color":color},whiteGradient));
-  const distortionGradient=node("linearGradient",{id:"kamuiArc",x1:"0",y1:"0",x2:"1",y2:"1"},defs);
-  [[0,"#000000",0],[.35,"#210205",.8],[.7,"#b31523",.55],[1,"#050001",0]].forEach(([offset,color,opacity])=>node("stop",{offset,"stop-color":color,"stop-opacity":opacity},distortionGradient));
   const world=node("g",{transform:"translate(0 -65)"},art);
-  const spirals=node("g",{opacity:0},world);
-  const arcs=Array.from({length:9},(_,i)=>node("path",{fill:"none",stroke:"url(#kamuiArc)","stroke-linecap":"round","stroke-width":i%3===0?11:4},spirals));
-  // Build the spiral paths once; subsequent frames only transform the group.
-  for(let i=0;i<arcs.length;i++){
-    let d="";
-    const phase=i*Math.PI*2/arcs.length;
-    for(let j=0;j<=55;j++){
-      const u=j/55,r=25+u*570,a=phase+u*3.6;
-      d+=(j?" L ":"M ")+(Math.cos(a)*r).toFixed(1)+" "+(Math.sin(a)*r).toFixed(1);
-    }
-    arcs[i].setAttribute("d",d);
-  }
-  Object.assign(spirals.style,{transformOrigin:"0px 0px",willChange:"transform,opacity"});
   const eye=node("g",{},world);
   Object.assign(eye.style,{transformOrigin:"0px 0px",willChange:"transform,opacity"});
   const aperture=node("clipPath",{id:"kamuiEyeAperture"},defs),opening=node("path",{},aperture);
@@ -1343,8 +1341,9 @@ const kamuiLoader=(function(){
     mangekyou.setAttribute("opacity",morph);
     mangekyou.setAttribute("transform","rotate("+turn+") scale("+(.82+.18*morph)+")");
     const power=ease((progress-.62)/.38);
-    spirals.setAttribute("opacity",Math.min(1,power*.85+closing*.5));
-    spirals.style.transform="rotate("+(t*126+closing*290)+"deg) scale("+(0.86+.14*power)+")";
+    const blend=ease((progress-.55)/.35);
+    veil.style.opacity=String(1-blend);
+    if(clouds&&!reduceMotion)clouds.style.transform="rotate("+(power*16)+"deg) scale("+(1+power*.19)+")";
     const pulse=reduceMotion?1:1+.016*power*Math.sin(t*5);
     eye.style.transform="scale("+pulse+")";
     eye.setAttribute("opacity",1-closing*.75);
@@ -1366,25 +1365,38 @@ const kamuiLoader=(function(){
   render(reduceMotion?1:0,0);
   if(!reduceMotion)raf=requestAnimationFrame(frame);
   return {active:true,introDone,async finish(success,stale){
-    if(!success){ended=true;cancelAnimationFrame(raf);clearTimeout(timer);resolver();state.textContent="UNAVAILABLE";return;}
+    function restore(){
+      if(clouds){clouds.style.transform=originalCloudTransform;clouds.style.willChange="";}
+      if(dashboard)dashboard.style.opacity=originalMainOpacity;
+    }
+    if(!success){ended=true;cancelAnimationFrame(raf);clearTimeout(timer);resolver();state.textContent="UNAVAILABLE";restore();return;}
     await introDone;
     percent.textContent="100%";state.textContent=stale?"CACHED":"KAMUI";
-    if(reduceMotion)return;
-    await new Promise(resolve=>setTimeout(resolve,300));
-    // Freeze SVG geometry and use compositor-friendly transforms for the exit.
-    // The background fades in the same timeline instead of leaving a red blank screen.
-    const timing={duration:1100,easing:"cubic-bezier(.45,.05,.25,1)",fill:"forwards"};
-    const current=spirals.style.transform;
-    const animations=[
-      spirals.animate([{transform:current,opacity:.85},{transform:"rotate(730deg) scale(.6)",opacity:.72,offset:.55},{transform:"rotate(1010deg) scale(.12)",opacity:0}],timing),
-      eye.animate([{transform:eye.style.transform,opacity:1},{transform:"rotate(35deg) scale(.58)",opacity:.86,offset:.55},{transform:"rotate(75deg) scale(.08)",opacity:0}],timing),
-      caption.animate([{transform:"scale(1)",opacity:1},{transform:"scale(.93)",opacity:.86,offset:.55},{transform:"scale(.76)",opacity:0}],timing),
-      loader.animate([{opacity:1},{opacity:1,offset:.24},{opacity:.45,offset:.72},{opacity:0}],timing)
-    ];
-    // Prepare the dashboard under the dissolving vortex, then reveal the cards.
-    document.body.classList.add("revealed");
-    await Promise.race([Promise.all(animations.map(a=>a.finished.catch(()=>{}))),new Promise(resolve=>setTimeout(resolve,1250))]);
+    if(reduceMotion){restore();return;}
+    // The actual background is already visible. Settle its twist while
+    // the eye and caption fade together, then gently reveal the dashboard.
+    const timing={duration:1450,easing:"cubic-bezier(.22,.61,.36,1)",fill:"forwards"};
+    const animations=[];
+    animations.push(eye.animate([
+      {transform:eye.style.transform,opacity:1},
+      {transform:"rotate(12deg) scale(.83)",opacity:.78,offset:.46},
+      {transform:"rotate(24deg) scale(.35)",opacity:0}
+    ],timing));
+    animations.push(caption.animate([{opacity:1},{opacity:.78,offset:.46},{opacity:0}],timing));
+    if(clouds)animations.push(clouds.animate([
+      {transform:clouds.style.transform},
+      {transform:"rotate(9deg) scale(1.12)",offset:.42},
+      {transform:originalCloudTransform||"rotate(0deg) scale(1)"}
+    ],timing));
+    await Promise.race([Promise.all(animations.map(a=>a.finished.catch(()=>{}))),new Promise(resolve=>setTimeout(resolve,1600))]);
+    if(clouds){clouds.style.transform=originalCloudTransform;clouds.style.willChange="";}
+    animations.forEach(a=>a.cancel());
     loader.style.opacity="0";
+    document.body.classList.add("revealed");
+    if(dashboard){
+      dashboard.style.opacity=originalMainOpacity;
+      dashboard.animate([{opacity:0},{opacity:1}],{duration:1050,easing:"ease-out"});
+    }
   }};
 })();
 
