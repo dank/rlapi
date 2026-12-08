@@ -859,7 +859,7 @@ const katana=(function() {
   const loader=$("loadingScreen"),wrap=$("kWrap");
   if(!loader||!wrap) return none;
   const duration=3000;
-  loader.style.background="#151515";
+  loader.style.background="#000000";
   ["kTop","kBot","kSmoke","kFx","kSaya","kGlint","kTip","kGlow","kShine"].forEach(id=>{
     const el=$(id);if(el)el.style.display="none";
   });
@@ -896,7 +896,7 @@ const katana=(function() {
   const brightViewport=document.createElement("div");
   Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
   const halo=document.createElement("div");
-  Object.assign(halo.style,{position:"absolute",inset:"-44px -12px",background:"radial-gradient(ellipse at 66% 50%,rgba(210,210,210,.22) 0%,rgba(160,160,160,.10) 28%,transparent 68%)",opacity:"0",pointerEvents:"none"});
+  Object.assign(halo.style,{position:"absolute",left:"30%",right:"-3%",top:"20px",bottom:"20px",background:"radial-gradient(ellipse closest-side,rgba(220,220,220,.28) 0%,rgba(160,160,160,.13) 45%,transparent 100%)",opacity:"0",pointerEvents:"none"});
   // Yami-inspired dark mana: elongated ink ribbons travel along the steel.
   const aura=document.createElement("div");
   Object.assign(aura.style,{position:"absolute",inset:"-64px -28px -28px",pointerEvents:"none"});
@@ -920,10 +920,10 @@ const katana=(function() {
     const power=(.3+.7*charge)*(1-absorb);
     if(power<.002)return;
     // Local backlight with soft, feathered edges makes the ink readable.
-    ctx.save();ctx.translate((left+right)/2,y);ctx.scale(len*.69,37);
+    ctx.save();ctx.translate((left+right)/2,y);ctx.scale(len*.64,32);
     const g=ctx.createRadialGradient(0,0,0,0,0,1);
-    g.addColorStop(0,"rgba(150,150,150,"+((.28+.20*power)*(1-absorb))+")");
-    g.addColorStop(.45,"rgba(95,95,95,"+((.14+.13*power)*(1-absorb))+")");
+    g.addColorStop(0,"rgba(205,205,205,"+((.34+.23*power)*(1-absorb))+")");
+    g.addColorStop(.45,"rgba(165,165,165,"+((.22+.17*power)*(1-absorb))+")");
     g.addColorStop(1,"rgba(0,0,0,0)");
     ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
     // Tapered black ribbons on both sides of the blade, with irregular edges.
@@ -941,7 +941,7 @@ const katana=(function() {
       points.forEach(([x,cy,w],k)=>{if(k)ctx.lineTo(x,cy-w);else ctx.moveTo(x,cy-w);});
       for(let k=points.length-1;k>=0;k--){const [x,cy,w]=points[k];ctx.lineTo(x,cy+w);}
       ctx.closePath();ctx.fillStyle="#000000";ctx.globalAlpha=(.65+.35*charge)*(1-absorb);ctx.fill();
-      ctx.strokeStyle="rgba(102,97,109,.82)";ctx.lineWidth=.85;ctx.stroke();
+      ctx.strokeStyle="rgba(155,150,162,.88)";ctx.lineWidth=.85;ctx.stroke();
       ctx.globalAlpha=1;
     }
     // Thin charcoal wisps and dark ash converge on the steel at completion.
@@ -1056,6 +1056,8 @@ const katana=(function() {
     }
     stopSmoke();
     aura.style.opacity="0";
+    halo.style.transition=reduceMotion?"none":"opacity .18s ease-out";
+    halo.style.opacity="0";
     if(cb)cb();
   }};
 })();
