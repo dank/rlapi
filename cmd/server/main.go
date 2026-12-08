@@ -1033,7 +1033,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .scroll-rod {
   position:absolute; left:-7%; width:114%; height:var(--rod); border-radius:calc(var(--rod) * .3);
   background:
-    linear-gradient(90deg,transparent 9%,#7d0f16 9% 11.5%,transparent 11.5% 88.5%,#7d0f16 88.5% 91%,transparent 91%),
+    linear-gradient(90deg,transparent 9%,#4a3d63 9% 11.5%,transparent 11.5% 88.5%,#4a3d63 88.5% 91%,transparent 91%),
     repeating-linear-gradient(90deg,rgba(0,0,0,.14) 0 1px,transparent 1px 7px),
     linear-gradient(to bottom,#150b07 0%,#5b3a25 20%,#92633f 40%,#55341f 68%,#170d08 100%);
   box-shadow:0 3px 8px rgba(0,0,0,.65);
@@ -1056,7 +1056,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 
 /* ---- Katana awakening loader (Black & White theme) ----
    Layers, bottom to top: two black halves (they part along the slash line to reveal the site),
-   smoke canvas, red glow, katana SVG, effects canvas (slash + particles).
+   smoke canvas, violet glow, katana SVG, effects canvas (slash + particles).
    Everything is driven by one JavaScript timeline (see "Katana awakening loader"). */
 :root[data-theme="bw"] #loadingScreen { background:transparent; }
 .v-bw { --kh:min(70vh,700px); }
@@ -1070,7 +1070,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .k-glow {
   position:absolute; left:50%; top:50%; z-index:1; width:calc(var(--kh) * .9); height:calc(var(--kh) * 1.15);
   transform:translate(-50%,-50%); opacity:0; pointer-events:none;
-  background:radial-gradient(ellipse at center,rgba(150,12,22,.30),rgba(150,12,22,0) 64%);
+  background:radial-gradient(ellipse at center,rgba(104,78,150,.16),rgba(104,78,150,0) 64%);
 }
 .k-wrap {
   position:absolute; left:50%; top:50%; z-index:3; height:var(--kh); width:calc(var(--kh) * .115);
@@ -1226,8 +1226,8 @@ body:not(.revealed) .reveal-item { opacity:0; }
             <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
           </linearGradient>
           <linearGradient id="kEnergyG" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stop-color="#ff4a52" stop-opacity="0"/><stop offset=".3" stop-color="#ff4a52" stop-opacity=".95"/>
-            <stop offset=".5" stop-color="#ff4a52" stop-opacity=".5"/><stop offset="1" stop-color="#ff4a52" stop-opacity="0"/>
+            <stop offset="0" stop-color="#8f76c4" stop-opacity="0"/><stop offset=".3" stop-color="#8f76c4" stop-opacity=".8"/>
+            <stop offset=".5" stop-color="#8f76c4" stop-opacity=".4"/><stop offset="1" stop-color="#8f76c4" stop-opacity="0"/>
           </linearGradient>
           <linearGradient id="kShineG" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
@@ -1235,7 +1235,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
           <pattern id="kIto" width="16" height="20" patternUnits="userSpaceOnUse">
             <rect width="16" height="20" fill="#0c0c0d"/>
             <path d="M0 0L8 10L16 0M0 20L8 10L16 20" fill="none" stroke="#3b3b3f" stroke-width="1.1"/>
-            <circle cx="8" cy="10" r=".9" fill="#7d0f16"/>
+            <circle cx="8" cy="10" r=".9" fill="#4a3d63"/>
           </pattern>
           <clipPath id="kClipBlade"><path d="M41 582V130Q41 70 56 20L59 34V582Z"/></clipPath>
           <clipPath id="kClipSheath"><rect x="38" y="34" width="24" height="558" rx="7"/></clipPath>
@@ -1250,34 +1250,34 @@ body:not(.revealed) .reveal-item { opacity:0; }
           <g clip-path="url(#kClipBlade)">
             <path d="M50 582V70" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width=".8"/>
             <path d="M45 578q3 -10 0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/>
-            <rect id="kLitB" x="20" y="900" width="60" height="0" fill="#d81e2a" opacity="0"/>
+            <rect id="kLitB" x="20" y="900" width="60" height="0" fill="#5a4388" opacity="0"/>
             <rect id="kEnB" x="20" y="900" width="60" height="150" fill="url(#kEnergyG)" opacity="0"/>
             <rect id="kShine" x="20" y="700" width="60" height="160" fill="url(#kShineG)" opacity="0"/>
           </g>
           <g id="kEdge" opacity="0">
-            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#ff2a35" stroke-opacity=".35" stroke-width="3.2" stroke-linecap="round"/>
-            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#ff5a62" stroke-width="1.1" stroke-linecap="round"/>
+            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#7a62b8" stroke-opacity=".28" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#b6a6e2" stroke-width="1.1" stroke-linecap="round"/>
           </g>
           <path id="kTip" d="M57 6L58.4 20.6L73 22L58.4 23.4L57 38L55.6 23.4L41 22L55.6 20.6Z" fill="#fff" opacity="0"/>
           <rect x="40" y="578" width="20" height="16" fill="url(#kMetal)"/>
-          <rect x="21" y="594" width="58" height="14" rx="7" fill="url(#kMetal)" stroke="#7d0f16" stroke-width=".8"/>
+          <rect x="21" y="594" width="58" height="14" rx="7" fill="url(#kMetal)" stroke="#4a3d63" stroke-width=".8"/>
           <rect x="41" y="606" width="18" height="12" fill="url(#kMetal)"/>
           <rect x="42" y="608" width="16" height="232" rx="3" fill="url(#kIto)" stroke="#fff" stroke-opacity=".08"/>
           <rect x="40" y="838" width="20" height="16" rx="5" fill="url(#kMetal)"/>
           <g clip-path="url(#kClipHilt)">
-            <rect id="kLitH" x="20" y="900" width="60" height="0" fill="#d81e2a" opacity="0"/>
+            <rect id="kLitH" x="20" y="900" width="60" height="0" fill="#5a4388" opacity="0"/>
             <rect id="kEnH" x="20" y="900" width="60" height="150" fill="url(#kEnergyG)" opacity="0"/>
           </g>
         </g>
         <g id="kSaya">
           <rect x="38" y="34" width="24" height="558" rx="7" fill="url(#kLacquer)"/>
           <rect x="42.5" y="60" width="2" height="500" rx="1" fill="url(#kGloss)" opacity=".5"/>
-          <rect x="58.2" y="60" width=".8" height="500" fill="#7d0f16" opacity=".7"/>
+          <rect x="58.2" y="60" width=".8" height="500" fill="#4a3d63" opacity=".7"/>
           <rect x="37" y="28" width="26" height="18" rx="7" fill="url(#kMetal)"/>
           <rect x="36.5" y="566" width="27" height="28" rx="3" fill="url(#kMetal)"/>
-          <rect x="61" y="500" width="7" height="30" rx="3" fill="#0d0d0e" stroke="#7d0f16" stroke-width=".8"/>
+          <rect x="61" y="500" width="7" height="30" rx="3" fill="#0d0d0e" stroke="#4a3d63" stroke-width=".8"/>
           <g clip-path="url(#kClipSheath)">
-            <rect id="kLitS" x="20" y="900" width="60" height="0" fill="#d81e2a" opacity="0"/>
+            <rect id="kLitS" x="20" y="900" width="60" height="0" fill="#5a4388" opacity="0"/>
             <rect id="kEnS" x="20" y="900" width="60" height="150" fill="url(#kEnergyG)" opacity="0"/>
           </g>
         </g>
@@ -2341,10 +2341,10 @@ function renderSkills(skills,data) {
 /* ===== Katana awakening loader (Black & White theme only) =====
    One master clock drives the whole sequence:
      0.0s  black screen
-     0.3s  white smoke with red accents drifts in
+     0.3s  dark smoke with soft white and purple wisps drifts in
      1.0s  katana (sheathed, vertical) fades into the centre
-     1.8s  red energy runs from the handle up to the tip
-     2.8s  the saya (sheath) slides off, the blade is revealed, red energy chases it up
+     1.8s  a faint violet glow runs from the handle up to the tip
+     2.8s  the saya (sheath) slides off, the blade is revealed, the violet glow chases it up
      3.4s  metallic shine sweeps along the blade, a soft glint at the tip
      4.4s  intro finished -> waits (idle) until the page and the first stats request are ready
      then  horizontal slash -> the slash dissolves into glowing particles, the black screen
@@ -2370,7 +2370,7 @@ const katana=(function() {
   let t0=null,last=0,raf=0,stopped=false,failed=false,staticMode=false;
   let introReached=false,slashReq=false,slashT=null,revealed=false,burst=false,lastTail=0;
   let onReveal=null,resolveIntro=null,resolveDone=null;
-  let puffs=[],parts=[],whiteSp=[],redSp=[],glowSp={};
+  let puffs=[],parts=[],darkSp=[],whiteSp=[],purpleSp=[],glowSp={};
   const api={active:true,
     introDone:new Promise(function(r) { resolveIntro=r; }),
     finish:function(cb) {
@@ -2411,14 +2411,15 @@ const katana=(function() {
     return c;
   }
   function newPuff(initial) {
-    const red=Math.random()<.16,m=Math.max(smW,smH),list=red?redSp:whiteSp;
-    return {red:red,spr:list[(Math.random()*list.length)|0],
+    /* mostly black / dark-grey smoke, with occasional soft white and purple wisps */
+    const r=Math.random(),kind=r<.70?0:(r<.85?1:2),m=Math.max(smW,smH),list=kind===0?darkSp:(kind===1?whiteSp:purpleSp);
+    return {purple:kind===2,spr:list[(Math.random()*list.length)|0],
       x:(.5+(Math.random()+Math.random()-1)*.62)*smW,
       y:initial?smH*Math.random()*1.1:smH*(.6+Math.random()*.55),
       size:m*(.38+Math.random()*.42),rot:Math.random()*6.28,rv:(Math.random()-.5)*.12,
       vx:(Math.random()-.5)*smW*.035,vy:-smH*(.012+Math.random()*.03),
       age:initial?Math.random()*10:0,life:9+Math.random()*7,ph:Math.random()*6.28,
-      a:(red?.12:.09)+Math.random()*.07};
+      a:(kind===0?.2+Math.random()*.1:(kind===1?.05+Math.random()*.04:.08+Math.random()*.05))};
   }
   function initPuffs() {
     puffs=[];
@@ -2433,7 +2434,7 @@ const katana=(function() {
     smW=Math.max(2,Math.round(W*.5)); smH=Math.max(2,Math.round(H*.5)); /* smoke is soft, so half resolution is plenty */
     smokeCv.width=smW; smokeCv.height=smH;
   }
-  function drawSmoke(dt,inten,redBoost) {
+  function drawSmoke(dt,inten,purpleBoost) {
     sx.globalCompositeOperation="source-over";
     sx.clearRect(0,0,smW,smH);
     if(inten<.003) return;
@@ -2445,7 +2446,7 @@ const katana=(function() {
       p.x+=(p.vx+Math.sin(p.age*.5+p.ph)*smW*.012)*dt;
       p.y+=p.vy*dt;
       p.rot+=p.rv*dt;
-      const k=p.age/p.life,alpha=p.a*Math.sin(Math.PI*k)*inten*(p.red?redBoost:1);
+      const k=p.age/p.life,alpha=p.a*Math.sin(Math.PI*k)*inten*(p.purple?purpleBoost:1);
       if(alpha<.003) continue;
       const d=p.size*(.7+k*.6);
       sx.globalAlpha=Math.min(alpha,.5);
@@ -2472,20 +2473,20 @@ const katana=(function() {
     const ap=easeOut((t-FADE_IN)/900,3),vis=ap*(1-gone);
     wrap.style.opacity=vis.toFixed(3);
     wrap.style.transform="translate(-50%,calc(-50% + "+((1-ap)*14).toFixed(2)+"px))";
-    glow.style.opacity=(vis*.55).toFixed(3);
+    glow.style.opacity=(vis*.5).toFixed(3);
     /* pass 1: handle -> tip over the sheathed sword */
     const p1=easeInOut((t-ENERGY)/1100),env1=Math.sqrt(Math.sin(Math.PI*clamp01(p1)));
     const decay=1-.8*clamp01((t-3300)/900);
-    setLayer(litH,enH,p1,.26*decay,.95*env1);
-    setLayer(litS,enS,p1,.26*decay,.95*env1);
+    setLayer(litH,enH,p1,.16*decay,.6*env1);
+    setLayer(litS,enS,p1,.16*decay,.6*env1);
     /* unsheathing: the saya slides up and away, the sword settles slightly */
     const sp=easeInOut((t-UNSHEATH)/1200);
     sayaG.setAttribute("transform","translate(0 "+(-sp*640).toFixed(1)+")");
     sayaG.setAttribute("opacity",(1-clamp01((sp-.78)/.22)).toFixed(3));
     bodyG.setAttribute("transform","translate(0 "+(sp*8).toFixed(2)+")");
-    /* pass 2: red energy follows the blade as it is revealed, then settles to a soft edge glow */
+    /* pass 2: violet glow follows the blade as it is revealed, then settles to a soft edge glow */
     const p2=easeInOut((t-UNSHEATH)/1100),env2=Math.sqrt(Math.sin(Math.PI*clamp01(p2)));
-    setLayer(litB,enB,p2,.30*(1-.7*clamp01((t-3900)/800)),.9*env2);
+    setLayer(litB,enB,p2,.18*(1-.7*clamp01((t-3900)/800)),.55*env2);
     /* metallic shine sweep + tip glint */
     const shp=easeInOut((t-SHINE)/1000);
     shineR.setAttribute("y",(640-shp*810).toFixed(1));
@@ -2521,7 +2522,7 @@ const katana=(function() {
     if(parts.length>420) return;
     const r=Math.random();
     parts.push({x:x,y:y,vx:vx,vy:vy,age:0,life:life,size:size,
-      spr:glowSprite(r<.55?"255,238,232":(r<.88?"235,40,52":"170,14,24"))});
+      spr:glowSprite(r<.62?"244,244,250":"98,68,142")});
   }
   function burstKatana() {
     const rc=wrap.getBoundingClientRect();
@@ -2554,15 +2555,15 @@ const katana=(function() {
       const ce=Math.min(head,W);
       if(ce>0&&st>40) {
         const g=fx.createLinearGradient(0,0,ce,0);
-        g.addColorStop(0,"rgba(255,225,225,0)");
-        g.addColorStop(.08,"rgba(255,225,225,"+(.5*fade).toFixed(3)+")");
-        g.addColorStop(1,"rgba(255,225,225,"+(.5*fade).toFixed(3)+")");
+        g.addColorStop(0,"rgba(240,236,250,0)");
+        g.addColorStop(.08,"rgba(240,236,250,"+(.5*fade).toFixed(3)+")");
+        g.addColorStop(1,"rgba(240,236,250,"+(.5*fade).toFixed(3)+")");
         fx.fillStyle=g;
         fx.fillRect(0,y-.7,ce,1.4);
       }
-      drawStreak(tail,head,y,16,200,18,32,.30*fade);
-      drawStreak(tail,head,y,8,230,40,50,.50*fade);
-      drawStreak(tail,head,y,4.2,255,236,236,.75*fade);
+      drawStreak(tail,head,y,16,110,84,165,.16*fade);
+      drawStreak(tail,head,y,8,190,172,230,.30*fade);
+      drawStreak(tail,head,y,4.2,248,246,252,.78*fade);
       drawStreak(tail,head,y,1.8,255,255,255,fade);
     }
     const drag=Math.exp(-1.3*dt);
@@ -2611,7 +2612,7 @@ const katana=(function() {
       const st=slashT===null?-1:t-slashT;
       let smokeK=1,gone=0;
       if(st>=0) { smokeK=1-clamp01(st/450); gone=easeIn((st-120)/260,2); }
-      drawSmoke(dt,easeOut((t-300)/1400,2)*smokeK*1.2,1+1.6*Math.sin(Math.PI*clamp01((t-1700)/2400)));
+      drawSmoke(dt,easeOut((t-300)/1400,2)*smokeK*1.2,1+.6*Math.sin(Math.PI*clamp01((t-1700)/2400)));
       updateKatana(t,gone);
       if(text) text.style.opacity=(easeOut((t-1300)/700,2)*(1-clamp01(st/300))).toFixed(3);
       if(st>=0) {
@@ -2642,8 +2643,9 @@ const katana=(function() {
 
   try {
     sizeCanvases();
-    for(let i=0;i<3;i++) whiteSp.push(puffSprite("236,236,240",1234+i*977));
-    for(let i=0;i<2;i++) redSp.push(puffSprite("190,24,36",4321+i*613));
+    for(let i=0;i<3;i++) darkSp.push(puffSprite("96,96,104",1234+i*977));
+    for(let i=0;i<2;i++) whiteSp.push(puffSprite("226,226,234",2468+i*811));
+    for(let i=0;i<2;i++) purpleSp.push(puffSprite("104,78,150",4321+i*613));
     if(reduceMotion) {
       /* static, fully drawn katana (saya removed, blade lit softly) and no canvas work */
       staticMode=true;
