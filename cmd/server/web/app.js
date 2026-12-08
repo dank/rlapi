@@ -1278,7 +1278,19 @@ const kamuiLoader=(function(){
   const world=node("g",{transform:"translate(0 -65)"},art);
   const spirals=node("g",{opacity:0},world);
   const arcs=Array.from({length:9},(_,i)=>node("path",{fill:"none",stroke:"url(#kamuiArc)","stroke-linecap":"round","stroke-width":i%3===0?11:4},spirals));
+  // Build the spiral paths once; subsequent frames only transform the group.
+  for(let i=0;i<arcs.length;i++){
+    let d="";
+    const phase=i*Math.PI*2/arcs.length;
+    for(let j=0;j<=55;j++){
+      const u=j/55,r=25+u*570,a=phase+u*3.6;
+      d+=(j?" L ":"M ")+(Math.cos(a)*r).toFixed(1)+" "+(Math.sin(a)*r).toFixed(1);
+    }
+    arcs[i].setAttribute("d",d);
+  }
+  Object.assign(spirals.style,{transformOrigin:"0px 0px",willChange:"transform,opacity"});
   const eye=node("g",{},world);
+  Object.assign(eye.style,{transformOrigin:"0px 0px",willChange:"transform,opacity"});
   const aperture=node("clipPath",{id:"kamuiEyeAperture"},defs),opening=node("path",{},aperture);
   const eyeball=node("g",{"clip-path":"url(#kamuiEyeAperture)"},eye);
   node("ellipse",{rx:265,ry:130,fill:"url(#kamuiSclera)"},eyeball);
@@ -1332,19 +1344,9 @@ const kamuiLoader=(function(){
     mangekyou.setAttribute("transform","rotate("+turn+") scale("+(.82+.18*morph)+")");
     const power=ease((progress-.62)/.38);
     spirals.setAttribute("opacity",Math.min(1,power*.85+closing*.5));
-    for(let i=0;i<arcs.length;i++){
-      const phase=i*Math.PI*2/arcs.length+t*(.7+power*1.5)+closing*5;
-      let d="";
-      for(let j=0;j<=55;j++){
-        const u=j/55,r=25+u*(570+closing*400);
-        const a=phase+u*3.6+(1-u)*closing*2.4;
-        d+=(j?" L ":"M ")+(Math.cos(a)*r).toFixed(1)+" "+(Math.sin(a)*r).toFixed(1);
-      }
-      arcs[i].setAttribute("d",d);
-      arcs[i].setAttribute("stroke-width",(i%3===0?10:4)*(0.55+power+closing));
-    }
+    spirals.style.transform="rotate("+(t*126+closing*290)+"deg) scale("+(0.86+.14*power)+")";
     const pulse=reduceMotion?1:1+.016*power*Math.sin(t*5);
-    eye.setAttribute("transform","scale("+(pulse*(1-.88*closing)) +") rotate("+(closing*40)+")");
+    eye.style.transform="scale("+pulse+")";
     eye.setAttribute("opacity",1-closing*.75);
     caption.style.opacity=String(1-closing);
     caption.style.transform="scale("+(1-.16*closing)+")";
@@ -1368,21 +1370,21 @@ const kamuiLoader=(function(){
     await introDone;
     percent.textContent="100%";state.textContent=stale?"CACHED":"KAMUI";
     if(reduceMotion)return;
-    await new Promise(resolve=>setTimeout(resolve,400));
-    await new Promise(resolve=>{
-      let began=null,id=0,done=false;
-      const end=()=>{if(done)return;done=true;cancelAnimationFrame(id);clearTimeout(safety);resolve();};
-      const safety=setTimeout(end,1050);
-      function step(ts){
-        if(done)return;
-        if(began===null)began=ts;
-        exit=ease((ts-began)/850);
-        render(1,duration/1000+(ts-began)/1000,exit);
-        percent.textContent="100%";state.textContent=stale?"CACHED":"KAMUI";
-        if(exit<1)id=requestAnimationFrame(step);else end();
-      }
-      id=requestAnimationFrame(step);
-    });
+    await new Promise(resolve=>setTimeout(resolve,300));
+    // Freeze SVG geometry and use compositor-friendly transforms for the exit.
+    // The background fades in the same timeline instead of leaving a red blank screen.
+    const timing={duration:1100,easing:"cubic-bezier(.45,.05,.25,1)",fill:"forwards"};
+    const current=spirals.style.transform;
+    const animations=[
+      spirals.animate([{transform:current,opacity:.85},{transform:"rotate(730deg) scale(.6)",opacity:.72,offset:.55},{transform:"rotate(1010deg) scale(.12)",opacity:0}],timing),
+      eye.animate([{transform:eye.style.transform,opacity:1},{transform:"rotate(35deg) scale(.58)",opacity:.86,offset:.55},{transform:"rotate(75deg) scale(.08)",opacity:0}],timing),
+      caption.animate([{transform:"scale(1)",opacity:1},{transform:"scale(.93)",opacity:.86,offset:.55},{transform:"scale(.76)",opacity:0}],timing),
+      loader.animate([{opacity:1},{opacity:1,offset:.24},{opacity:.45,offset:.72},{opacity:0}],timing)
+    ];
+    // Prepare the dashboard under the dissolving vortex, then reveal the cards.
+    document.body.classList.add("revealed");
+    await Promise.race([Promise.all(animations.map(a=>a.finished.catch(()=>{}))),new Promise(resolve=>setTimeout(resolve,1250))]);
+    loader.style.opacity="0";
   }};
 })();
 
@@ -1417,7 +1419,7 @@ async function finishInitialLoading(success=true,stale=false) {
     document.body.classList.add("revealed");
   } else if(kamuiLoader.active) {
     await kamuiLoader.finish(success,stale);
-    if(loader)loader.style.transitionDuration=reduceMotion?"0s":".85s";
+    if(loader)loader.style.transitionDuration=reduceMotion?"0s":success?"0s":".85s";
     document.body.classList.add("revealed");
   } else {
     document.body.classList.add("revealed");
