@@ -897,20 +897,17 @@ const katana=(function() {
   Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
   const halo=document.createElement("div");
   Object.assign(halo.style,{position:"absolute",inset:"-44px -12px",background:"radial-gradient(ellipse,rgba(255,255,255,.075),transparent 65%)",opacity:"0",pointerEvents:"none"});
-  // Cursed ink flames: coherent tapered silhouettes rooted along the
-  // cutting edge, with a soft smoke wake and narrow silver rim.
+  // Yami-inspired dark mana: elongated ink ribbons travel along the steel.
   const aura=document.createElement("div");
-  Object.assign(aura.style,{position:"absolute",inset:"-86px -24px -30px",pointerEvents:"none",opacity:"1"});
+  Object.assign(aura.style,{position:"absolute",inset:"-64px -28px -28px",pointerEvents:"none"});
   const smoke=document.createElement("canvas");
   Object.assign(smoke.style,{width:"100%",height:"100%",display:"block"});
   aura.appendChild(smoke);
   const ctx=smoke.getContext("2d");
   let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
   let charge=0,absorb=0;
-  const tongues=Array.from({length:13},(_,i)=>({
-    u:(i+.5)/13,phase:i*2.399,rate:.73+(i%4)*.13,
-    height:22+(i*17)%36,width:8+(i*7)%11
-  }));
+  const ribbons=Array.from({length:5},(_,i)=>({phase:i*2.399,speed:.75+i*.14,side:i%2?1:-1,span:.48+(i%3)*.16}));
+  const fragments=Array.from({length:14},(_,i)=>({anchor:(i+.5)/14,phase:i*1.173,speed:.45+(i%5)*.12,side:i%2?1:-1,rise:8+(i%4)*5}));
   function sizeSmoke(){
     smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
     smoke.width=smokeW;smoke.height=smokeH;
@@ -918,42 +915,45 @@ const katana=(function() {
   function renderSmoke(t){
     if(!ctx)return;
     ctx.clearRect(0,0,smokeW,smokeH);
-    const length=Math.max(1,smokeW-48),baseY=86+48-length*9/870;
-    // Rotated blade extends from about 33% to 98% of the sword's length.
-    const left=24+length*.33,right=24+length*.977;
-    const power=(.2+.8*charge)*(1-absorb);
-    ctx.save();
-    ctx.globalAlpha=power;
-    // A neutral, narrow backlight gives the black ink a readable silhouette.
-    const glow=ctx.createLinearGradient(0,baseY-65,0,baseY+16);
-    glow.addColorStop(0,"rgba(150,150,150,0)");
-    glow.addColorStop(.55,"rgba(145,145,145,.11)");
-    glow.addColorStop(.86,"rgba(195,195,195,.23)");
-    glow.addColorStop(1,"rgba(150,150,150,0)");
-    ctx.fillStyle=glow;
-    ctx.fillRect(left-10,baseY-65,right-left+20,81);
-    for(const f of tongues){
-      const x=left+(right-left)*f.u;
-      const phase=t*f.rate*2.8+f.phase;
-      const h=f.height*(.66+.34*Math.sin(phase))*(.45+.55*charge)*(1-.8*absorb);
-      const w=f.width*(.8+.2*Math.cos(phase*1.2));
-      const bend=Math.sin(phase*.8)*w*1.5;
-      const y=baseY+1;
-      ctx.beginPath();
-      ctx.moveTo(x-w,y);
-      ctx.bezierCurveTo(x-w*1.5,y-h*.35,x+bend-w*.8,y-h*.52,x+bend,y-h);
-      ctx.bezierCurveTo(x+bend+w*.2,y-h*.63,x+w*1.25,y-h*.32,x+w,y);
-      ctx.quadraticCurveTo(x,y+4,x-w,y);
-      ctx.fillStyle="#020202";ctx.fill();
-      ctx.strokeStyle="rgba(190,190,190,.30)";ctx.lineWidth=.85;ctx.stroke();
-      // Fine smoke filaments extend naturally from selected flame tips.
-      if(f.u<charge+.12){
-        ctx.beginPath();ctx.moveTo(x+bend,y-h);
-        ctx.bezierCurveTo(x+bend+9,y-h-9,x+bend-11,y-h-17,x+bend+Math.sin(phase)*13,y-h-28);
-        ctx.strokeStyle="rgba(150,150,150,.17)";ctx.lineWidth=1.4;ctx.stroke();
+    const length=Math.max(1,smokeW-56),y=112;
+    const left=28+length*288/870,right=28+length*850/870,len=right-left;
+    const power=(.3+.7*charge)*(1-absorb);
+    if(power<.002)return;
+    // Local backlight with soft, feathered edges makes the ink readable.
+    ctx.save();ctx.translate((left+right)/2,y);ctx.scale(len*.64,30);
+    const g=ctx.createRadialGradient(0,0,0,0,0,1);
+    g.addColorStop(0,"rgba(150,150,150,"+(.26*power)+")");
+    g.addColorStop(.45,"rgba(95,95,95,"+(.19*power)+")");
+    g.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    // Tapered black ribbons on both sides of the blade, with irregular edges.
+    for(const r of ribbons){
+      const a=((t*.13*r.speed+r.phase*.159)%1)*(1-r.span);
+      const b=a+r.span,points=[];
+      for(let k=0;k<=36;k++){
+        const v=k/36,u=a+(b-a)*v,env=Math.pow(Math.sin(Math.PI*v),.8);
+        const wave=Math.sin(u*15-t*2.8*r.speed+r.phase)+.38*Math.sin(u*31+t*1.6+r.phase);
+        const center=y+r.side*(5+env*(8+wave*5)*power)*(1-absorb);
+        const w=env*(2.2+3.1*power)*(1+.3*Math.sin(u*26-t*3+r.phase));
+        points.push([left+u*len,center,w]);
       }
+      ctx.beginPath();
+      points.forEach(([x,cy,w],k)=>{if(k)ctx.lineTo(x,cy-w);else ctx.moveTo(x,cy-w);});
+      for(let k=points.length-1;k>=0;k--){const [x,cy,w]=points[k];ctx.lineTo(x,cy+w);}
+      ctx.closePath();ctx.fillStyle="#020202";ctx.globalAlpha=.94*power;ctx.fill();
+      ctx.strokeStyle="rgba(150,144,160,.36)";ctx.lineWidth=.65;ctx.stroke();
+      ctx.globalAlpha=1;
     }
-    ctx.restore();
+    // Thin charcoal wisps and dark ash converge on the steel at completion.
+    for(const f of fragments){
+      const u=(t*f.speed+f.phase)%1;
+      const x=left+len*f.anchor+Math.sin(u*6.283+f.phase)*8*(1-absorb);
+      const py=y+f.side*(9+(1-u)*f.rise)*(1-absorb);
+      const opacity=power*Math.sin(Math.PI*u);
+      ctx.save();ctx.translate(x,py);ctx.rotate(f.phase+t*.35);
+      ctx.fillStyle="#080808";ctx.strokeStyle="rgba(150,150,150,"+(.36*opacity)+")";
+      ctx.lineWidth=.55;ctx.globalAlpha=opacity;ctx.fillRect(-1,-1,2.5,1.5);ctx.strokeRect(-1,-1,2.5,1.5);ctx.restore();
+    }
   }
   function smokeFrame(ts){
     if(smokeStopped)return;
@@ -962,7 +962,7 @@ const katana=(function() {
     smokeRAF=requestAnimationFrame(smokeFrame);
   }
   function stopSmoke(){smokeStopped=true;cancelAnimationFrame(smokeRAF);}
-  stage.appendChild(halo);stage.appendChild(aura);stage.appendChild(dark);stage.appendChild(brightViewport);
+  stage.appendChild(halo);stage.appendChild(dark);stage.appendChild(brightViewport);stage.appendChild(aura);
   loader.appendChild(stage);brightViewport.appendChild(wrap);
   function layout(){
     const length=stage.clientWidth;
@@ -988,26 +988,6 @@ const katana=(function() {
     label.replaceChildren(meter,caption);
     Object.assign(label.style,{top:"calc(46% + 61px)",bottom:"auto",opacity:"1",zIndex:"5"});
   }
-  // Sparse, lightweight energy motes and short arcs around the charging edge.
-  const fx=document.createElement("div");
-  Object.assign(fx.style,{position:"absolute",inset:"0",overflow:"visible",pointerEvents:"none",zIndex:"4"});
-  stage.appendChild(fx);
-  const motions=[];
-  for(let i=0;i<6;i++){
-    const dot=document.createElement("i");
-    const size=1+i%3;
-    Object.assign(dot.style,{position:"absolute",left:(8+(i*29)%85)+"%",top:(20+(i*37)%65)+"%",width:size+"px",height:size+"px",borderRadius:"50%",background:"#E4E4E4",boxShadow:"0 0 4px rgba(255,255,255,.5)",opacity:"0"});
-    fx.appendChild(dot);
-    if(!reduceMotion&&dot.animate)motions.push(dot.animate([
-      {transform:"translateY(8px)",opacity:0},{opacity:.32,offset:.45},{transform:"translateY(-22px)",opacity:0}
-    ],{duration:1200+i%4*280,delay:i*135,iterations:Infinity}));
-  }
-  const arc=document.createElementNS("http://www.w3.org/2000/svg","svg");
-  arc.setAttribute("viewBox","0 0 40 32");
-  Object.assign(arc.style,{position:"absolute",top:"32px",width:"40px",height:"32px",overflow:"visible",transform:"translateX(-50%)",opacity:"0",filter:"drop-shadow(0 0 2px rgba(255,255,255,.35))"});
-  const bolt=document.createElementNS(arc.namespaceURI,"path");
-  bolt.setAttribute("fill","none");bolt.setAttribute("stroke","#D8D8D8");bolt.setAttribute("stroke-width","1.2");
-  arc.appendChild(bolt);fx.appendChild(arc);
   let progress=0;
   // The blade's colour fill is a stationary loading indicator, including
   // in reduced-motion mode; no sword movement, flash, or particle effects.
@@ -1022,10 +1002,6 @@ const katana=(function() {
     charge=p;
     if(reduceMotion)renderSmoke(0);
     meter.textContent=Math.min(99,Math.floor(p*100))+"%";
-    arc.style.left=(width*p)+"px";
-    const tick=Math.floor(p*35);
-    bolt.setAttribute("d","M2 19 L"+(10+tick%5)+" 14 L16 21 L"+(23+tick%4)+" 8 L31 17 L38 12");
-    arc.style.opacity=!reduceMotion&&p>.12&&p<.98&&tick%4===0?".38":"0";
   }
   function done(){
     if(finished)return;
@@ -1054,8 +1030,6 @@ const katana=(function() {
     window.removeEventListener("resize",resize);
     meter.textContent="100%";
     caption.textContent="READY";
-    arc.style.opacity="0";
-    motions.forEach(a=>a.cancel());
     if(!reduceMotion&&ctx){
       // Pull the curse back into the steel instead of exploding the background.
       await new Promise(resolve=>{
