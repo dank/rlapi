@@ -851,473 +851,72 @@ function renderSkills(skills,data) {
   updateRewards(data);
 }
 
-/* ===== Katana awakening loader (Black & White theme only) =====
-   The sword is one rigid body (blade + handle) that pivots around the hand grip, plus a separate
-   sheath group. JavaScript places the grip on screen (x, y), the sword's angle and a zoom factor
-   (pose), so the same pose function drives the sword, the slash trail, the motion blur and the aura.
-     0.0s  black screen
-     0.3s  dark smoke with soft white and purple wisps drifts in
-     1.0s  katana (sheathed) fades in at a diagonal tilt (about 30 degrees) in the centre
-     1.8s  a violet glow runs from the handle up to the tip
-     2.8s  iai draw: the hand pulls the handle back while the sheath slides forward and drops away;
-           the blade emerges from the sheath mouth with a travelling glint
-     3.5s  metallic shine sweeps along the blade; the aura and sparkles react to the sword's speed
-     4.5s  intro finished -> the sword idles (gentle sway) until the page and the first stats request are ready
-     then  wind-up (sword chambers back), swing (the whole sword rotates through a wide arc, motion blur
-           and a trail that follows the real blade path), the trail dissolves into white / violet
-           particles, the smoke is blown apart, the black screen parts along the cut and the site appears.
-   Reduced motion: a static, fully drawn katana is shown briefly, then the loader fades out. */
+/* Horizontal katana loading indicator. Native compositor animations only:
+   no canvas loops, fixed intro delay, image-load wait, or slash transition. */
 const katana=(function() {
-  const none={active:false,introDone:Promise.resolve(),finish:function(cb) { if(cb) cb(); return Promise.resolve(); }};
+  const none={active:false,introDone:Promise.resolve(),finish(cb){if(cb)cb();return Promise.resolve();}};
   if(currentTheme()!=="bw") return none;
-
-  const $=function(id) { return document.getElementById(id); };
-  const loader=$("loadingScreen"),wrap=$("kWrap"),glow=$("kGlow"),smokeCv=$("kSmoke"),fxCv=$("kFx"),
-    topHalf=$("kTop"),botHalf=$("kBot"),sayaG=$("kSaya"),
-    litH=$("kLitH"),enH=$("kEnH"),litS=$("kLitS"),enS=$("kEnS"),litB=$("kLitB"),enB=$("kEnB"),
-    shineR=$("kShine"),glintR=$("kGlint"),edge=$("kEdge"),tip=$("kTip");
-  const text=loader?loader.querySelector(".loader-text"):null;
-  if(!loader||!wrap||!glow||!smokeCv||!fxCv||!topHalf||!botHalf||!sayaG||!litH||!enH||!litS||!enS||!litB||!enB||!shineR||!glintR||!edge||!tip) return none;
-  const sx=smokeCv.getContext("2d"),fx=fxCv.getContext("2d");
-  if(!sx||!fx) return none;
-
-  /* sword geometry: SVG units, viewBox 100 x 870. The pivot is the hand grip on the handle. */
-  const DEG=Math.PI/180,PX=50,PY=700,VBH=870,BLADE=562;
-  const FADE_IN=1000,ENERGY=1800,UNSHEATH=2800,SHINE=3500,INTRO_END=4500;
-  const TILT=30,DRAW_BACK=150,SHEATH_TRAVEL=620;
-  /* slash: wind-up, swing, follow-through (ms after the slash starts) */
-  const WIND_MS=420,SWING_MS=190,FOLLOW_MS=280,SW_S=WIND_MS,SW_E=WIND_MS+SWING_MS;
-  const OPEN_AT=SW_S+SWING_MS*.72,OPEN_MS=560,TRAIL_MS=95;
-  const BLADE_POLY=[[41,582],[41,130],[44,78],[56,20],[59,34],[59,582]];
-
-  let W=0,H=0,smW=0,smH=0,KH=600,S0=KH/VBH,wrapW=KH*.115;
-  let t0=null,last=0,raf=0,stopped=false,failed=false,staticMode=false;
-  let introReached=false,slashReq=false,slashT=null,revealed=false,burst=false,burst2=false,sNs=0;
-  let onReveal=null,resolveIntro=null,resolveDone=null;
-  let puffs=[],parts=[],darkSp=[],whiteSp=[],purpleSp=[],glowSp={},sw=null;
-  const api={active:true,
-    introDone:new Promise(function(r) { resolveIntro=r; }),
-    finish:function(cb) {
-      onReveal=cb;
-      if(failed||staticMode) { if(!revealed) { revealed=true; if(cb) cb(); } return Promise.resolve(); }
-      slashReq=true;
-      return new Promise(function(r) { resolveDone=r; });
-    }};
-  const lerp=function(a,b,u) { return a+(b-a)*u; };
-
-  /* ----- smoke sprites and puffs ----- */
-  function puffSprite(rgb,seed) {
-    const s=160,c=document.createElement("canvas");
-    c.width=s; c.height=s;
-    const x=c.getContext("2d");
-    let r=seed;
-    const rnd=function() { r=(r*16807)%2147483647; return r/2147483647; };
-    for(let i=0;i<9;i++) {
-      const bx=s/2+(rnd()-.5)*s*.46,by=s/2+(rnd()-.5)*s*.4,br=s*(.16+rnd()*.14);
-      const g=x.createRadialGradient(bx,by,0,bx,by,br);
-      g.addColorStop(0,"rgba("+rgb+",.42)");
-      g.addColorStop(.55,"rgba("+rgb+",.16)");
-      g.addColorStop(1,"rgba("+rgb+",0)");
-      x.fillStyle=g; x.fillRect(0,0,s,s);
-    }
-    return c;
-  }
-  function glowSprite(rgb) {
-    if(glowSp[rgb]) return glowSp[rgb];
-    const s=48,c=document.createElement("canvas");
-    c.width=s; c.height=s;
-    const x=c.getContext("2d"),g=x.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
-    g.addColorStop(0,"rgba("+rgb+",1)");
-    g.addColorStop(.2,"rgba("+rgb+",.8)");
-    g.addColorStop(.5,"rgba("+rgb+",.22)");
-    g.addColorStop(1,"rgba("+rgb+",0)");
-    x.fillStyle=g; x.fillRect(0,0,s,s);
-    glowSp[rgb]=c;
-    return c;
-  }
-  function newPuff(initial) {
-    /* mostly black / dark-grey smoke, with occasional soft white and purple wisps */
-    const r=Math.random(),kind=r<.70?0:(r<.85?1:2),m=Math.max(smW,smH),list=kind===0?darkSp:(kind===1?whiteSp:purpleSp);
-    return {purple:kind===2,spr:list[(Math.random()*list.length)|0],
-      x:(.5+(Math.random()+Math.random()-1)*.62)*smW,
-      y:initial?smH*Math.random()*1.1:smH*(.6+Math.random()*.55),
-      size:m*(.38+Math.random()*.42),rot:Math.random()*6.28,rv:(Math.random()-.5)*.12,
-      vx:(Math.random()-.5)*smW*.035,vy:-smH*(.012+Math.random()*.03),
-      age:initial?Math.random()*10:0,life:9+Math.random()*7,ph:Math.random()*6.28,
-      a:(kind===0?.2+Math.random()*.1:(kind===1?.05+Math.random()*.04:.08+Math.random()*.05))};
-  }
-  function initPuffs() {
-    puffs=[];
-    const n=W<700?16:26;
-    for(let i=0;i<n;i++) puffs.push(newPuff(true));
-  }
-  function sizeCanvases() {
-    const dpr=Math.min(window.devicePixelRatio||1,1.5);
-    W=window.innerWidth; H=window.innerHeight;
-    fxCv.width=Math.round(W*dpr); fxCv.height=Math.round(H*dpr);
-    fx.setTransform(dpr,0,0,dpr,0,0);
-    smW=Math.max(2,Math.round(W*.5)); smH=Math.max(2,Math.round(H*.5)); /* smoke is soft, so half resolution is plenty */
-    smokeCv.width=smW; smokeCv.height=smH;
-    KH=wrap.offsetHeight||Math.min(H*.7,700);
-    wrapW=wrap.offsetWidth||KH*.115;
-    S0=KH/VBH;
-  }
-  /* push > 0 blows the smoke outward from the centre (used when the sword swings through it) */
-  function drawSmoke(dt,inten,purpleBoost,push) {
-    sx.globalCompositeOperation="source-over";
-    sx.clearRect(0,0,smW,smH);
-    if(inten<.003) return;
-    sx.globalCompositeOperation="lighter";
-    for(let i=0;i<puffs.length;i++) {
-      let p=puffs[i];
-      p.age+=dt;
-      if(p.age>=p.life) { p=puffs[i]=newPuff(false); }
-      p.x+=(p.vx+Math.sin(p.age*.5+p.ph)*smW*.012)*dt+(p.x-smW/2)*push*dt;
-      p.y+=p.vy*dt+(p.y-smH/2)*push*.6*dt;
-      p.rot+=p.rv*dt;
-      const k=p.age/p.life,alpha=p.a*Math.sin(Math.PI*k)*inten*(p.purple?purpleBoost:1);
-      if(alpha<.003) continue;
-      const d=p.size*(.7+k*.6);
-      sx.globalAlpha=Math.min(alpha,.5);
-      sx.save();
-      sx.translate(p.x,p.y);
-      sx.rotate(p.rot);
-      sx.drawImage(p.spr,-d/2,-d/2,d,d);
-      sx.restore();
-    }
-    sx.globalAlpha=1;
-    sx.globalCompositeOperation="source-over";
-  }
-
-  /* ----- sword pose: grip position (x,y in CSS px), angle a (radians, clockwise, 0 = tip up), zoom z.
-     Everything on screen (sword, trail, blur, particles) is derived from these pure functions of time. ----- */
-  function toScreen(lx,ly,p) {
-    const s=S0*p.z,dx=(lx-PX)*s,dy=(ly-PY)*s,c=Math.cos(p.a),sn=Math.sin(p.a);
-    return [p.x+dx*c-dy*sn,p.y+dx*sn+dy*c];
-  }
-  /* before the slash: tilted ~30 degrees, centred, with a slow sway; the hand pulls back during the draw */
-  function poseIdle(t) {
-    const s=S0,ap=easeOut((t-FADE_IN)/900,3),pull=easeInOut((t-UNSHEATH-80)/1050);
-    const sway=Math.sin(t*.0017)*easeOut((t-FADE_IN)/1500,2);
-    const a=(TILT-4*pull+1.4*sway)*DEG;
-    const cx=W/2,cy=H/2+(1-ap)*14+2.5*Math.sin(t*.0023)*ap;
-    const off=(PY-437)*s,d=DRAW_BACK*s*pull*.6; /* 437 = middle of the sheathed sword */
-    return {x:cx-(off+d)*Math.sin(a),y:cy+(off+d)*Math.cos(a),a:a,z:1};
-  }
-  // Animated overhead diagonal cut: the grip leads the motion, the blade
-  // lags during anticipation, then catches up and settles into the finish.
-  function planSlash(p0) {
-    const a=-125*DEG, z=Math.min(1.12,.74*Math.min(W,H)/(BLADE*S0));
-    const reach=(PY-310)*S0*z;
-    const impact={x:W*.5-reach*Math.sin(a),y:H*.5+reach*Math.cos(a),a:a,z:z};
-    sw={
-      start:p0,
-      lift:{x:W*.71,y:H*.39,a:5*DEG,z:z},
-      chamber:{x:W*.77,y:H*.25,a:38*DEG,z:z},
-      lead:{x:W*.72,y:H*.31,a:-42*DEG,z:z},
-      impact:impact,
-      exit:{x:W*.29,y:H*.73,a:-153*DEG,z:z},
-      rest:{x:W*.24,y:H*.77,a:-158*DEG,z:z}
-    };
-  }
-  function blendGrip(p,q,u) {
-    return {x:lerp(p.x,q.x,u),y:lerp(p.y,q.y,u),
-      a:lerp(p.a,q.a,u),z:lerp(p.z,q.z,u)};
-  }
-  function poseSlash(st) {
-    if(st<=0) return sw.start;
-    if(st<WIND_MS*.70) return blendGrip(sw.start,sw.lift,easeInOut(st/(WIND_MS*.70)));
-    if(st<SW_S) return blendGrip(sw.lift,sw.chamber,easeOut((st-WIND_MS*.70)/(WIND_MS*.30),3));
-    const leadAt=SW_S+SWING_MS*.32;
-    if(st<leadAt) return blendGrip(sw.chamber,sw.lead,easeIn((st-SW_S)/(leadAt-SW_S),1.5));
-    if(st<OPEN_AT) return blendGrip(sw.lead,sw.impact,clamp01((st-leadAt)/(OPEN_AT-leadAt)));
-    if(st<SW_E) return blendGrip(sw.impact,sw.exit,easeOut((st-OPEN_AT)/(SW_E-OPEN_AT),1.5));
-    return blendGrip(sw.exit,sw.rest,easeOut((st-SW_E)/FOLLOW_MS,3));
-  }
-  // One shared blade axis drives the cut flash and both screen halves.
-  function cutGeometry() {
-    const p=poseSlash(OPEN_AT), a=toScreen(50,560,p), b=toScreen(50,20,p);
-    const len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
-    const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
-    return {x:a[0],y:a[1],dx,dy,nx:-dy,ny:dx};
-  }
-  function clipHalf(c,sign) {
-    const corners=[[0,0],[W,0],[W,H],[0,H]],out=[];
-    const dist=p=>sign*((p[0]-c.x)*c.nx+(p[1]-c.y)*c.ny);
-    for(let i=0;i<4;i++) {
-      const a=corners[i],b=corners[(i+1)%4],da=dist(a),db=dist(b);
-      if(da>=0) out.push(a);
-      if((da>=0)!==(db>=0)) {
-        const t=da/(da-db);
-        out.push([lerp(a[0],b[0],t),lerp(a[1],b[1],t)]);
-      }
-    }
-    return "polygon("+out.map(p=>p[0].toFixed(2)+"px "+p[1].toFixed(2)+"px").join(",")+")";
-  }
-  function poseAt(t) {
-    if(slashT!==null&&t>=slashT) return poseSlash(t-slashT);
-    return poseIdle(t);
-  }
-  function speedOf(a,b) {
-    const w=Math.abs(a.a-b.a)/16,v=Math.hypot(a.x-b.x,a.y-b.y)/16;
-    return clamp01(w/.010+v/2.2);
-  }
-
-  /* ----- katana drawing: handle, blade and sheath are separate parts ----- */
-  function setLayer(lit,en,p,litA,enA) {
-    const hy=880-p*960; /* energy front: from below the handle to above the tip */
-    lit.setAttribute("y",hy.toFixed(1));
-    lit.setAttribute("height",Math.max(0,900-hy).toFixed(1));
-    lit.setAttribute("opacity",litA.toFixed(3));
-    en.setAttribute("y",(hy-30).toFixed(1));
-    en.setAttribute("opacity",enA.toFixed(3));
-  }
-  function updateKatana(t,gone,pose,sN) {
-    const ap=easeOut((t-FADE_IN)/900,3),vis=ap*(1-gone);
-    wrap.style.opacity=vis.toFixed(3);
-    wrap.style.transform="translate3d("+(pose.x-wrapW/2).toFixed(1)+"px,"+(pose.y-KH*PY/VBH).toFixed(1)+"px,0) rotate("+(pose.a/DEG).toFixed(2)+"deg) scale("+pose.z.toFixed(3)+")";
-    /* soft violet haze follows the sword and swells with its speed */
-
-    const gc=toScreen(50,380,pose);
-    glow.style.opacity=Math.min(1,vis*(.62+.5*sN)).toFixed(3);
-    glow.style.transform="translate3d("+gc[0].toFixed(1)+"px,"+gc[1].toFixed(1)+"px,0) rotate("+(pose.a/DEG).toFixed(2)+"deg) scale("+(pose.z*(1+.15*sN)).toFixed(3)+")";
-
-    /* pass 1: handle -> tip over the sheathed sword */
-    const p1=easeInOut((t-ENERGY)/1100),env1=Math.sqrt(Math.sin(Math.PI*clamp01(p1)));
-    const decay=1-.7*clamp01((t-3300)/900);
-    setLayer(litH,enH,p1,Math.min(.5,.22*decay+.16*sN),.75*env1);
-    setLayer(litS,enS,p1,.22*decay,.75*env1);
-
-    /* iai draw: the sheath slides toward the tip while the hand pulls the handle back (see poseIdle),
-       so the blade comes out of the sheath mouth; the sheath then turns, drifts away and fades */
-    const sp=easeInOut((t-UNSHEATH)/1200),late=easeIn((t-UNSHEATH-1000)/700,2);
-    const sy=-(sp*SHEATH_TRAVEL+late*220);
-    sayaG.setAttribute("transform","translate(0 "+sy.toFixed(1)+") rotate("+(-late*9).toFixed(2)+" 50 300)");
-    sayaG.setAttribute("opacity",(1-clamp01(late*1.3)).toFixed(3));
-
-    /* pass 2: violet glow follows the blade as it is revealed, then settles to a soft edge glow that
-       brightens whenever the sword moves */
-    const p2=easeInOut((t-UNSHEATH)/1100),env2=Math.sqrt(Math.sin(Math.PI*clamp01(p2)));
-    const restLit=.26-.15*clamp01((t-3900)/800);
-    setLayer(litB,enB,p2,Math.min(.55,restLit*(1+1.1*sN)),.7*env2);
-
-    /* a bright glint rides along the sheath mouth while the blade is revealed */
-    const mouth=594+sy;
-    glintR.setAttribute("y",(mouth-40).toFixed(1));
-    glintR.setAttribute("opacity",(.95*Math.sin(Math.PI*clamp01(sp/.96))*(1-clamp01(late*3))).toFixed(3));
-
-    /* metallic reflection: one long sweep after the draw, then a highlight that slides with the blade's angle */
-    const shp=easeInOut((t-SHINE)/1000);
-    let shY=640-shp*810,shA=.9*Math.sin(Math.PI*clamp01(shp));
-    if(t>SHINE+1000) {
-      shY=60+440*(.5+.5*Math.sin(pose.a*2.4));
-      shA=(.16+.55*sN)*clamp01((t-SHINE-1000)/500);
-    }
-    shineR.setAttribute("y",shY.toFixed(1));
-    shineR.setAttribute("opacity",Math.min(1,shA).toFixed(3));
-
-    const edgeA=.95*clamp01((t-3300)/600)*(1-.3*clamp01((t-4000)/800))*(1+.07*Math.sin(t*.004))*(1+.5*sN);
-    edge.setAttribute("opacity",Math.min(1,edgeA).toFixed(3));
-    tip.setAttribute("opacity",Math.min(1,.75*Math.sin(Math.PI*clamp01((t-4000)/800))+.55*sN).toFixed(3));
-  }
-
-  /* ----- effects canvas (CSS pixel coordinates) ----- */
-  function addParticle(x,y,vx,vy,life,size,rgb) {
-    if(parts.length>420) return;
-    parts.push({x:x,y:y,vx:vx,vy:vy,age:0,life:life,size:size,
-      spr:glowSprite(rgb||(Math.random()<.62?"244,244,250":"98,68,142"))});
-  }
-  /* violet energy sheds from the blade and trails opposite to its motion */
-  function emitAura(t,pose,prev,sN,vis) {
-    if(t<UNSHEATH+900||vis<.25) return;
-    const rate=(W<700?.45:.8)*(.5+7*sN);
-    let n=Math.floor(rate);
-    if(Math.random()<rate-n) n++;
-    for(let i=0;i<n;i++) {
-      const ly=50+Math.random()*500,lx=40+Math.random()*5;
-      const a=toScreen(lx,ly,pose),b=toScreen(lx,ly,prev);
-      addParticle(a[0],a[1],-(a[0]-b[0])/.016*.12+(Math.random()-.5)*26,-(a[1]-b[1])/.016*.12+(Math.random()-.5)*26-6,
-        .55+Math.random()*.6,1.3+Math.random()*2.2,"118,84,176");
-    }
-  }
-  function fillBlade(p,widen,style) {
-    fx.fillStyle=style;
-    fx.beginPath();
-    for(let i=0;i<BLADE_POLY.length;i++) {
-      const v=BLADE_POLY[i],q=toScreen(v[0]+(v[0]<50?-widen:widen),v[1],p);
-      if(i) fx.lineTo(q[0],q[1]); else fx.moveTo(q[0],q[1]);
-    }
-    fx.closePath();
-    fx.fill();
-  }
-  /* the trail is rebuilt every frame from the sword's real path: it samples poseSlash() over the last
-     TRAIL_MS, so it always follows the actual blade (a purple fan from the blade, a white fan near the tip
-     and a bright line along the tip's own trajectory) */
-  function drawSlash(st,sN) {
-    const swEnd=SW_E+FOLLOW_MS;
-    // Only a very short edge wake during the strike, no rotating fan or ghost swords.
-    if(st>=SW_S&&st<SW_E+TRAIL_MS) {
-      const end=Math.min(st,SW_E),start=Math.max(SW_S,st-TRAIL_MS);
-      for(let tau=start;tau<end;tau+=5) {
-        const p=poseSlash(tau),q=poseSlash(Math.min(tau+5,end));
-        const a=toScreen(41,130,p),b=toScreen(41,500,p);
-        const c=toScreen(41,500,q),d=toScreen(41,130,q);
-        const alpha=.065*Math.pow(clamp01(1-(st-tau)/TRAIL_MS),2);
-        fx.fillStyle="rgba(170,149,225,"+alpha.toFixed(3)+")";
-        fx.beginPath();fx.moveTo(a[0],a[1]);fx.lineTo(b[0],b[1]);fx.lineTo(c[0],c[1]);fx.lineTo(d[0],d[1]);fx.closePath();fx.fill();
-      }
-    }
-    /* Flash follows the blade axis at impact, not an unrelated horizontal line. */
-    const hs=st-OPEN_AT;
-    if(hs>=0&&hs<290) {
-      const c=cutGeometry(), a=Math.pow(1-clamp01(hs/290),2), L=Math.hypot(W,H)*2;
-      fx.save();
-      fx.translate(c.x,c.y);
-      fx.rotate(Math.atan2(c.dy,c.dx));
-      fx.fillStyle="rgba(112,82,170,"+(.22*a).toFixed(3)+")";
-      fx.fillRect(-L,-4,2*L,8);
-      fx.fillStyle="rgba(240,236,252,"+(.9*a).toFixed(3)+")";
-      fx.fillRect(-L,-.8,2*L,1.6);
-      fx.restore();
-    }
-    /* dissolve: the swept area breaks up into white and violet particles */
-    if(!burst&&st>=OPEN_AT) {
-      burst=true;
-      const n=W<700?28:48;
-      for(let i=0;i<n;i++) {
-        const tau=SW_S+10+Math.random()*(SW_E-SW_S+60),p=poseSlash(tau),p2=poseSlash(tau+8);
-        const ly=40+Math.pow(Math.random(),.6)*520,a=toScreen(50,ly,p),b=toScreen(50,ly,p2);
-        addParticle(a[0],a[1],(b[0]-a[0])/.008*.022+(Math.random()-.5)*60,(b[1]-a[1])/.008*.022+(Math.random()-.5)*60-10,
-          .9+Math.random()*1.0,1.2+Math.random()*2.6);
-      }
-    }
-    if(!burst2&&st>=SW_E+FOLLOW_MS*.55) {
-      burst2=true;
-      const p=poseSlash(st),n=W<700?35:55;
-      for(let i=0;i<n;i++) {
-        const a=toScreen(50,30+Math.random()*560,p);
-        addParticle(a[0],a[1],(Math.random()-.5)*90,(Math.random()-.5)*90-12,.8+Math.random()*.9,1.2+Math.random()*2.6);
-      }
-    }
-  }
-  function drawFx(t,st,dt,pose,prev,sN,vis) {
-    fx.clearRect(0,0,W,H);
-    fx.globalCompositeOperation="lighter";
-    if(st>=0) drawSlash(st,sN);
-    emitAura(t,pose,prev,sN,vis);
-    const drag=Math.exp(-1.3*dt);
-    for(let i=parts.length-1;i>=0;i--) {
-      const p=parts[i];
-      p.age+=dt;
-      if(p.age>=p.life) { parts.splice(i,1); continue; }
-      p.vx*=drag; p.vy*=drag;
-      p.x+=p.vx*dt; p.y+=p.vy*dt;
-      fx.globalAlpha=Math.min(1,p.age*10)*Math.pow(1-p.age/p.life,1.3)*.95;
-      const d=p.size*7;
-      fx.drawImage(p.spr,p.x-d/2,p.y-d/2,d,d);
-    }
-    fx.globalAlpha=1;
-    fx.globalCompositeOperation="source-over";
-  }
-
-  /* ----- timeline ----- */
-  function shutDown() {
-    stopped=true;
-    cancelAnimationFrame(raf);
-    window.removeEventListener("resize",onResize);
-    smokeCv.style.display="none";
-    fxCv.style.display="none";
-    topHalf.style.display="none";
-    botHalf.style.display="none";
-  }
-  function fail() {
-    if(failed) return;
-    failed=true;
-    shutDown();
-    if(resolveIntro) resolveIntro();
-    if(slashReq) {
-      if(!revealed) { revealed=true; if(onReveal) onReveal(); }
-      if(resolveDone) resolveDone();
-    }
-  }
-  function frame(now) {
-    if(stopped) return;
-    try {
-      if(t0===null) { t0=now; last=now; }
-      const t=now-t0,dt=Math.min(.05,Math.max(.001,(now-last)/1000));
-      last=now;
-      if(!introReached&&t>=INTRO_END) { introReached=true; resolveIntro(); }
-      if(slashReq&&slashT===null&&introReached) { slashT=t; planSlash(poseIdle(t)); }
-      const st=slashT===null?-1:t-slashT;
-      const pose=poseAt(t),prev=poseAt(t-16);
-      sNs+=(speedOf(pose,prev)-sNs)*.4;
-      const gone=st>=0?easeIn((st-(SW_E+110))/(FOLLOW_MS*.6),2):0;
-      const vis=easeOut((t-FADE_IN)/900,3)*(1-gone);
-      let smokeK=1,push=0;
-      if(st>=0) { smokeK=1-clamp01((st-OPEN_AT)/550); push=2.1*easeOut((st-OPEN_AT)/180,2); }
-      drawSmoke(dt,easeOut((t-300)/1400,2)*smokeK*1.2,1+.9*Math.sin(Math.PI*clamp01((t-1700)/2400)),push);
-      updateKatana(t,gone,pose,sNs);
-      if(text) text.style.opacity=(easeOut((t-1300)/700,2)*(1-clamp01(st/300))).toFixed(3);
-      if(st>=OPEN_AT) {
-        if(!revealed) { revealed=true; if(onReveal) onReveal(); }
-        const oh=easeOut((st-OPEN_AT)/OPEN_MS,3);
-        const c=cutGeometry(), travel=Math.hypot(W,H)*oh;
-        for(const [el,sign] of [[topHalf,-1],[botHalf,1]]) {
-          el.style.top="0";
-          el.style.bottom="auto";
-          el.style.height="100%";
-          el.style.clipPath=clipHalf(c,sign);
-          el.style.transform="translate3d("+(sign*c.nx*travel).toFixed(2)+"px,"+(sign*c.ny*travel).toFixed(2)+"px,0)";
-        }
-        if(st>=OPEN_AT+OPEN_MS) loader.style.pointerEvents="none";
-      }
-      drawFx(t,st,dt,pose,prev,sNs,vis);
-      if(st>=0&&((st>OPEN_AT+OPEN_MS+20&&parts.length===0)||st>3600)) {
-        shutDown();
-        if(resolveDone) resolveDone();
-        return;
-      }
-      raf=requestAnimationFrame(frame);
-    } catch (err) {
-      fail();
-    }
-  }
-  function onResize() {
-    sizeCanvases();
-    initPuffs();
-  }
-
+  const $=id=>document.getElementById(id);
+  const loader=$("loadingScreen"),wrap=$("kWrap"),glow=$("kGlow");
+  if(!loader||!wrap) return none;
+  const animations=[];
   try {
-    sizeCanvases();
-    for(let i=0;i<3;i++) darkSp.push(puffSprite("96,96,104",1234+i*977));
-    for(let i=0;i<2;i++) whiteSp.push(puffSprite("226,226,234",2468+i*811));
-    for(let i=0;i<2;i++) purpleSp.push(puffSprite("104,78,150",4321+i*613));
-    if(reduceMotion) {
-      /* static, fully drawn katana (sheath removed, blade lit softly) and no canvas work */
-      staticMode=true;
-      updateKatana(6000,0,poseIdle(6000),0);
-      if(text) text.style.opacity="1";
-      setTimeout(function() { resolveIntro(); },700);
-    } else {
-      initPuffs();
-      window.addEventListener("resize",onResize);
-      raf=requestAnimationFrame(frame);
-      setTimeout(function() { if(resolveIntro) resolveIntro(); },INTRO_END+3000); /* safety net */
+    loader.style.background="radial-gradient(ellipse at 50% 50%,#15121b 0%,#050506 58%,#000 100%)";
+    ["kTop","kBot","kSmoke","kFx","kSaya","kGlint","kTip"].forEach(id=>{
+      const el=$(id);if(el)el.style.display="none";
+    });
+    const length="min(76vw, 460px, 72vh)";
+    Object.assign(wrap.style,{
+      left:"50%",top:"46%",height:length,width:"calc("+length+" * .115)",
+      transformOrigin:"50% 50%",transform:"translate(-50%,-50%) rotate(90deg)",
+      opacity:"1",filter:"drop-shadow(0 0 8px rgba(164,139,218,.22))"
+    });
+    if(glow) glow.style.display="none";
+    const edge=$("kEdge");
+    if(edge) edge.setAttribute("opacity",".35");
+    const light=$("kLitB");
+    if(light) {
+      light.setAttribute("y","20");light.setAttribute("height","562");light.setAttribute("opacity",".13");
     }
-  } catch (err) {
-    fail();
+    const shine=$("kShine");
+    if(shine) {shine.setAttribute("y","900");shine.setAttribute("opacity","0");}
+    const label=loader.querySelector(".loader-text");
+    if(label) Object.assign(label.style,{top:"calc(46% + 55px)",bottom:"auto",opacity:"1"});
+    const stage=document.createElement("div");
+    stage.setAttribute("aria-hidden","true");
+    Object.assign(stage.style,{position:"absolute",left:"50%",top:"calc(46% + 35px)",
+      transform:"translateX(-50%)",width:"min(48vw, 240px)",height:"2px",borderRadius:"2px",
+      overflow:"hidden",background:"rgba(151,130,191,.12)",pointerEvents:"none",zIndex:"4"});
+    const pulse=document.createElement("div");
+    Object.assign(pulse.style,{height:"100%",width:"38%",borderRadius:"2px",
+      background:"linear-gradient(90deg,transparent,#8d70c0,transparent)"});
+    stage.appendChild(pulse);loader.appendChild(stage);
+    if(!reduceMotion&&typeof wrap.animate==="function") {
+      animations.push(wrap.animate([
+        {opacity:.35,transform:"translate(-50%,-50%) rotate(90deg) scale(.98)"},
+        {opacity:1,transform:"translate(-50%,-50%) rotate(90deg) scale(1)"}
+      ],{duration:260,easing:"ease-out",fill:"none"}));
+      animations.push(wrap.animate([
+        {filter:"drop-shadow(0 0 5px rgba(164,139,218,.18))"},
+        {filter:"drop-shadow(0 0 13px rgba(164,139,218,.42))"},
+        {filter:"drop-shadow(0 0 5px rgba(164,139,218,.18))"}
+      ],{duration:1800,iterations:Infinity,easing:"ease-in-out"}));
+      animations.push(pulse.animate([
+        {transform:"translateX(-110%)"},{transform:"translateX(365%)"}
+      ],{duration:1150,iterations:Infinity,easing:"ease-in-out"}));
+    } else pulse.style.transform="translateX(80%)";
+    return {active:true,introDone:Promise.resolve(),finish(cb){
+      if(cb)cb();
+      animations.forEach(a=>a.cancel());
+      return Promise.resolve();
+    }};
+  } catch (_) {
+    animations.forEach(a=>a.cancel());
+    return none;
   }
-  return api;
 })();
 
-/* ---------- Loading: the dashboard is revealed only when BOTH the loader intro has
-   finished AND the first stats request has finished. The Black & White loader additionally
-   waits for the window "load" event, then plays the slash that reveals the site. ---------- */
-const pageReady=new Promise(resolve=>{
-  if(document.readyState==="complete") { resolve(); return; }
-  window.addEventListener("load",()=>resolve(),{once:true});
-  setTimeout(resolve,8000); /* never wait forever for a slow image */
-});
+/* Reveal as soon as the first stats request completes. */
 const loaderFinished=new Promise(resolve=>{
   if(katana.active) { katana.introDone.then(resolve); return; }
   const clock=document.getElementById("loaderClock");
@@ -1332,11 +931,11 @@ let initialLoadFinished=false;
 async function finishInitialLoading() {
   if(initialLoadFinished) return;
   initialLoadFinished=true;
-  await loaderFinished;
+  if(!katana.active) await loaderFinished;
   const loader=document.getElementById("loadingScreen");
   if(katana.active) {
-    await pageReady;
     await katana.finish(()=>{ document.body.classList.add("revealed"); });
+    if(loader) loader.style.transitionDuration=reduceMotion?"0s":".24s";
   } else {
     document.body.classList.add("revealed");
   }
