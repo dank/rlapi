@@ -887,7 +887,7 @@ const katana=(function() {
   const TILT=30,DRAW_BACK=150,SHEATH_TRAVEL=620;
   /* slash: wind-up, swing, follow-through (ms after the slash starts) */
   const WIND_MS=380,SWING_MS=230,FOLLOW_MS=170,SW_S=WIND_MS,SW_E=WIND_MS+SWING_MS;
-  const OPEN_AT=SW_E-45,OPEN_MS=760,TRAIL_MS=320;
+  const OPEN_AT=SW_E,OPEN_MS=760,TRAIL_MS=320;
   const BLADE_POLY=[[41,582],[41,130],[44,78],[56,20],[59,34],[59,582]];
 
   let W=0,H=0,smW=0,smH=0,KH=600,S0=KH/VBH,wrapW=KH*.115;
@@ -1011,8 +1011,8 @@ const katana=(function() {
     const gxW=Math.min(.72*W,Math.max(.34*W,.06*W+Rw*Math.sin(wa)));
     sw={x0:p0.x,y0:p0.y,a0:p0.a,
       xw:gxW,yw:H*.6,aw:-wa,zw:zW,          /* wind-up: sword chambered back to the left */
-      xe:W*.5,ye:H*.5,ae:100*DEG,ze:zM,     /* end of swing: blade horizontal across the centre line */
-      xf:W*.56,yf:H*.53,af:118*DEG};        /* follow-through */
+      xe:W*.5-390*S0*zM*Math.sin(100*DEG),ye:H*.5+390*S0*zM*Math.cos(100*DEG),ae:100*DEG,ze:zM,     /* end of swing: blade horizontal across the centre line */
+      xf:W*.56-390*S0*zM*Math.sin(118*DEG),yf:H*.53+390*S0*zM*Math.cos(118*DEG),af:118*DEG};        /* follow-through */
   }
   function poseSlash(st) {
     if(st<=0) return {x:sw.x0,y:sw.y0,a:sw.a0,z:1};
@@ -1026,6 +1026,26 @@ const katana=(function() {
     }
     const f=easeOut((st-SW_E)/FOLLOW_MS,2);
     return {x:lerp(sw.xe,sw.xf,f),y:lerp(sw.ye,sw.yf,f),a:lerp(sw.ae,sw.af,f),z:sw.ze};
+  }
+  // One shared blade axis drives the cut flash and both screen halves.
+  function cutGeometry() {
+    const p=poseSlash(OPEN_AT), a=toScreen(50,560,p), b=toScreen(50,20,p);
+    const len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+    const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
+    return {x:a[0],y:a[1],dx,dy,nx:-dy,ny:dx};
+  }
+  function clipHalf(c,sign) {
+    const corners=[[0,0],[W,0],[W,H],[0,H]],out=[];
+    const dist=p=>sign*((p[0]-c.x)*c.nx+(p[1]-c.y)*c.ny);
+    for(let i=0;i<4;i++) {
+      const a=corners[i],b=corners[(i+1)%4],da=dist(a),db=dist(b);
+      if(da>=0) out.push(a);
+      if((da>=0)!==(db>=0)) {
+        const t=da/(da-db);
+        out.push([lerp(a[0],b[0],t),lerp(a[1],b[1],t)]);
+      }
+    }
+    return "polygon("+out.map(p=>p[0].toFixed(2)+"px "+p[1].toFixed(2)+"px").join(",")+")";
   }
   function poseAt(t) {
     if(slashT!==null&&t>=slashT) return poseSlash(t-slashT);
@@ -1171,24 +1191,18 @@ const katana=(function() {
         fx.beginPath(); fx.moveTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.stroke();
       }
     }
-    /* the cut: a hairline of light along the centre line, exactly where the black screen will part */
-    const hs=st-(SW_E-25);
-    if(hs>0&&hs<520) {
-      const a=1-clamp01(hs/520),y=H/2;
-      const g=fx.createLinearGradient(0,0,W,0);
-      g.addColorStop(0,"rgba(240,236,252,0)");
-      g.addColorStop(.12,"rgba(240,236,252,"+(.9*a).toFixed(3)+")");
-      g.addColorStop(.88,"rgba(240,236,252,"+(.9*a).toFixed(3)+")");
-      g.addColorStop(1,"rgba(240,236,252,0)");
-      fx.fillStyle=g;
-      fx.fillRect(0,y-.8,W,1.6);
-      const g2=fx.createLinearGradient(0,0,W,0);
-      g2.addColorStop(0,"rgba(112,82,170,0)");
-      g2.addColorStop(.15,"rgba(112,82,170,"+(.22*a).toFixed(3)+")");
-      g2.addColorStop(.85,"rgba(112,82,170,"+(.22*a).toFixed(3)+")");
-      g2.addColorStop(1,"rgba(112,82,170,0)");
-      fx.fillStyle=g2;
-      fx.fillRect(0,y-4,W,8);
+    /* Flash follows the blade axis at impact, not an unrelated horizontal line. */
+    const hs=st-OPEN_AT;
+    if(hs>=0&&hs<520) {
+      const c=cutGeometry(), a=1-clamp01(hs/520), L=Math.hypot(W,H)*2;
+      fx.save();
+      fx.translate(c.x,c.y);
+      fx.rotate(Math.atan2(c.dy,c.dx));
+      fx.fillStyle="rgba(112,82,170,"+(.22*a).toFixed(3)+")";
+      fx.fillRect(-L,-4,2*L,8);
+      fx.fillStyle="rgba(240,236,252,"+(.9*a).toFixed(3)+")";
+      fx.fillRect(-L,-.8,2*L,1.6);
+      fx.restore();
     }
     /* dissolve: the swept area breaks up into white and violet particles */
     if(!burst&&st>=SW_E-20) {
@@ -1271,8 +1285,14 @@ const katana=(function() {
       if(st>=OPEN_AT) {
         if(!revealed) { revealed=true; if(onReveal) onReveal(); }
         const oh=easeInOut((st-OPEN_AT)/OPEN_MS);
-        topHalf.style.transform="translate3d(0,"+(-oh*101).toFixed(3)+"%,0)";
-        botHalf.style.transform="translate3d(0,"+(oh*101).toFixed(3)+"%,0)";
+        const c=cutGeometry(), travel=Math.hypot(W,H)*oh;
+        for(const [el,sign] of [[topHalf,-1],[botHalf,1]]) {
+          el.style.top="0";
+          el.style.bottom="auto";
+          el.style.height="100%";
+          el.style.clipPath=clipHalf(c,sign);
+          el.style.transform="translate3d("+(sign*c.nx*travel).toFixed(2)+"px,"+(sign*c.ny*travel).toFixed(2)+"px,0)";
+        }
         if(st>=OPEN_AT+OPEN_MS) loader.style.pointerEvents="none";
       }
       drawFx(t,st,dt,pose,prev,sNs,vis);
