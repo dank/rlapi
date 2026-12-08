@@ -1154,9 +1154,14 @@ body:not(.revealed) .reveal-item { opacity:0; }
 /* small "Loading . . ." under the sharingan */
 .sg-loading {
   position:absolute; left:0; right:0; top:calc(100% + 30px); text-align:center;
-  color:#f4f4f4; font-size:13px; font-weight:800; letter-spacing:.28em; text-indent:.28em; text-transform:uppercase;
+  color:#f4f4f4; font-size:13px; font-weight:800; letter-spacing:.28em; text-transform:uppercase;
   text-shadow:0 0 12px rgba(225,25,35,.6);
 }
+/* letter-spacing also adds space after the LAST letter, which pushes the visible text left of centre.
+   The negative margin cancels that trailing space, and the blinking dots hang off the right edge
+   (absolutely positioned) so they never shift the word itself away from the Sharingan's centre line. */
+.sg-word { position:relative; display:inline-block; margin-right:-.28em; }
+.sg-dots { position:absolute; left:100%; top:0; white-space:nowrap; }
 .sg-loading i { font-style:normal; margin-left:.35em; opacity:.2; animation:dotBlink 1.2s ease-in-out infinite; }
 .sg-loading i:nth-child(2) { animation-delay:.2s; }
 .sg-loading i:nth-child(3) { animation-delay:.4s; }
@@ -1268,7 +1273,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
           <circle r="15" fill="#000"/>
         </svg>
       </div>
-      <div class="sg-loading">Loading<i>.</i><i>.</i><i>.</i></div>
+      <div class="sg-loading"><span class="sg-word">Loading<span class="sg-dots"><i>.</i><i>.</i><i>.</i></span></span></div>
     </div>
   </div>
   <div class="loader-text">
