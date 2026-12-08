@@ -1007,7 +1007,11 @@ const katana=(function() {
   const fragments=Array.from({length:14},(_,i)=>({anchor:(i+.5)/14,phase:i*1.173,speed:.45+(i%5)*.12,side:i%2?1:-1,rise:8+(i%4)*5}));
   function sizeSmoke(){
     smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
-    smoke.width=smokeW;smoke.height=smokeH;
+    // Keep CSS-space geometry while rendering at the display's pixel density.
+    const dpr=Math.min(window.devicePixelRatio||1,3,Math.sqrt(2500000/(smokeW*smokeH)),4096/Math.max(smokeW,smokeH));
+    smoke.width=Math.max(1,Math.round(smokeW*dpr));
+    smoke.height=Math.max(1,Math.round(smokeH*dpr));
+    if(ctx)ctx.setTransform(smoke.width/smokeW,0,0,smoke.height/smokeH,0,0);
   }
   function renderSmoke(t){
     if(!ctx)return;
@@ -1021,6 +1025,7 @@ const katana=(function() {
     const g=ctx.createRadialGradient(0,0,0,0,0,1);
     g.addColorStop(0,"rgba(205,205,205,"+((.34+.23*power)*(1-absorb))+")");
     g.addColorStop(.45,"rgba(165,165,165,"+((.22+.17*power)*(1-absorb))+")");
+    g.addColorStop(.78,"rgba(130,130,130,"+(.045*power*(1-absorb))+")");
     g.addColorStop(1,"rgba(0,0,0,0)");
     ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
     // Tapered black ribbons on both sides of the blade, with irregular edges.
@@ -1028,8 +1033,8 @@ const katana=(function() {
       // Continuous drift: no modulo wrap that teleports a visible ribbon.
       const a=(.5+.5*Math.sin(t*.82*r.speed+r.phase))*(1-r.span);
       const b=a+r.span,points=[];
-      for(let k=0;k<=36;k++){
-        const v=k/36,u=a+(b-a)*v,env=Math.pow(Math.sin(Math.PI*v),.8);
+      for(let k=0;k<=72;k++){
+        const v=k/72,u=a+(b-a)*v,env=Math.pow(Math.sin(Math.PI*v),.8);
         const wave=Math.sin(u*15-t*2.8*r.speed+r.phase)+.38*Math.sin(u*31+t*1.6+r.phase);
         const center=y+r.side*(5+env*(8+wave*5)*power)*(1-absorb);
         const w=env*(2.2+3.1*power)*(1+.3*Math.sin(u*26-t*3+r.phase));
@@ -1039,7 +1044,7 @@ const katana=(function() {
       points.forEach(([x,cy,w],k)=>{if(k)ctx.lineTo(x,cy-w);else ctx.moveTo(x,cy-w);});
       for(let k=points.length-1;k>=0;k--){const [x,cy,w]=points[k];ctx.lineTo(x,cy+w);}
       ctx.closePath();ctx.fillStyle="#000000";ctx.globalAlpha=(.65+.35*charge)*(1-absorb);ctx.fill();
-      ctx.strokeStyle="rgba(155,150,162,.88)";ctx.lineWidth=.85;ctx.stroke();
+      ctx.strokeStyle="rgba(155,150,162,.72)";ctx.lineWidth=.85;ctx.lineJoin="round";ctx.stroke();
       ctx.globalAlpha=1;
     }
     // Thin charcoal wisps and dark ash converge on the steel at completion.
