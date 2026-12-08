@@ -963,10 +963,11 @@ const katana=(function() {
   const edge=$("kEdge");
   if(edge){
     edge.setAttribute("opacity","1");
-    const colors=["#505050","#929292","#D8D8D8","#FFFFFF","#B0B0B0"];
+    const colors=["#777777","#bcbcbc","#eeeeee","#FFFFFF","#d6d6d6"];
     edge.querySelectorAll("path").forEach((p,i)=>{
       p.setAttribute("stroke",colors[i%colors.length]);
-      p.setAttribute("stroke-opacity",i===3?".95":i===0?".12":".34");
+      p.setAttribute("stroke-opacity",i===3?"1":i===0?".16":i===1?".24":".52");
+      if(i===3)p.setAttribute("stroke-width","1.8");
     });
   }
   const light=$("kLitB");
@@ -1024,7 +1025,7 @@ const katana=(function() {
   const core=vector("path",{fill:"#000000"},svg);
   const trails=Array.from({length:7},(_,i)=>vector("path",{fill:i%2?"#020202":"#0b0b0b"},svg));
   let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
-  let charge=0,absorb=0;
+  let charge=0,absorb=0,smokeTime=0;
   function sizeSmoke(){
     smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
     svg.setAttribute("viewBox","0 0 "+smokeW+" "+smokeH);
@@ -1037,9 +1038,10 @@ const katana=(function() {
     return d+" Z";
   }
   function renderSmoke(t){
+    smokeTime=t;
     const length=Math.max(1,smokeW-56),y=112,left=28+length*12/870,right=28+length*860/870;
     const span=right-left,active=1-absorb,front=left+span*charge;
-    const cut=charge>=1?length:charge<=0?0:Math.min(length,Math.max(0,front-28+3));
+    const cut=charge<=0?0:Math.min(length,Math.max(0,front-28+3+length*10/870*Math.pow(charge,8)));
     cursedViewport.style.width=cut+"px";
     // The metal ends at a moving, curved-looking jagged front instead of a flat cut.
     // Coordinates are percentages in the full-width, 96px-high sword viewport.
@@ -1048,7 +1050,7 @@ const katana=(function() {
     else brightViewport.style.visibility="visible";
     if(charge<=0||charge>=1)brightViewport.style.clipPath="inset(0 0 0 "+cut+"px)";
     else {
-      const wiggle=yy=>Math.max(0,Math.min(100,frontPct+(100/length)*(2.5*Math.sin(yy*.32-t*8)+1.2*Math.sin(yy*.71+t*5))));
+      const wiggle=yy=>Math.max(0,Math.min(100,frontPct+(100/length)*(2.5*Math.sin(yy*.32-t*8)+1.2*Math.sin(yy*.71+t*5))*Math.min(1,(1-charge)*25,charge*25)));
       const edge=Array.from({length:25},(_,i)=>{const yy=100-i*100/24;return wiggle(yy*.96).toFixed(2)+"% "+yy.toFixed(2)+"%";});
       brightViewport.style.clipPath="polygon("+wiggle(0)+"% 0%,100% 0%,100% 100%,"+edge.join(",")+")";
     }
@@ -1117,7 +1119,7 @@ const katana=(function() {
   renderSmoke(0);
   if(!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
   dark.style.filter="none";
-  wrap.style.filter="grayscale(1) brightness(.85)";
+  wrap.style.filter="grayscale(1) brightness(1.12) drop-shadow(0 0 1.4px rgba(255,255,255,.38))";
   const label=loader.querySelector(".loader-text");
   const meter=document.createElement("div");
   meter.textContent="0%";
@@ -1141,7 +1143,7 @@ const katana=(function() {
     brightViewport.style.width=width+"px";
     halo.style.opacity="0";
     charge=p;
-    if(reduceMotion||p===1)renderSmoke(0);
+    if(reduceMotion||p===1)renderSmoke(smokeTime);
     meter.textContent=Math.min(99,Math.floor(p*100))+"%";
   }
   function done(){
@@ -1182,7 +1184,7 @@ const katana=(function() {
     meter.textContent="100%";
     caption.textContent=stale?"CACHED":"READY";
     if(!reduceMotion){
-      renderSmoke(0);
+      renderSmoke(smokeTime);
       await new Promise(resolve=>setTimeout(resolve,550));
       // Pull the curse back into the steel instead of exploding the background.
       await new Promise(resolve=>{
@@ -1200,7 +1202,8 @@ const katana=(function() {
       });
     }
     stopSmoke();
-    charge=0;renderSmoke(0);
+    // Keep the fully cursed sword in place until the loading screen fades.
+    // Restoring the metal here used to produce a one-frame visual jump.
     aura.style.opacity="0";
     halo.style.transition=reduceMotion?"none":"opacity .18s ease-out";
     halo.style.opacity="0";
