@@ -25,11 +25,7 @@ import (
 var rankPlayerID = os.Getenv("RL_PLAYER_ID")
 
 func trackerURL() string {
-	parts := strings.Split(rankPlayerID, "|")
-	if len(parts) < 2 {
-		return "#"
-	}
-	return "https://rocketleague.tracker.network/rocket-league/profile/epic/" + url.PathEscape(parts[1]) + "/overview"
+	return "https://rocketleague.tracker.network/rocket-league/profile/steam/" + steamProfileID + "/overview"
 }
 
 var shortRankNames = []string{
