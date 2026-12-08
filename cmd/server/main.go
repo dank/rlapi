@@ -1153,10 +1153,16 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .sg-spin { animation:sgSpin 2.8s cubic-bezier(.25,.1,.15,1) forwards; }
 /* small "Loading . . ." under the sharingan */
 .sg-loading {
-  position:absolute; left:0; right:0; top:calc(100% + 30px); text-align:center;
-  color:#f4f4f4; font-size:13px; font-weight:800; letter-spacing:.28em; text-transform:uppercase;
-  text-shadow:0 0 12px rgba(225,25,35,.6);
+  position:absolute; left:50%; top:calc(100% + 56px); transform:translateX(-50%);
+  width:max-content; white-space:nowrap; z-index:3;
+  color:#f4f4f4; font-size:clamp(15px,4vw,19px); font-weight:800;
+  letter-spacing:.3em; text-indent:.3em; /* indent balances the trailing letter-spacing */
+  text-transform:uppercase; text-shadow:0 0 14px rgba(225,25,35,.7);
 }
+.sg-loading i { font-style:normal; opacity:.2; animation:dotBlink 1.2s ease-in-out infinite; }
+.sg-loading i:nth-child(2) { animation-delay:.2s; }
+.sg-loading i:nth-child(3) { animation-delay:.4s; }
+
 /* letter-spacing also adds space after the LAST letter, which pushes the visible text left of centre.
    The negative margin cancels that trailing space, and the blinking dots hang off the right edge
    (absolutely positioned) so they never shift the word itself away from the Sharingan's centre line. */
@@ -1172,7 +1178,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
   from { filter:drop-shadow(0 0 10px rgba(225,25,35,.45)); }
   to { filter:drop-shadow(0 0 26px rgba(255,40,50,.85)); }
 }
-@keyframes sgPulse { 0% { transform:scale(.7); opacity:.6; } 100% { transform:scale(1.55); opacity:0; } }
+@keyframes sgPulse { 0% { transform:scale(.7); opacity:.6; } 100% { transform:scale(1.3); opacity:0; } }
 @keyframes katanaRise {
   from { transform:translate(-50%,80vh); transform:translate(-50%,80dvh); }
   to { transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
@@ -1273,7 +1279,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
           <circle r="15" fill="#000"/>
         </svg>
       </div>
-      <div class="sg-loading"><span class="sg-word">Loading<span class="sg-dots"><i>.</i><i>.</i><i>.</i></span></span></div>
+      <div class="sg-loading">Loading<i>.</i><i>.</i><i>.</i></div>
     </div>
   </div>
   <div class="loader-text">
