@@ -1046,50 +1046,38 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .scroll-rod::before { left:0; }
 .scroll-rod::after { right:0; }
 
-/* Katana loading screen (always dark, independent of the website theme). */
+/* Loading screen (always dark, independent of the website theme). */
 #loadingScreen {
   position:fixed; inset:0; z-index:9999; overflow:hidden;
   background:radial-gradient(ellipse at 50% 55%,#1a1a1a 0%,#000 62%);
   transition:opacity .6s ease,visibility .6s ease;
 }
 #loadingScreen.loader-hidden { opacity:0; visibility:hidden; pointer-events:none; }
-.katana-stage { position:absolute; inset:0; }
-.katana-beam {
-  position:absolute; left:50%; bottom:0; width:min(300px,70vw); height:100%;
-  transform-origin:50% 100%; transform:translateX(-50%) scaleY(.2);
-  background:radial-gradient(ellipse at 50% 100%,rgba(255,255,255,.10),transparent 70%);
-  -webkit-mask-image:linear-gradient(to top,#000 20%,transparent 100%);
-  mask-image:linear-gradient(to top,#000 20%,transparent 100%);
-  animation:katanaBeam 2.8s cubic-bezier(.5,0,.2,1) forwards;
+
+/* ---- Katana awakening loader (Black & White theme) ----
+   Layers, bottom to top: two black halves (they part along the slash line to reveal the site),
+   smoke canvas, red glow, katana SVG, effects canvas (slash + particles).
+   Everything is driven by one JavaScript timeline (see "Katana awakening loader"). */
+:root[data-theme="bw"] #loadingScreen { background:transparent; }
+.v-bw { --kh:min(70vh,700px); }
+@supports (height:1dvh) { .v-bw { --kh:min(70dvh,700px); } }
+.k-half { position:absolute; left:0; right:0; z-index:0; background:#000; will-change:transform; }
+.k-top { top:0; height:50.2%; }
+.k-bot { bottom:0; height:50.2%; }
+#kSmoke,#kFx { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+#kSmoke { z-index:1; }
+#kFx { z-index:4; }
+.k-glow {
+  position:absolute; left:50%; top:50%; z-index:1; width:calc(var(--kh) * .9); height:calc(var(--kh) * 1.15);
+  transform:translate(-50%,-50%); opacity:0; pointer-events:none;
+  background:radial-gradient(ellipse at center,rgba(150,12,22,.30),rgba(150,12,22,0) 64%);
 }
-.katana-mover {
-  --katana-h:min(74vh,640px);
-  position:absolute; left:50%; top:0; height:var(--katana-h); width:calc(var(--katana-h) * .394); opacity:0;
-  transform:translate(-50%,80vh); transform:translate(-50%,80dvh);
-  animation:katanaRise 2.8s cubic-bezier(.5,0,.2,1) forwards,katanaFade .9s ease-out forwards;
+.k-wrap {
+  position:absolute; left:50%; top:50%; z-index:3; height:var(--kh); width:calc(var(--kh) * .115);
+  transform:translate(-50%,-50%); opacity:0; will-change:transform,opacity;
 }
-@supports (height:1dvh) { .katana-mover { --katana-h:min(74dvh,640px); } }
-.katana-art {
-  --katana-rotate:0deg; /* 0deg = hilt on top. Use 180deg if you want the tip to lead upward. */
-  position:relative; width:100%; height:100%;
-  filter:drop-shadow(0 0 10px rgba(255,255,255,.3));
-  transform:rotate(var(--katana-rotate));
-}
-.katana-art img { display:block; width:100%; height:100%; }
-.art-layer { position:absolute; inset:0; }
-/* The sword stays steady in the middle; the smoke on both sides drifts. */
-.art-sword {
-  -webkit-mask-image:linear-gradient(to right,transparent 33%,#000 39%,#000 62%,transparent 68%);
-  mask-image:linear-gradient(to right,transparent 33%,#000 39%,#000 62%,transparent 68%);
-}
-.art-smoke {
-  -webkit-mask-image:linear-gradient(to right,#000 33%,transparent 39%,transparent 62%,#000 68%);
-  mask-image:linear-gradient(to right,#000 33%,transparent 39%,transparent 62%,#000 68%);
-  transform-origin:50% 85%;
-}
-.smoke-a { animation:smokeA 3.4s ease-in-out infinite alternate; }
-.smoke-b { opacity:.5; filter:blur(1.5px); animation:smokeB 4.6s ease-in-out infinite alternate; }
-.katana-mover.no-img { width:3px; background:linear-gradient(to bottom,#fff,rgba(255,255,255,.1)); }
+.k-wrap svg { display:block; width:100%; height:100%; overflow:visible; }
+:root[data-theme="bw"] .loader-text { opacity:0; }
 .loader-text {
   position:absolute; left:0; right:0; z-index:2; text-align:center; padding:0 18px;
   bottom:calc(env(safe-area-inset-bottom,0px) + 28px);
@@ -1183,25 +1171,6 @@ body:not(.revealed) .reveal-item { opacity:0; }
   to { filter:drop-shadow(0 0 26px rgba(255,40,50,.85)); }
 }
 @keyframes sgPulse { 0% { transform:scale(.7); opacity:.6; } 100% { transform:scale(1.3); opacity:0; } }
-@keyframes katanaRise {
-  from { transform:translate(-50%,80vh); transform:translate(-50%,80dvh); }
-  to { transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
-}
-@keyframes katanaFade { from { opacity:0; } to { opacity:1; } }
-@keyframes smokeA {
-  0% { transform:translate(-5px,3px) skewX(-2.5deg) scale(1,1); }
-  50% { transform:translate(3px,-6px) skewX(1.5deg) scale(1.01,1.015); }
-  100% { transform:translate(6px,-12px) skewX(3deg) scale(1.02,1.03); }
-}
-@keyframes smokeB {
-  0% { transform:translate(7px,-4px) skewX(3deg) scale(1.02,1.01); }
-  50% { transform:translate(-4px,-10px) skewX(-2deg) scale(1,1.03); }
-  100% { transform:translate(-8px,-16px) skewX(-3.5deg) scale(1.03,1.04); }
-}
-@keyframes katanaBeam {
-  from { transform:translateX(-50%) scaleY(.2); }
-  to { transform:translateX(-50%) scaleY(.95); }
-}
 
 @media(max-width:700px) {
   main { padding:27px 13px 45px; }
@@ -1217,9 +1186,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 @media(prefers-reduced-motion:reduce) {
   :root { transition:none; }
   .bg-layer,.peak-art,.modal-backdrop,.modal-box,#loadingScreen { transition-duration:.01ms; }
-  .katana-mover { animation:none; opacity:1; transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
-  .katana-beam { animation:none; transform:translateX(-50%) scaleY(.95); }
-  .art-smoke,.sg-open,.sg-spin,.sg-eye,.sg-ring,.cake-img,.cake-fallback,.sparkle,.loader-clock { animation:none; }
+  .sg-open,.sg-spin,.sg-eye,.sg-ring,.cake-img,.cake-fallback,.sparkle,.loader-clock { animation:none; }
   .sg-loading i { animation:none; opacity:1; }
   .ring-fg { animation:none; stroke-dashoffset:0; }
   .sg-ring { display:none; }
@@ -1235,18 +1202,88 @@ body:not(.revealed) .reveal-item { opacity:0; }
 <body>
 <div id="loadingScreen" role="status" aria-live="polite">
   <div class="loader-clock" id="loaderClock" aria-hidden="true"></div>
-  <div class="loader-variant v-bw">
-  <div class="katana-stage" aria-hidden="true">
-    <div class="katana-beam"></div>
-    <div class="katana-mover" id="katanaMover">
-      <div class="katana-art">
-        <div class="art-layer art-sword"><img src="/assets/katana.png" alt="" decoding="async"
-          onerror="this.style.display='none';document.getElementById('katanaMover').classList.add('no-img')"></div>
-        <div class="art-layer art-smoke smoke-a"><img src="/assets/katana.png" alt="" decoding="async"></div>
-        <div class="art-layer art-smoke smoke-b"><img src="/assets/katana.png" alt="" decoding="async"></div>
-      </div>
+  <div class="loader-variant v-bw" aria-hidden="true">
+    <div class="k-half k-top" id="kTop"></div>
+    <div class="k-half k-bot" id="kBot"></div>
+    <canvas id="kSmoke"></canvas>
+    <div class="k-glow" id="kGlow"></div>
+    <div class="k-wrap" id="kWrap">
+      <svg viewBox="0 0 100 870" preserveAspectRatio="xMidYMid meet" focusable="false">
+        <defs>
+          <linearGradient id="kBladeG" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#8d949b"/><stop offset=".22" stop-color="#f4f6f8"/><stop offset=".48" stop-color="#7b8188"/>
+            <stop offset=".52" stop-color="#dde1e5"/><stop offset=".78" stop-color="#9aa0a6"/><stop offset="1" stop-color="#4a4e53"/>
+          </linearGradient>
+          <linearGradient id="kLacquer" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#020202"/><stop offset=".28" stop-color="#26262a"/><stop offset=".5" stop-color="#0b0b0c"/>
+            <stop offset=".8" stop-color="#151517"/><stop offset="1" stop-color="#000"/>
+          </linearGradient>
+          <linearGradient id="kMetal" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#151618"/><stop offset=".3" stop-color="#7a7f85"/><stop offset=".55" stop-color="#2a2c2f"/>
+            <stop offset=".78" stop-color="#8d9399"/><stop offset="1" stop-color="#101113"/>
+          </linearGradient>
+          <linearGradient id="kGloss" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="kEnergyG" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stop-color="#ff4a52" stop-opacity="0"/><stop offset=".3" stop-color="#ff4a52" stop-opacity=".95"/>
+            <stop offset=".5" stop-color="#ff4a52" stop-opacity=".5"/><stop offset="1" stop-color="#ff4a52" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="kShineG" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient>
+          <pattern id="kIto" width="16" height="20" patternUnits="userSpaceOnUse">
+            <rect width="16" height="20" fill="#0c0c0d"/>
+            <path d="M0 0L8 10L16 0M0 20L8 10L16 20" fill="none" stroke="#3b3b3f" stroke-width="1.1"/>
+            <circle cx="8" cy="10" r=".9" fill="#7d0f16"/>
+          </pattern>
+          <clipPath id="kClipBlade"><path d="M41 582V130Q41 70 56 20L59 34V582Z"/></clipPath>
+          <clipPath id="kClipSheath"><rect x="38" y="34" width="24" height="558" rx="7"/></clipPath>
+          <clipPath id="kClipHilt">
+            <rect x="40" y="578" width="20" height="16"/><rect x="21" y="594" width="58" height="14" rx="7"/>
+            <rect x="41" y="606" width="18" height="12"/><rect x="42" y="608" width="16" height="232" rx="3"/>
+            <rect x="40" y="838" width="20" height="16" rx="5"/>
+          </clipPath>
+        </defs>
+        <g id="kBody">
+          <path d="M41 582V130Q41 70 56 20L59 34V582Z" fill="url(#kBladeG)"/>
+          <g clip-path="url(#kClipBlade)">
+            <path d="M50 582V70" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width=".8"/>
+            <path d="M45 578q3 -10 0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20t0 -20" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/>
+            <rect id="kLitB" x="20" y="900" width="60" height="0" fill="#d81e2a" opacity="0"/>
+            <rect id="kEnB" x="20" y="900" width="60" height="150" fill="url(#kEnergyG)" opacity="0"/>
+            <rect id="kShine" x="20" y="700" width="60" height="160" fill="url(#kShineG)" opacity="0"/>
+          </g>
+          <g id="kEdge" opacity="0">
+            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#ff2a35" stroke-opacity=".35" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M41 582V130Q41 70 56 20" fill="none" stroke="#ff5a62" stroke-width="1.1" stroke-linecap="round"/>
+          </g>
+          <path id="kTip" d="M57 6L58.4 20.6L73 22L58.4 23.4L57 38L55.6 23.4L41 22L55.6 20.6Z" fill="#fff" opacity="0"/>
+          <rect x="40" y="578" width="20" height="16" fill="url(#kMetal)"/>
+          <rect x="21" y="594" width="58" height="14" rx="7" fill="url(#kMetal)" stroke="#7d0f16" stroke-width=".8"/>
+          <rect x="41" y="606" width="18" height="12" fill="url(#kMetal)"/>
+          <rect x="42" y="608" width="16" height="232" rx="3" fill="url(#kIto)" stroke="#fff" stroke-opacity=".08"/>
+          <rect x="40" y="838" width="20" height="16" rx="5" fill="url(#kMetal)"/>
+          <g clip-path="url(#kClipHilt)">
+            <rect id="kLitH" x="20" y="900" width="60" height="0" fill="#d81e2a" opacity="0"/>
+            <rect id="kEnH" x="20" y="900" width="60" height="150" fill="url(#kEnergyG)" opacity="0"/>
+          </g>
+        </g>
+        <g id="kSaya">
+          <rect x="38" y="34" width="24" height="558" rx="7" fill="url(#kLacquer)"/>
+          <rect x="42.5" y="60" width="2" height="500" rx="1" fill="url(#kGloss)" opacity=".5"/>
+          <rect x="58.2" y="60" width=".8" height="500" fill="#7d0f16" opacity=".7"/>
+          <rect x="37" y="28" width="26" height="18" rx="7" fill="url(#kMetal)"/>
+          <rect x="36.5" y="566" width="27" height="28" rx="3" fill="url(#kMetal)"/>
+          <rect x="61" y="500" width="7" height="30" rx="3" fill="#0d0d0e" stroke="#7d0f16" stroke-width=".8"/>
+          <g clip-path="url(#kClipSheath)">
+            <rect id="kLitS" x="20" y="900" width="60" height="0" fill="#d81e2a" opacity="0"/>
+            <rect id="kEnS" x="20" y="900" width="60" height="150" fill="url(#kEnergyG)" opacity="0"/>
+          </g>
+        </g>
+      </svg>
     </div>
-  </div>
+    <canvas id="kFx"></canvas>
   </div>
   <div class="loader-variant v-kaoruko" aria-hidden="true">
     <div class="cake-stage">
@@ -1451,7 +1488,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 
 <script>
 const DASH = "\u2014";
-const LOADER_MS = 2800; /* keep in sync with the 2.8s loader animations in the CSS */
+const LOADER_MS = 2800; /* keep in sync with the 2.8s loader animations in the CSS (cake / Sharingan loaders) */
 const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 const rankNames = [
   "Unranked",
@@ -2301,9 +2338,340 @@ function renderSkills(skills,data) {
   updateRewards(data);
 }
 
-/* ---------- Loading: the dashboard is revealed only when BOTH the Katana
-   animation has reached the top AND the first stats request has finished. ---------- */
+/* ===== Katana awakening loader (Black & White theme only) =====
+   One master clock drives the whole sequence:
+     0.0s  black screen
+     0.3s  white smoke with red accents drifts in
+     1.0s  katana (sheathed, vertical) fades into the centre
+     1.8s  red energy runs from the handle up to the tip
+     2.8s  the saya (sheath) slides off, the blade is revealed, red energy chases it up
+     3.4s  metallic shine sweeps along the blade, a soft glint at the tip
+     4.4s  intro finished -> waits (idle) until the page and the first stats request are ready
+     then  horizontal slash -> the slash dissolves into glowing particles, the black screen
+           parts along the cut and the website is revealed underneath.
+   Reduced motion: a static, fully drawn katana is shown briefly, then the loader fades out. */
+const katana=(function() {
+  const none={active:false,introDone:Promise.resolve(),finish:function(cb) { if(cb) cb(); return Promise.resolve(); }};
+  if(currentTheme()!=="bw") return none;
+
+  const $=function(id) { return document.getElementById(id); };
+  const loader=$("loadingScreen"),wrap=$("kWrap"),glow=$("kGlow"),smokeCv=$("kSmoke"),fxCv=$("kFx"),
+    topHalf=$("kTop"),botHalf=$("kBot"),sayaG=$("kSaya"),bodyG=$("kBody"),
+    litH=$("kLitH"),enH=$("kEnH"),litS=$("kLitS"),enS=$("kEnS"),litB=$("kLitB"),enB=$("kEnB"),
+    shineR=$("kShine"),edge=$("kEdge"),tip=$("kTip");
+  const text=loader?loader.querySelector(".loader-text"):null;
+  if(!loader||!wrap||!glow||!smokeCv||!fxCv||!topHalf||!botHalf||!sayaG||!bodyG||!litH||!enH||!litS||!enS||!litB||!enB||!shineR||!edge||!tip) return none;
+  const sx=smokeCv.getContext("2d"),fx=fxCv.getContext("2d");
+  if(!sx||!fx) return none;
+
+  const FADE_IN=1000,ENERGY=1800,UNSHEATH=2800,SHINE=3350,INTRO_END=4400;
+  const SLASH_MS=260,SLASH_LAG=130,OPEN_AT=260,OPEN_MS=760;
+  let W=0,H=0,smW=0,smH=0;
+  let t0=null,last=0,raf=0,stopped=false,failed=false,staticMode=false;
+  let introReached=false,slashReq=false,slashT=null,revealed=false,burst=false,lastTail=0;
+  let onReveal=null,resolveIntro=null,resolveDone=null;
+  let puffs=[],parts=[],whiteSp=[],redSp=[],glowSp={};
+  const api={active:true,
+    introDone:new Promise(function(r) { resolveIntro=r; }),
+    finish:function(cb) {
+      onReveal=cb;
+      if(failed||staticMode) { if(!revealed) { revealed=true; if(cb) cb(); } return Promise.resolve(); }
+      slashReq=true;
+      return new Promise(function(r) { resolveDone=r; });
+    }};
+
+  /* ----- smoke sprites and puffs ----- */
+  function puffSprite(rgb,seed) {
+    const s=160,c=document.createElement("canvas");
+    c.width=s; c.height=s;
+    const x=c.getContext("2d");
+    let r=seed;
+    const rnd=function() { r=(r*16807)%2147483647; return r/2147483647; };
+    for(let i=0;i<9;i++) {
+      const bx=s/2+(rnd()-.5)*s*.46,by=s/2+(rnd()-.5)*s*.4,br=s*(.16+rnd()*.14);
+      const g=x.createRadialGradient(bx,by,0,bx,by,br);
+      g.addColorStop(0,"rgba("+rgb+",.42)");
+      g.addColorStop(.55,"rgba("+rgb+",.16)");
+      g.addColorStop(1,"rgba("+rgb+",0)");
+      x.fillStyle=g; x.fillRect(0,0,s,s);
+    }
+    return c;
+  }
+  function glowSprite(rgb) {
+    if(glowSp[rgb]) return glowSp[rgb];
+    const s=48,c=document.createElement("canvas");
+    c.width=s; c.height=s;
+    const x=c.getContext("2d"),g=x.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+    g.addColorStop(0,"rgba("+rgb+",1)");
+    g.addColorStop(.2,"rgba("+rgb+",.8)");
+    g.addColorStop(.5,"rgba("+rgb+",.22)");
+    g.addColorStop(1,"rgba("+rgb+",0)");
+    x.fillStyle=g; x.fillRect(0,0,s,s);
+    glowSp[rgb]=c;
+    return c;
+  }
+  function newPuff(initial) {
+    const red=Math.random()<.16,m=Math.max(smW,smH),list=red?redSp:whiteSp;
+    return {red:red,spr:list[(Math.random()*list.length)|0],
+      x:(.5+(Math.random()+Math.random()-1)*.62)*smW,
+      y:initial?smH*Math.random()*1.1:smH*(.6+Math.random()*.55),
+      size:m*(.38+Math.random()*.42),rot:Math.random()*6.28,rv:(Math.random()-.5)*.12,
+      vx:(Math.random()-.5)*smW*.035,vy:-smH*(.012+Math.random()*.03),
+      age:initial?Math.random()*10:0,life:9+Math.random()*7,ph:Math.random()*6.28,
+      a:(red?.12:.09)+Math.random()*.07};
+  }
+  function initPuffs() {
+    puffs=[];
+    const n=W<700?16:26;
+    for(let i=0;i<n;i++) puffs.push(newPuff(true));
+  }
+  function sizeCanvases() {
+    const dpr=Math.min(window.devicePixelRatio||1,1.5);
+    W=window.innerWidth; H=window.innerHeight;
+    fxCv.width=Math.round(W*dpr); fxCv.height=Math.round(H*dpr);
+    fx.setTransform(dpr,0,0,dpr,0,0);
+    smW=Math.max(2,Math.round(W*.5)); smH=Math.max(2,Math.round(H*.5)); /* smoke is soft, so half resolution is plenty */
+    smokeCv.width=smW; smokeCv.height=smH;
+  }
+  function drawSmoke(dt,inten,redBoost) {
+    sx.globalCompositeOperation="source-over";
+    sx.clearRect(0,0,smW,smH);
+    if(inten<.003) return;
+    sx.globalCompositeOperation="lighter";
+    for(let i=0;i<puffs.length;i++) {
+      let p=puffs[i];
+      p.age+=dt;
+      if(p.age>=p.life) { p=puffs[i]=newPuff(false); }
+      p.x+=(p.vx+Math.sin(p.age*.5+p.ph)*smW*.012)*dt;
+      p.y+=p.vy*dt;
+      p.rot+=p.rv*dt;
+      const k=p.age/p.life,alpha=p.a*Math.sin(Math.PI*k)*inten*(p.red?redBoost:1);
+      if(alpha<.003) continue;
+      const d=p.size*(.7+k*.6);
+      sx.globalAlpha=Math.min(alpha,.5);
+      sx.save();
+      sx.translate(p.x,p.y);
+      sx.rotate(p.rot);
+      sx.drawImage(p.spr,-d/2,-d/2,d,d);
+      sx.restore();
+    }
+    sx.globalAlpha=1;
+    sx.globalCompositeOperation="source-over";
+  }
+
+  /* ----- katana: everything here is a pure function of time t (ms) ----- */
+  function setLayer(lit,en,p,litA,enA) {
+    const hy=880-p*960; /* energy front: from below the handle to above the tip */
+    lit.setAttribute("y",hy.toFixed(1));
+    lit.setAttribute("height",Math.max(0,900-hy).toFixed(1));
+    lit.setAttribute("opacity",litA.toFixed(3));
+    en.setAttribute("y",(hy-30).toFixed(1));
+    en.setAttribute("opacity",enA.toFixed(3));
+  }
+  function updateKatana(t,gone) {
+    const ap=easeOut((t-FADE_IN)/900,3),vis=ap*(1-gone);
+    wrap.style.opacity=vis.toFixed(3);
+    wrap.style.transform="translate(-50%,calc(-50% + "+((1-ap)*14).toFixed(2)+"px))";
+    glow.style.opacity=(vis*.55).toFixed(3);
+    /* pass 1: handle -> tip over the sheathed sword */
+    const p1=easeInOut((t-ENERGY)/1100),env1=Math.sqrt(Math.sin(Math.PI*clamp01(p1)));
+    const decay=1-.8*clamp01((t-3300)/900);
+    setLayer(litH,enH,p1,.26*decay,.95*env1);
+    setLayer(litS,enS,p1,.26*decay,.95*env1);
+    /* unsheathing: the saya slides up and away, the sword settles slightly */
+    const sp=easeInOut((t-UNSHEATH)/1200);
+    sayaG.setAttribute("transform","translate(0 "+(-sp*640).toFixed(1)+")");
+    sayaG.setAttribute("opacity",(1-clamp01((sp-.78)/.22)).toFixed(3));
+    bodyG.setAttribute("transform","translate(0 "+(sp*8).toFixed(2)+")");
+    /* pass 2: red energy follows the blade as it is revealed, then settles to a soft edge glow */
+    const p2=easeInOut((t-UNSHEATH)/1100),env2=Math.sqrt(Math.sin(Math.PI*clamp01(p2)));
+    setLayer(litB,enB,p2,.30*(1-.7*clamp01((t-3900)/800)),.9*env2);
+    /* metallic shine sweep + tip glint */
+    const shp=easeInOut((t-SHINE)/1000);
+    shineR.setAttribute("y",(640-shp*810).toFixed(1));
+    shineR.setAttribute("opacity",(.9*Math.sin(Math.PI*clamp01(shp))).toFixed(3));
+    const edgeA=.9*clamp01((t-3300)/600)*(1-.5*clamp01((t-4000)/800))*(1+.06*Math.sin(t*.004));
+    edge.setAttribute("opacity",Math.min(1,edgeA).toFixed(3));
+    tip.setAttribute("opacity",(.75*Math.sin(Math.PI*clamp01((t-4000)/800))).toFixed(3));
+  }
+
+  /* ----- slash + particles (effects canvas, CSS pixel coordinates) ----- */
+  function headX(ms) { return -.12*W+1.24*W*easeOut(ms/SLASH_MS,2.4); }
+  function drawStreak(a,b,y,wmax,r,g,bl,alpha) {
+    if(b-a<2||alpha<=.003) return;
+    const N=32,up=[],dn=[];
+    for(let i=0;i<=N;i++) {
+      const p=i/N,x=a+(b-a)*p,pr=Math.pow(p,.7)*(1-Math.pow(p,8)),bow=-3*Math.sin(Math.PI*p);
+      up.push([x,y+bow-wmax*pr]);
+      dn.push([x,y+bow+wmax*pr]);
+    }
+    const col=r+","+g+","+bl,grad=fx.createLinearGradient(a,0,b,0);
+    grad.addColorStop(0,"rgba("+col+",0)");
+    grad.addColorStop(.7,"rgba("+col+","+(alpha*.8).toFixed(3)+")");
+    grad.addColorStop(1,"rgba("+col+","+alpha.toFixed(3)+")");
+    fx.fillStyle=grad;
+    fx.beginPath();
+    fx.moveTo(up[0][0],up[0][1]);
+    for(let i=1;i<=N;i++) fx.lineTo(up[i][0],up[i][1]);
+    for(let i=N;i>=0;i--) fx.lineTo(dn[i][0],dn[i][1]);
+    fx.closePath();
+    fx.fill();
+  }
+  function addParticle(x,y,vx,vy,life,size) {
+    if(parts.length>420) return;
+    const r=Math.random();
+    parts.push({x:x,y:y,vx:vx,vy:vy,age:0,life:life,size:size,
+      spr:glowSprite(r<.55?"255,238,232":(r<.88?"235,40,52":"170,14,24"))});
+  }
+  function burstKatana() {
+    const rc=wrap.getBoundingClientRect();
+    const n=W<700?45:70;
+    for(let i=0;i<n;i++) {
+      addParticle(rc.left+(Math.random()*1.8-.4)*rc.width,rc.top+Math.random()*rc.height,
+        (Math.random()-.5)*40,-(10+Math.random()*70),.9+Math.random()*.8,1.2+Math.random()*2.6);
+    }
+  }
+  function drawFx(st,dt) {
+    fx.clearRect(0,0,W,H);
+    const y=H/2,head=headX(st),tail=headX(st-SLASH_LAG),fade=1-clamp01((st-380)/400);
+    const total=W<700?110:200;
+    /* the streak dissolves into particles where its tail passes */
+    const from=Math.max(lastTail,0),to=Math.min(tail,W);
+    if(to>from) {
+      const n=Math.round((to-from)/W*total);
+      for(let i=0;i<n;i++) {
+        const dir=Math.random()<.5?-1:1;
+        addParticle(from+Math.random()*(to-from),y+(Math.random()-.5)*3,(Math.random()-.5)*40,
+          dir*(25+Math.random()*95),.9+Math.random()*1.0,1.2+Math.random()*2.8);
+      }
+    }
+    lastTail=tail;
+    if(head>0&&head<W) {
+      for(let i=0;i<2;i++) addParticle(head,y+(Math.random()-.5)*4,40+Math.random()*120,(Math.random()-.5)*90,.3+Math.random()*.4,1+Math.random()*1.4);
+    }
+    fx.globalCompositeOperation="lighter";
+    if(fade>0) {
+      const ce=Math.min(head,W);
+      if(ce>0&&st>40) {
+        const g=fx.createLinearGradient(0,0,ce,0);
+        g.addColorStop(0,"rgba(255,225,225,0)");
+        g.addColorStop(.08,"rgba(255,225,225,"+(.5*fade).toFixed(3)+")");
+        g.addColorStop(1,"rgba(255,225,225,"+(.5*fade).toFixed(3)+")");
+        fx.fillStyle=g;
+        fx.fillRect(0,y-.7,ce,1.4);
+      }
+      drawStreak(tail,head,y,16,200,18,32,.30*fade);
+      drawStreak(tail,head,y,8,230,40,50,.50*fade);
+      drawStreak(tail,head,y,4.2,255,236,236,.75*fade);
+      drawStreak(tail,head,y,1.8,255,255,255,fade);
+    }
+    const drag=Math.exp(-1.3*dt);
+    for(let i=parts.length-1;i>=0;i--) {
+      const p=parts[i];
+      p.age+=dt;
+      if(p.age>=p.life) { parts.splice(i,1); continue; }
+      p.vx*=drag; p.vy*=drag;
+      p.x+=p.vx*dt; p.y+=p.vy*dt;
+      fx.globalAlpha=Math.min(1,p.age*10)*Math.pow(1-p.age/p.life,1.3)*.95;
+      const d=p.size*7;
+      fx.drawImage(p.spr,p.x-d/2,p.y-d/2,d,d);
+    }
+    fx.globalAlpha=1;
+    fx.globalCompositeOperation="source-over";
+  }
+
+  /* ----- timeline ----- */
+  function shutDown() {
+    stopped=true;
+    cancelAnimationFrame(raf);
+    window.removeEventListener("resize",onResize);
+    smokeCv.style.display="none";
+    fxCv.style.display="none";
+    topHalf.style.display="none";
+    botHalf.style.display="none";
+  }
+  function fail() {
+    if(failed) return;
+    failed=true;
+    shutDown();
+    if(resolveIntro) resolveIntro();
+    if(slashReq) {
+      if(!revealed) { revealed=true; if(onReveal) onReveal(); }
+      if(resolveDone) resolveDone();
+    }
+  }
+  function frame(now) {
+    if(stopped) return;
+    try {
+      if(t0===null) { t0=now; last=now; }
+      const t=now-t0,dt=Math.min(.05,Math.max(.001,(now-last)/1000));
+      last=now;
+      if(!introReached&&t>=INTRO_END) { introReached=true; resolveIntro(); }
+      if(slashReq&&slashT===null&&introReached) slashT=t;
+      const st=slashT===null?-1:t-slashT;
+      let smokeK=1,gone=0;
+      if(st>=0) { smokeK=1-clamp01(st/450); gone=easeIn((st-120)/260,2); }
+      drawSmoke(dt,easeOut((t-300)/1400,2)*smokeK*1.2,1+1.6*Math.sin(Math.PI*clamp01((t-1700)/2400)));
+      updateKatana(t,gone);
+      if(text) text.style.opacity=(easeOut((t-1300)/700,2)*(1-clamp01(st/300))).toFixed(3);
+      if(st>=0) {
+        if(st>=130&&!burst) { burst=true; burstKatana(); }
+        if(st>=OPEN_AT) {
+          if(!revealed) { revealed=true; if(onReveal) onReveal(); }
+          const oh=easeInOut((st-OPEN_AT)/OPEN_MS);
+          topHalf.style.transform="translate3d(0,"+(-oh*101).toFixed(3)+"%,0)";
+          botHalf.style.transform="translate3d(0,"+(oh*101).toFixed(3)+"%,0)";
+          if(st>=OPEN_AT+OPEN_MS) loader.style.pointerEvents="none";
+        }
+        drawFx(st,dt);
+        if((st>1100&&parts.length===0)||st>3200) {
+          shutDown();
+          if(resolveDone) resolveDone();
+          return;
+        }
+      }
+      raf=requestAnimationFrame(frame);
+    } catch (err) {
+      fail();
+    }
+  }
+  function onResize() {
+    sizeCanvases();
+    initPuffs();
+  }
+
+  try {
+    sizeCanvases();
+    for(let i=0;i<3;i++) whiteSp.push(puffSprite("236,236,240",1234+i*977));
+    for(let i=0;i<2;i++) redSp.push(puffSprite("190,24,36",4321+i*613));
+    if(reduceMotion) {
+      /* static, fully drawn katana (saya removed, blade lit softly) and no canvas work */
+      staticMode=true;
+      updateKatana(6000,0);
+      if(text) text.style.opacity="1";
+      setTimeout(function() { resolveIntro(); },700);
+    } else {
+      initPuffs();
+      window.addEventListener("resize",onResize);
+      raf=requestAnimationFrame(frame);
+      setTimeout(function() { if(resolveIntro) resolveIntro(); },INTRO_END+3000); /* safety net */
+    }
+  } catch (err) {
+    fail();
+  }
+  return api;
+})();
+
+/* ---------- Loading: the dashboard is revealed only when BOTH the loader intro has
+   finished AND the first stats request has finished. The Black & White loader additionally
+   waits for the window "load" event, then plays the slash that reveals the site. ---------- */
+const pageReady=new Promise(resolve=>{
+  if(document.readyState==="complete") { resolve(); return; }
+  window.addEventListener("load",()=>resolve(),{once:true});
+  setTimeout(resolve,8000); /* never wait forever for a slow image */
+});
 const loaderFinished=new Promise(resolve=>{
+  if(katana.active) { katana.introDone.then(resolve); return; }
   const clock=document.getElementById("loaderClock");
   if(!clock) { resolve(); return; }
   if(reduceMotion) { setTimeout(resolve,700); return; }
@@ -2318,7 +2686,12 @@ async function finishInitialLoading() {
   initialLoadFinished=true;
   await loaderFinished;
   const loader=document.getElementById("loadingScreen");
-  document.body.classList.add("revealed");
+  if(katana.active) {
+    await pageReady;
+    await katana.finish(()=>{ document.body.classList.add("revealed"); });
+  } else {
+    document.body.classList.add("revealed");
+  }
   if(loader) {
     loader.classList.add("loader-hidden");
     loader.setAttribute("aria-hidden","true");
