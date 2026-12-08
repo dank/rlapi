@@ -22,6 +22,7 @@ import (
 	"github.com/dank/rlapi"
 )
 
+log.Printf("RL_PLAYER_ID set: %v", os.Getenv("RL_PLAYER_ID") != "")
 var rankPlayerID = os.Getenv("RL_PLAYER_ID")
 
 func trackerURL() string {
