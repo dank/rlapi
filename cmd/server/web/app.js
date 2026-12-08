@@ -63,14 +63,8 @@ function updatePicker() {
   const more=document.getElementById("pickMore");
   if(more) more.hidden=allUnlocked();
 }
-function loadThemeAssets(theme) {
-  document.querySelectorAll("[data-theme-asset]").forEach(img=>{
-    if(img.dataset.themeAsset===theme&&!img.hasAttribute("src")) img.src=img.dataset.src;
-  });
-}
 function applyTheme(name) {
   const next=SECRET_THEMES.indexOf(name)>=0 && isUnlocked(name) ? name : "bw";
-  loadThemeAssets(next);
   document.documentElement.setAttribute("data-theme",next);
   sessionSet(SESSION_THEME_KEY,next);
   const meta=document.querySelector('meta[name="theme-color"]');
@@ -385,6 +379,7 @@ async function playScroll(onPeak) {
 
 /* ===== Kaoruko: pink ribbon circles the cake, then wipes into the site ===== */
 const fxCake=new Image();
+fxCake.src="/assets/loader-cake.png";
 const RB_HEAD=1600,RB_RETRACT=2050,RB_EXPAND=2700,RB_DUR=3500,RB_SPLIT=.6;
 function ribbonGeom(w,h) {
   const m=Math.min(w,h);
@@ -486,8 +481,6 @@ function playRibbon(onPeak) { return runFx(renderRibbon,RB_EXPAND,RB_DUR,onPeak)
 let fxBusy=false;
 function switchTheme(name) {
   if(name===currentTheme()||fxBusy) return;
-  loadThemeAssets(name);
-  if(name==="kaoruko"&&!fxCake.hasAttribute("src")) fxCake.src="/assets/loader-cake.png";
   if(reduceMotion || SECRET_THEMES.indexOf(name)<0) { applyTheme(name); return; }
   fxBusy=true;
   const effect=name==="naruto"?playScroll:playRibbon;

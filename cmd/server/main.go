@@ -185,12 +185,7 @@ func (a *App) sharedStats(ctx context.Context) (*statsSnapshot, bool, error) {
 		}
 		c.mu.Unlock()
 		select {
-		case <-ctx.Done():
-			c.mu.Lock()
-			snapshot := c.snapshot
-			c.mu.Unlock()
-			if snapshot != nil { return snapshot, true, nil }
-			return nil, false, ctx.Err()
+		case <-ctx.Done(): return nil, false, ctx.Err()
 		case <-wait:
 		}
 	}
@@ -227,18 +222,7 @@ type HistoricalPeak struct {
 	FirstRecordedAt string  `json:"first_recorded_at"`
 }
 
-var bridgeClient = &http.Client{
-	Timeout: 20 * time.Second,
-	CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse },
-}
-
-func readBridgeBody(r io.Reader) ([]byte, error) {
-	const limit = 1 << 20
-	data, err := io.ReadAll(io.LimitReader(r, limit+1))
-	if err != nil { return nil, err }
-	if len(data) > limit { return nil, fmt.Errorf("bridge response exceeds size limit") }
-	return data, nil
-}
+var bridgeClient = &http.Client{Timeout: 20 * time.Second}
 
 func bridge(method, token string) ([]byte, error) {
 	endpoint := os.Getenv("AUTH_BRIDGE_URL")
@@ -272,7 +256,7 @@ func bridge(method, token string) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 
-	data, err := readBridgeBody(resp.Body)
+	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -326,12 +310,12 @@ func peakBridge(method, playerID string, payload interface{}) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 
-	data, err := readBridgeBody(resp.Body)
+	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("peak bridge returned HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("peak bridge returned HTTP %d: %s", resp.StatusCode, string(data))
 	}
 	return data, nil
 }
@@ -569,81 +553,17 @@ func (a *App) maintainAuth() {
 	}
 }
 
-// A bounded global failure budget protects admin credentials even behind proxies.
-var adminFailures = newUnlockLimiter()
-
 func adminOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		ip := clientIP(r)
 		expected := os.Getenv("WEBADMIN_PASSWORD")
 		_, password, ok := r.BasicAuth()
-		want := sha256.Sum256([]byte(expected))
-		got := sha256.Sum256([]byte(password))
-		valid := expected != "" && ok && subtle.ConstantTimeCompare(want[:], got[:]) == 1
-		if !valid {
-			if wait := adminFailures.wait(ip, time.Now()); wait > 0 {
-				w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-				http.Error(w, "Too many attempts", http.StatusTooManyRequests)
-				return
-			}
-			adminFailures.fail(ip, time.Now())
+		if expected == "" || !ok || password != expected {
 			w.Header().Set("WWW-Authenticate", `Basic realm="Rocket League API"`)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
-		// Reject cross-site browser requests to state-changing admin endpoints.
-		if r.URL.Path != "/auth/status" && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-			http.Error(w, "Forbidden", http.StatusForbidden)
-			return
-		}
-		adminFailures.reset(ip)
 		next(w, r)
 	}
-}
-
-// Rate-limit expensive public endpoints globally and per verified client.
-// A fixed window bounds memory and ensures cache hits remain inexpensive.
-type requestBudget struct {
-	mu sync.Mutex
-	start time.Time
-	total int
-	clients map[string]int
-}
-
-func (b *requestBudget) allow(ip string, now time.Time) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.start.IsZero() || now.Sub(b.start) >= time.Minute {
-		b.start = now
-		b.total = 0
-		b.clients = make(map[string]int)
-	}
-	if b.total >= 600 || (os.Getenv("TRUSTED_PROXY_CIDRS") != "" && b.clients[ip] >= 120) { return false }
-	b.total++
-	b.clients[ip]++
-	return true
-}
-
-func protectHTTP(next http.Handler) http.Handler {
-	budget := &requestBudget{}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		// Existing theme SVGs, inline boot scripts and styles need inline support.
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.steamstatic.com https://cdn.jsdelivr.net; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-		switch r.URL.Path {
-		case "/get-skills", "/get-rank", "/player-profile":
-			if !budget.allow(clientIP(r), time.Now()) {
-				w.Header().Set("Retry-After", "60")
-				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error":"Too many requests"})
-				return
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value interface{}) {
@@ -748,24 +668,15 @@ func (l *unlockLimiter) reset(ip string) {
 // Those headers can be spoofed when the app is reached directly, which is why
 // the limiter also has a global cap.
 func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil { host = r.RemoteAddr }
-	peer := net.ParseIP(host)
-	trusted := func(ip net.IP) bool {
-		if ip == nil { return false }
-		for _, raw := range strings.Split(os.Getenv("TRUSTED_PROXY_CIDRS"), ",") {
-			_, block, err := net.ParseCIDR(strings.TrimSpace(raw))
-			if err == nil && block.Contains(ip) { return true }
-		}
-		return false
+	if v := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); v != "" {
+		return v
 	}
-	if !trusted(peer) { return host }
-	// Walk right-to-left, dropping only explicitly trusted proxy hops.
-	hops := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-	for n := len(hops)-1; n >= 0; n-- {
-		ip := net.ParseIP(strings.TrimSpace(hops[n]))
-		if ip == nil { return host }
-		if !trusted(ip) { return ip.String() }
+	if v := r.Header.Get("X-Forwarded-For"); v != "" {
+		return strings.TrimSpace(strings.Split(v, ",")[0])
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
 	}
 	return host
 }
@@ -935,7 +846,6 @@ func main() {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The CSS and JS can be cached independently from the dynamic HTML.
 		w.Header().Set("Cache-Control", "public, max-age=3600")
-		if r.URL.Path != "/style.css" && r.URL.Path != "/app.js" { http.NotFound(w, r); return }
 		staticHandler.ServeHTTP(w, r)
 	})))
 
@@ -961,15 +871,14 @@ func main() {
 		_, _ = io.WriteString(w, strings.ReplaceAll(versionedHTML, "{{TRACKER_URL}}", trackerURL()))
 	}
 
-	mux.HandleFunc("GET /{$}", dashboardHandler)
+	mux.HandleFunc("GET /", dashboardHandler)
 	mux.HandleFunc("GET /stats", dashboardHandler)
 	mux.HandleFunc("GET /player-profile", playerProfileHandler)
 
-	mux.Handle("GET /badges/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/") { http.NotFound(w, r); return }
-		w.Header().Set("Cache-Control", "public, max-age=86400")
-		http.StripPrefix("/badges/", http.FileServer(http.Dir("./badge"))).ServeHTTP(w, r)
-	}))
+	mux.Handle("GET /badges/", http.StripPrefix(
+		"/badges/",
+		http.FileServer(http.Dir("./badge")),
+	))
 
 	// Theme artwork (katana, backgrounds, peak-card decorations).
 	mux.Handle("GET /assets/", assetsHandler())
@@ -1061,9 +970,7 @@ func main() {
 	}))
 
 	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-		defer cancel()
-		snapshot, stale, err := app.sharedStats(ctx)
+		snapshot, stale, err := app.sharedStats(r.Context())
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Player statistics temporarily unavailable"})
 			return
@@ -1079,9 +986,7 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /get-rank", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
-		defer cancel()
-		snapshot, stale, err := app.sharedStats(ctx)
+		snapshot, stale, err := app.sharedStats(r.Context())
 		if err != nil {
 			writeText(w, http.StatusServiceUnavailable, "Rank unavailable: statistics temporarily unavailable")
 			return
@@ -1113,14 +1018,5 @@ func main() {
 		port = "8080"
 	}
 	log.Printf("Rocket League API listening on port %s", port)
-	server := &http.Server{
-		Addr: ":"+port,
-		Handler: protectHTTP(mux),
-		ReadHeaderTimeout: 5*time.Second,
-		ReadTimeout: 15*time.Second,
-		WriteTimeout: 45*time.Second,
-		IdleTimeout: 60*time.Second,
-		MaxHeaderBytes: 32 << 10,
-	}
-	log.Fatal(server.ListenAndServe())
+	log.Fatal(http.ListenAndServe(":"+port, mux))
 }
