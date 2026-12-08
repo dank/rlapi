@@ -858,21 +858,28 @@ const katana=(function() {
   const $=id=>document.getElementById(id);
   const loader=$("loadingScreen"),wrap=$("kWrap");
   if(!loader||!wrap) return none;
-  const duration=2600;
-  loader.style.background="#050506";
+  const duration=3000;
+  loader.style.background="radial-gradient(ellipse at 50% 46%,#170a28 0%,#08050e 42%,#030304 80%)";
   ["kTop","kBot","kSmoke","kFx","kSaya","kGlint","kTip","kGlow","kShine"].forEach(id=>{
     const el=$(id);if(el)el.style.display="none";
   });
   const edge=$("kEdge");
-  if(edge)edge.setAttribute("opacity",".85");
+  if(edge){
+    edge.setAttribute("opacity","1");
+    const colors=["#6200EA","#8B00FF","#A020FF","#E9C7FF","#A020FF"];
+    edge.querySelectorAll("path").forEach((p,i)=>{
+      p.setAttribute("stroke",colors[i%colors.length]);
+      p.setAttribute("stroke-opacity",i===3?"1":i===0?".38":".72");
+    });
+  }
   const light=$("kLitB");
-  if(light){light.setAttribute("y","20");light.setAttribute("height","562");light.setAttribute("opacity",".28");}
+  if(light){light.setAttribute("y","20");light.setAttribute("height","562");light.setAttribute("opacity",".22");light.setAttribute("fill","#A020FF");}
 
   // Both sword layers have the same fixed dimensions. Only the width of
   // the bright layer's HTML viewport changes; no SVG mask/filter animation.
   const stage=document.createElement("div");
   Object.assign(stage.style,{position:"absolute",left:"50%",top:"46%",transform:"translate(-50%,-50%)",
-    width:"min(82vw,460px)",height:"64px",pointerEvents:"none",zIndex:"3"});
+    width:"min(82vw,460px)",height:"96px",pointerEvents:"none",zIndex:"3"});
   const dark=wrap.cloneNode(true);
   const ids=new Map();
   [dark,...dark.querySelectorAll("[id]")].forEach(el=>{
@@ -888,27 +895,67 @@ const katana=(function() {
   });
   const brightViewport=document.createElement("div");
   Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
-  stage.appendChild(dark);stage.appendChild(brightViewport);
+  const halo=document.createElement("div");
+  Object.assign(halo.style,{position:"absolute",inset:"-44px -12px",background:"radial-gradient(ellipse,rgba(145,0,255,.30),transparent 68%)",opacity:"0",pointerEvents:"none"});
+  stage.appendChild(halo);stage.appendChild(dark);stage.appendChild(brightViewport);
   loader.appendChild(stage);brightViewport.appendChild(wrap);
   function layout(){
     const length=stage.clientWidth;
     for(const el of [dark,wrap]){
-      Object.assign(el.style,{left:(length/2)+"px",top:"32px",height:length+"px",width:(length*100/870)+"px",
+      Object.assign(el.style,{left:(length/2)+"px",top:"48px",height:length+"px",width:(length*100/870)+"px",
         transformOrigin:"50% 50%",transform:"translate(-50%,-50%) rotate(90deg)",opacity:"1",display:"block"});
     }
   }
   layout();
   dark.style.filter="brightness(.16) saturate(0)";
-  wrap.style.filter="brightness(1.35) saturate(1.6)";
+  wrap.style.filter="brightness(1.3) saturate(1.45) drop-shadow(0 0 4px #A020FF) drop-shadow(0 0 9px rgba(98,0,234,.7))";
   const label=loader.querySelector(".loader-text");
-  if(label)Object.assign(label.style,{top:"calc(46% + 48px)",bottom:"auto",opacity:"1"});
+  const meter=document.createElement("div");
+  meter.textContent="0%";
+  Object.assign(meter.style,{color:"#E9C7FF",fontSize:"23px",fontWeight:"600",fontVariantNumeric:"tabular-nums",letterSpacing:".06em",marginBottom:"8px"});
+  const caption=document.createElement("div");
+  caption.textContent="LOADING";
+  Object.assign(caption.style,{color:"#A99BB8",fontSize:"10px",letterSpacing:".42em",paddingLeft:".42em"});
+  if(label){
+    label.replaceChildren(meter,caption);
+    Object.assign(label.style,{top:"calc(46% + 61px)",bottom:"auto",opacity:"1",zIndex:"5"});
+  }
+  // Sparse, lightweight energy motes and short arcs around the charging edge.
+  const fx=document.createElement("div");
+  Object.assign(fx.style,{position:"absolute",inset:"0",overflow:"visible",pointerEvents:"none",zIndex:"4"});
+  stage.appendChild(fx);
+  const motions=[];
+  for(let i=0;i<10;i++){
+    const dot=document.createElement("i");
+    const size=1+i%3;
+    Object.assign(dot.style,{position:"absolute",left:(8+(i*29)%85)+"%",top:(20+(i*37)%65)+"%",width:size+"px",height:size+"px",borderRadius:"50%",background:"#D8A4FF",boxShadow:"0 0 7px #A020FF",opacity:"0"});
+    fx.appendChild(dot);
+    if(!reduceMotion&&dot.animate)motions.push(dot.animate([
+      {transform:"translateY(8px)",opacity:0},{opacity:.6,offset:.45},{transform:"translateY(-22px)",opacity:0}
+    ],{duration:1200+i%4*280,delay:i*135,iterations:Infinity}));
+  }
+  const arc=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  arc.setAttribute("viewBox","0 0 40 32");
+  Object.assign(arc.style,{position:"absolute",top:"32px",width:"40px",height:"32px",overflow:"visible",transform:"translateX(-50%)",opacity:"0",filter:"drop-shadow(0 0 4px #A020FF)"});
+  const bolt=document.createElementNS(arc.namespaceURI,"path");
+  bolt.setAttribute("fill","none");bolt.setAttribute("stroke","#E9C7FF");bolt.setAttribute("stroke-width","1.2");
+  arc.appendChild(bolt);fx.appendChild(arc);
+  let progress=0;
   // The blade's colour fill is a stationary loading indicator, including
   // in reduced-motion mode; no sword movement, flash, or particle effects.
   let raf=0,start=null,finished=false;
   let resolveIntro;
   const introDone=new Promise(resolve=>{resolveIntro=resolve;});
   function paint(p){
-    brightViewport.style.width=(stage.clientWidth*p)+"px";
+    progress=p;
+    const width=stage.clientWidth;
+    brightViewport.style.width=(width*p)+"px";
+    halo.style.opacity=String(.18+.82*p);
+    meter.textContent=Math.min(99,Math.floor(p*100))+"%";
+    arc.style.left=(width*p)+"px";
+    const tick=Math.floor(p*35);
+    bolt.setAttribute("d","M2 19 L"+(10+tick%5)+" 14 L16 21 L"+(23+tick%4)+" 8 L31 17 L38 12");
+    arc.style.opacity=!reduceMotion&&p>.12&&p<.98&&tick%4!==0?".85":"0";
   }
   function done(){
     if(finished)return;
@@ -924,7 +971,7 @@ const katana=(function() {
   }
   function resize(){
     layout();
-    if(finished)paint(1);
+    paint(progress);
   }
   window.addEventListener("resize",resize);
   paint(0);
@@ -933,6 +980,18 @@ const katana=(function() {
   return {active:true,introDone,async finish(cb){
     await introDone;
     window.removeEventListener("resize",resize);
+    meter.textContent="100%";
+    caption.textContent="READY";
+    arc.style.opacity="0";
+    motions.forEach(a=>a.cancel());
+    if(!reduceMotion&&halo.animate){
+      const pulse=halo.animate([
+        {transform:"scale(1)",opacity:.9},
+        {transform:"scale(1.35)",opacity:1,offset:.3},
+        {transform:"scale(1.75)",opacity:0}
+      ],{duration:380,easing:"ease-out",fill:"forwards"});
+      await Promise.race([pulse.finished.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,450))]);
+    }
     if(cb)cb();
   }};
 })();
