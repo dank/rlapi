@@ -524,3 +524,11 @@ body:not(.revealed) .reveal-item { opacity:0; }
 :root[data-theme="kaoruko"] .subtitle,
 :root[data-theme="kaoruko"] footer,
 :root[data-theme="kaoruko"] .section-heading h2 { text-shadow:0 1px 4px #190b13,0 0 9px #190b13; }
+
+/* Live status is independent of the selected theme. */
+.twitch-live { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 15px; border:1px solid #e94e60; border-radius:10px; background:#761c2a; color:#fff; font-size:12px; font-weight:850; letter-spacing:.09em; text-decoration:none; }
+.twitch-live:hover { background:#942638; }
+.twitch-live:focus-visible { outline:2px solid #ff808c; outline-offset:3px; }
+.twitch-live-dot { width:9px; height:9px; border-radius:50%; background:#ff6678; box-shadow:0 0 9px #ff6678; animation:twitchLivePulse 1.6s ease-in-out infinite; }
+@keyframes twitchLivePulse { 0%,100% { opacity:1; box-shadow:0 0 10px #ff6678; } 50% { opacity:.38; box-shadow:0 0 2px #ff6678; } }
+@media(prefers-reduced-motion:reduce) { .twitch-live-dot { animation:none; } }
