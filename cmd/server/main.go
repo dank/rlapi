@@ -653,6 +653,14 @@ const dashboardHTML = `<!DOCTYPE html>
 <meta name="theme-color" content="#050505">
 <title>Rocket League Stats</title>
 <script>
+window.cakeFallback=function(img){
+  var list=["/assets/loader-cake.webp","/assets/loader-cake.jpeg","/assets/loader-cake.jpg","/assets/loader-cake.JPG","/assets/loader-cake.JPEG"];
+  var n=+(img.dataset.n||0);
+  if(n<list.length){ img.dataset.n=n+1; img.src=list[n]; if(n>=1) img.classList.add("photo"); }
+  else { img.onerror=null; img.style.display="none"; var f=img.parentNode.querySelector(".cake-fallback"); if(f) f.style.display="block"; }
+};
+</script>
+<script>
 /* Apply the saved theme before first paint so there is no flash. */
 (function(){
   var t="bw";
@@ -972,7 +980,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .social-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .social-text small { color:var(--muted); font-size:12px; font-weight:600; overflow-wrap:anywhere; }
 
-/* Theme-switch effects: a full-screen canvas (cartoon fire / sakura storm) */
+/* Theme-switch effects: a full-screen canvas (one big cartoon fire / pink ribbon) */
 #fxCanvas { position:fixed; inset:0; width:100%; height:100%; z-index:10001; pointer-events:none; display:none; }
 
 /* Katana loading screen (always dark, independent of the website theme). */
@@ -1050,10 +1058,12 @@ body:not(.revealed) .reveal-item { opacity:0; }
   stroke-dasharray:296; stroke-dashoffset:296; animation:ringFill 2.8s linear forwards;
 }
 .cake-img {
-  position:absolute; inset:0; width:100%; height:100%; border-radius:50%; object-fit:cover;
-  box-shadow:0 14px 34px rgba(110,55,75,.32);
+  position:absolute; inset:10%; width:80%; height:80%; object-fit:contain;
+  filter:drop-shadow(0 14px 14px rgba(110,55,75,.35));
   animation:cakeIn .9s cubic-bezier(.2,.8,.2,1) both,cakeFloat 3.2s ease-in-out .9s infinite;
 }
+/* only used if the old photo (with background) has to be loaded instead of the cut-out */
+.cake-img.photo { inset:0; width:100%; height:100%; border-radius:50%; object-fit:cover; filter:none; box-shadow:0 14px 34px rgba(110,55,75,.32); }
 /* drawn cake, shown only if no cake image could be loaded */
 .cake-fallback {
   position:absolute; inset:0; width:100%; height:100%; display:none; border-radius:50%;
@@ -1084,8 +1094,8 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .sg-spin { animation:sgSpin 2.8s cubic-bezier(.25,.1,.15,1) forwards; }
 /* small "Loading . . ." under the sharingan */
 .sg-loading {
-  position:absolute; left:0; right:0; top:calc(100% + 28px); text-align:center;
-  color:#f4f4f4; font-size:13px; font-weight:800; letter-spacing:.28em; text-transform:uppercase;
+  position:absolute; left:0; right:0; top:calc(100% + 30px); text-align:center;
+  color:#f4f4f4; font-size:13px; font-weight:800; letter-spacing:.28em; text-indent:.28em; text-transform:uppercase;
   text-shadow:0 0 12px rgba(225,25,35,.6);
 }
 .sg-loading i { font-style:normal; margin-left:.35em; opacity:.2; animation:dotBlink 1.2s ease-in-out infinite; }
@@ -1167,9 +1177,8 @@ body:not(.revealed) .reveal-item { opacity:0; }
   <div class="loader-variant v-kaoruko" aria-hidden="true">
     <div class="cake-stage">
       <svg class="cake-ring" viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="47"/><circle class="ring-fg" cx="50" cy="50" r="47" transform="rotate(-90 50 50)"/></svg>
-      <!-- Tries loader-cake.jpg first, then .jpeg / .png / .webp (and uppercase), then the drawn cake below. -->
-      <img class="cake-img" src="/assets/loader-cake.jpg" alt="" decoding="async"
-        onerror="var e=['/assets/loader-cake.jpeg','/assets/loader-cake.png','/assets/loader-cake.webp','/assets/loader-cake.JPG','/assets/loader-cake.JPEG','/assets/loader-cake.PNG'];var n=+(this.dataset.n||0);if(n<e.length){this.dataset.n=n+1;this.src=e[n];}else{this.onerror=null;this.style.display='none';this.parentNode.querySelector('.cake-fallback').style.display='block';}">
+      <!-- Uses the cut-out loader-cake.png; falls back to webp / jpeg / jpg photo, then to the drawn cake below. -->
+      <img class="cake-img" src="/assets/loader-cake.png" alt="" decoding="async" onerror="cakeFallback(this)">
       <svg class="cake-fallback" viewBox="0 0 100 100" aria-hidden="true">
         <circle cx="50" cy="50" r="50" fill="#f6dbe3"/>
         <ellipse cx="50" cy="80" rx="35" ry="5" fill="#d9a3b3"/>
@@ -1470,7 +1479,7 @@ function syncEmbers() {
 document.addEventListener("visibilitychange",syncEmbers);
 window.addEventListener("resize",()=>{ if(embersRAF) sizeEmbers(); });
 
-/* ---------- Theme-switch effects: cartoon fire / sakura storm ---------- */
+/* ---------- Theme-switch effects: one big cartoon fire / pink ribbon ---------- */
 function fxSetup() {
   const canvas=document.getElementById("fxCanvas");
   const ctx=canvas.getContext("2d");
@@ -1483,30 +1492,16 @@ function fxSetup() {
   return {canvas,ctx,w,h};
 }
 const clamp01=v=>Math.max(0,Math.min(1,v));
+const easeOut=(u,p)=>1-Math.pow(1-clamp01(u),p||3);
+const easeIn=(u,p)=>Math.pow(clamp01(u),p||3);
+const easeInOut=u=>{u=clamp01(u);return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;};
 
-function playFire(onPeak) {
+/* Generic runner: calls render(ctx,w,h,t,state) every frame, fires onPeak at SWAP ms. */
+function runFx(render,SWAP,DUR,onPeak) {
   return new Promise(resolve=>{
     const {canvas,ctx,w,h}=fxSetup();
-    const RISE=1100,HOLD=1700,DUR=2700;
-    const BY=h+30; /* flames start just below the screen */
-    const rows=[
-      {k:1.0, step:170, delay:0,   colors:["#7d0a04","#d92a08","#ff7a00","#ffd23a"]},
-      {k:.78, step:140, delay:120, colors:["#c4200a","#ff5a0a","#ffa21a","#ffe45c"]},
-      {k:.56, step:115, delay:240, colors:["#ff4d0a","#ff8a12","#ffc72e","#fff3a6"]}
-    ];
-    const flames=[];
-    rows.forEach((row,ri)=>{
-      const count=Math.ceil(w/row.step)+2;
-      const spacing=w/(count-2);
-      for(let i=0;i<count;i++) flames.push({
-        row:ri, cx:(i-1)*spacing+(Math.random()-.5)*spacing*.4, fw:spacing*1.9,
-        fh:BY*row.k*(.88+Math.random()*.24), ph:Math.random()*6.28, sp:.004+Math.random()*.004,
-        delay:row.delay+Math.random()*140
-      });
-    });
-    const layers=[1,.78,.56,.34], layersH=[1,.84,.64,.42];
-    const sparks=[];
-    let start=null,last=0,fired=false,finished=false;
+    const state={};
+    let start=null,fired=false,finished=false;
     const finish=()=>{
       if(finished) return;
       finished=true;
@@ -1516,143 +1511,217 @@ function playFire(onPeak) {
       resolve();
     };
     setTimeout(finish,DUR+1500);
-
-    function flamePath(cx,fw,fh,sway) {
-      ctx.beginPath();
-      ctx.moveTo(cx-fw/2,BY);
-      ctx.bezierCurveTo(cx-fw*.62,BY-fh*.3,cx-fw*.16+sway*.4,BY-fh*.62,cx+sway,BY-fh);
-      ctx.bezierCurveTo(cx+fw*.24+sway*.6,BY-fh*.55,cx+fw*.62,BY-fh*.28,cx+fw/2,BY);
-      ctx.closePath();
-    }
     function frame(ts) {
       if(finished) return;
-      if(start===null) { start=ts; last=ts; }
-      const t=ts-start,dt=Math.min(.05,(ts-last)/1000);
-      last=ts;
+      if(start===null) start=ts;
+      const t=ts-start;
       ctx.clearRect(0,0,w,h);
-
-      const gBase=clamp01(t/RISE),gOut=clamp01((t-HOLD)/(DUR-HOLD));
-      const G=(1-Math.pow(1-gBase,3))*(1-Math.pow(gOut,3));
-
-      /* warm glow + solid base so there are no gaps between flames */
-      ctx.fillStyle="rgba(90,10,0,"+(G*.45).toFixed(3)+")";
-      ctx.fillRect(0,0,w,h);
-      ctx.fillStyle="#b81905";
-      ctx.fillRect(0,h-h*.6*G,w,h*.6*G+40);
-
-      for(let ri=0;ri<rows.length;ri++) {
-        const cols=rows[ri].colors;
-        for(const f of flames) {
-          if(f.row!==ri) continue;
-          const rise=clamp01((t-f.delay)/(RISE-300));
-          const g=(1-Math.pow(1-rise,3))*(1-Math.pow(gOut,3));
-          if(g<=0.01) continue;
-          const flick=1+.05*Math.sin(t*f.sp+f.ph);
-          const sway=Math.sin(t*f.sp*1.3+f.ph)*f.fw*.28;
-          for(let L=0;L<4;L++) {
-            flamePath(f.cx,f.fw*layers[L],f.fh*g*flick*layersH[L],sway*(1-L*.12));
-            ctx.fillStyle=cols[L];
-            ctx.fill();
-            if(L===0) { ctx.lineWidth=5; ctx.strokeStyle="#3a0902"; ctx.stroke(); }
-            else if(L===1) { ctx.lineWidth=2.5; ctx.strokeStyle="rgba(58,9,2,.45)"; ctx.stroke(); }
-          }
-        }
-      }
-
-      /* cartoon sparks */
-      if(t<HOLD) {
-        const n=Math.round(90*dt);
-        for(let i=0;i<n;i++) sparks.push({x:Math.random()*w,y:h-Math.random()*h*.3*G,
-          vy:-(250+Math.random()*450),vx:(Math.random()-.5)*80,s:3+Math.random()*6,life:0});
-      }
-      ctx.fillStyle="#ffe35a"; ctx.strokeStyle="#3a0902"; ctx.lineWidth=1.5;
-      for(let i=sparks.length-1;i>=0;i--) {
-        const p=sparks[i];
-        p.life+=dt;
-        if(p.life>1.1||p.y<-20) { sparks.splice(i,1); continue; }
-        p.x+=p.vx*dt; p.y+=p.vy*dt;
-        ctx.globalAlpha=1-p.life/1.1;
-        ctx.beginPath(); ctx.arc(p.x,p.y,p.s*(1-p.life/1.6),0,6.2832); ctx.fill(); ctx.stroke();
-      }
-      ctx.globalAlpha=1;
-
-      if(!fired&&t>=RISE) { fired=true; onPeak(); }
+      render(ctx,w,h,Math.min(t,DUR),state);
+      if(!fired&&t>=SWAP) { fired=true; onPeak(); }
       if(t<DUR) requestAnimationFrame(frame); else finish();
     }
     requestAnimationFrame(frame);
   });
 }
 
-function drawBlossom(ctx,x,y,s,rot,fill) {
-  ctx.save(); ctx.translate(x,y); ctx.rotate(rot);
-  ctx.lineWidth=Math.max(1.5,s*.05); ctx.strokeStyle="#c0506f"; ctx.fillStyle=fill;
-  for(let k=0;k<5;k++) {
-    ctx.save(); ctx.rotate(k*Math.PI*2/5);
-    ctx.beginPath(); ctx.moveTo(0,0);
-    ctx.bezierCurveTo(-s*.62,-s*.15,-s*.62,-s*1.0,-s*.14,-s*1.02);
-    ctx.lineTo(0,-s*.86); ctx.lineTo(s*.14,-s*1.02);
-    ctx.bezierCurveTo(s*.62,-s*1.0,s*.62,-s*.15,0,0);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
+/* ===== Naruto: ONE big hand-drawn flame ===== */
+const FIRE_RISE=1500,FIRE_HOLD=2100,FIRE_DUR=3200;
+/* Every tongue is drawn back-to-front with 5 cel-shaded layers (dark red > red > orange > yellow > hot core). */
+const FIRE_LAYERS=[
+  {c:"#650803",kw:1,   kh:1},
+  {c:"#c9240a",kw:.88, kh:.93},
+  {c:"#ff7d12",kw:.72, kh:.83},
+  {c:"#ffc62e",kw:.54, kh:.70},
+  {c:"#fff0a6",kw:.34, kh:.52}
+];
+const FIRE_TONGUES=[ /* x = centre, bw = base width (both fractions of screen width), hh = height (fraction of screen height), ln = lean */
+  /* back row: darker, taller, fills the sky */
+  {x:.08, bw:.30,hh:.84,ln:-.22,ph:1.7,sp:.0030,back:1},
+  {x:.34, bw:.30,hh:.98,ln:.16, ph:4.4,sp:.0027,back:1},
+  {x:.66, bw:.30,hh:1.02,ln:-.14,ph:.3, sp:.0029,back:1},
+  {x:.92, bw:.30,hh:.88,ln:.24, ph:2.9,sp:.0031,back:1},
+  /* front row */
+  {x:-.02,bw:.34,hh:.52,ln:-.36,ph:.5, sp:.0042},
+  {x:1.02,bw:.34,hh:.56,ln:.38, ph:5.2,sp:.0044},
+  {x:.15, bw:.34,hh:.70,ln:-.32,ph:2.1,sp:.0036},
+  {x:.85, bw:.34,hh:.74,ln:.34, ph:3.3,sp:.0038},
+  {x:.30, bw:.38,hh:.88,ln:-.26,ph:4.0,sp:.0031},
+  {x:.70, bw:.38,hh:.92,ln:.28, ph:1.2,sp:.0033},
+  {x:.41, bw:.32,hh:.78,ln:.24, ph:.9, sp:.0047},
+  {x:.59, bw:.32,hh:.82,ln:-.22,ph:2.7,sp:.0045},
+  {x:.50, bw:.48,hh:1.06,ln:.10,ph:3.9,sp:.0028}
+];
+/* one flame tongue: convex left edge, S-curved right edge, hooked tip. Drawn in a mirrored frame when it leans left. */
+function tonguePath(ctx,cx,bw,hh,tx,BY) {
+  const lean=Math.abs(tx-cx),ty=BY-hh;
+  ctx.beginPath();
+  ctx.moveTo(-bw/2,BY+6);
+  ctx.bezierCurveTo(-bw*.74,BY-hh*.30, -bw*.26+lean*.22,BY-hh*.68, lean,ty);
+  ctx.bezierCurveTo(lean+bw*.02,BY-hh*.70, bw*.06+lean*.34,BY-hh*.36, bw*.52,BY+6);
+  ctx.closePath();
+}
+function renderFire(ctx,w,h,t,st) {
+  if(!st.embers) {
+    st.embers=[];
+    for(let i=0;i<14;i++) st.embers.push({x:Math.random(),off:Math.random(),sp:.10+Math.random()*.2,
+      r:1.6+Math.random()*2.4,ph:Math.random()*6.28});
   }
-  ctx.fillStyle="#ffd86b"; ctx.beginPath(); ctx.arc(0,0,s*.17,0,6.2832); ctx.fill(); ctx.stroke();
+  const BY=h+10;
+  const wide=Math.min(1.9,Math.max(1,(h/w)*.8));   /* fatter tongues on tall phone screens */
+  const up=easeOut(t/FIRE_RISE,2.4),down=easeIn((t-FIRE_HOLD)/(FIRE_DUR-FIRE_HOLD),2.2);
+  const G=up*(1-down);
+  if(G<=0.003) return;
+
+  ctx.fillStyle="rgba(40,4,0,"+(G*.6).toFixed(3)+")";
+  ctx.fillRect(0,0,w,h);
+  const glow=ctx.createLinearGradient(0,h,0,h-h*1.0*G);
+  glow.addColorStop(0,"rgba(255,110,20,"+(.8*G).toFixed(3)+")");
+  glow.addColorStop(1,"rgba(255,70,10,0)");
+  ctx.fillStyle=glow; ctx.fillRect(0,0,w,h);
+
+  const lw=Math.max(4,Math.min(8,w*.005));
+  ctx.fillStyle=FIRE_LAYERS[0].c;
+  ctx.fillRect(0,BY-h*.14*G,w,h*.14*G+20);
+
+  for(const f of FIRE_TONGUES) {
+    const cx=f.x*w,bw=f.bw*w*wide,dir=f.ln<0?-1:1;
+    for(let L=0;L<FIRE_LAYERS.length;L++) {
+      if(f.back&&L>2) continue;            /* back row stays dark red / orange */
+      const ly=FIRE_LAYERS[L],tt=t-L*80;
+      const hh=f.hh*h*G*ly.kh*(1+.03*Math.sin(tt*f.sp*1.7+f.ph*1.3));
+      const sway=Math.sin(tt*f.sp+f.ph)*bw*.12;
+      const lean=(Math.abs(f.ln)*bw+dir*sway)*(.55+.45*ly.kw);
+      ctx.save();
+      ctx.translate(cx,0); ctx.scale(dir,1);
+      tonguePath(ctx,0,bw*ly.kw,hh,Math.max(0,lean),BY);
+      ctx.fillStyle=ly.c;
+      if(L===0) { ctx.lineWidth=lw; ctx.strokeStyle="#240401"; ctx.stroke(); ctx.fill(); }
+      else {
+        ctx.fill();
+        if(L<=2) { ctx.lineWidth=2; ctx.strokeStyle="rgba(50,6,1,.34)"; ctx.stroke(); }
+      }
+      ctx.restore();
+    }
+  }
+
+  ctx.fillStyle="#ffe27a";
+  for(const e of st.embers) {
+    const y=BY-((t*e.sp+e.off*h*1.2)%(h*1.15));
+    const x=e.x*w+Math.sin(t*.002+e.ph)*26;
+    ctx.globalAlpha=G*clamp01(y/(h*.3))*.85;
+    ctx.beginPath(); ctx.arc(x,y,e.r,0,6.2832); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+function playFire(onPeak) { return runFx(renderFire,FIRE_RISE,FIRE_DUR,onPeak); }
+
+/* ===== Kaoruko: pink ribbon circles the cake, then wipes into the site ===== */
+const fxCake=new Image();
+fxCake.src="/assets/loader-cake.png";
+const RB_HEAD=1600,RB_RETRACT=2050,RB_EXPAND=2700,RB_DUR=3500,RB_SPLIT=.6;
+function ribbonGeom(w,h) {
+  const m=Math.min(w,h);
+  return {cx:w/2,cy:h/2,R:m*.25,R0:Math.hypot(w,h)*.64,W:Math.max(18,Math.min(42,m*.05)),A:m*.07,th0:Math.PI,
+    maxR:Math.hypot(w,h)/2+60};
+}
+function ribbonPoint(g,s,t,scale) {
+  const th=g.th0+s*5*Math.PI;
+  let r=g.R;
+  if(s<RB_SPLIT) {
+    const u=1-s/RB_SPLIT;
+    r=g.R+(g.R0-g.R)*Math.pow(u,1.8)+g.A*Math.pow(u,1.1)*Math.sin(s*30-t*.005);
+  }
+  r*=scale;
+  return [g.cx+Math.cos(th)*r,g.cy+Math.sin(th)*r];
+}
+function drawRibbon(ctx,g,sa,sb,t,scale,taperHead,taperTail) {
+  if(sb-sa<.004) return;
+  const N=Math.max(8,Math.ceil(300*(sb-sa))),pts=[];
+  for(let i=0;i<=N;i++) {
+    const s=sa+(sb-sa)*i/N,e=.002;
+    const p=ribbonPoint(g,s,t,scale);
+    const p1=ribbonPoint(g,Math.max(0,s-e),t,scale),p2=ribbonPoint(g,Math.min(1,s+e),t,scale);
+    let nx=-(p2[1]-p1[1]),ny=p2[0]-p1[0];
+    const nl=Math.hypot(nx,ny)||1; nx/=nl; ny/=nl;
+    const tw=s*5*Math.PI+t*.0035,cs=Math.cos(tw);
+    let k=.38+.62*Math.abs(cs);
+    if(taperHead) k*=clamp01((sb-s)/.05);
+    if(taperTail) k*=clamp01((s-sa)/.05);
+    const hw=g.W/2*k;
+    pts.push({x:p[0],y:p[1],lx:p[0]+nx*hw,ly:p[1]+ny*hw,rx:p[0]-nx*hw,ry:p[1]-ny*hw,front:cs>0,f:Math.abs(cs)});
+  }
+  for(let i=0;i<N;i++) {
+    const a=pts[i],b=pts[i+1],f=(a.f+b.f)/2;
+    const col=a.front?"rgb(255,"+Math.round(150+f*62)+","+Math.round(186+f*46)+")"
+                     :"rgb(212,"+Math.round(80+f*34)+","+Math.round(118+f*26)+")";
+    ctx.beginPath();
+    ctx.moveTo(a.lx,a.ly); ctx.lineTo(b.lx,b.ly); ctx.lineTo(b.rx,b.ry); ctx.lineTo(a.rx,a.ry); ctx.closePath();
+    ctx.fillStyle=col; ctx.fill();
+    ctx.lineWidth=1; ctx.strokeStyle=col; ctx.stroke();
+  }
+  ctx.lineWidth=1.4; ctx.strokeStyle="rgba(150,50,80,.75)";
+  for(const side of ["l","r"]) {
+    ctx.beginPath();
+    pts.forEach((p,i)=>{ const x=p[side+"x"],y=p[side+"y"]; if(i) ctx.lineTo(x,y); else ctx.moveTo(x,y); });
+    ctx.stroke();
+  }
+}
+function drawCakeIcon(ctx,g,t,a,scale) {
+  if(a<=0) return;
+  const r=g.R-g.W*.55;
+  ctx.save(); ctx.globalAlpha=a;
+  ctx.translate(g.cx,g.cy+Math.sin(t*.003)*4); ctx.scale(scale,scale);
+  const bg=ctx.createRadialGradient(0,-r*.2,r*.1,0,0,r);
+  bg.addColorStop(0,"#fff1f5"); bg.addColorStop(1,"#f6c9d7");
+  ctx.fillStyle=bg; ctx.beginPath(); ctx.arc(0,0,r,0,6.2832); ctx.fill();
+  if(fxCake.complete&&fxCake.naturalWidth) {
+    const iw=r*1.45,ih=iw*fxCake.naturalHeight/fxCake.naturalWidth;
+    ctx.drawImage(fxCake,-iw/2,-ih/2,iw,ih);
+  }
   ctx.restore();
 }
-function playFlower(onPeak) {
-  return new Promise(resolve=>{
-    const {canvas,ctx,w,h}=fxSetup();
-    const DUR=2800,PEAK=1000;
-    const pinks=["#ffc4d6","#ffd5e2","#f9a9c1","#ffe0ea"];
-    const parts=[];
-    let start=null,last=0,fired=false,finished=false;
-    const finish=()=>{
-      if(finished) return;
-      finished=true;
-      if(!fired) { fired=true; onPeak(); }
-      canvas.style.display="none";
-      ctx.clearRect(0,0,w,h);
-      resolve();
-    };
-    setTimeout(finish,DUR+1500);
-    function frame(ts) {
-      if(finished) return;
-      if(start===null) { start=ts; last=ts; }
-      const t=ts-start,dt=Math.min(.05,(ts-last)/1000);
-      last=ts;
-      ctx.clearRect(0,0,w,h);
-      const cover=t<PEAK?t/PEAK:(t<DUR-800?1:Math.max(0,(DUR-t)/800));
-      ctx.fillStyle="rgba(246,178,202,"+(cover*.8).toFixed(3)+")";
-      ctx.fillRect(0,0,w,h);
+function renderRibbon(ctx,w,h,t,st) {
+  const g=ribbonGeom(w,h);
+  const head=easeOut(t/RB_HEAD,2.2);
+  const tail=RB_SPLIT*easeInOut((t-RB_HEAD)/(RB_RETRACT-RB_HEAD));
+  const exp=t<RB_EXPAND?easeIn((t-RB_RETRACT)/(RB_EXPAND-RB_RETRACT),2.6):1;
+  const rev=easeInOut((t-RB_EXPAND)/(RB_DUR-RB_EXPAND));
+  const ringR=g.R+(g.maxR-g.R)*exp;
+  const wash=.5*easeOut(t/900,2)*(1-easeIn((t-RB_RETRACT)/300,1));
 
-      if(t<1800) {
-        const n=Math.round(80*dt*(t<300?1.8:1));
-        for(let i=0;i<n;i++) parts.push({
-          x:w*(.2+Math.random()*.95),y:h+90,vx:-(120+Math.random()*380),vy:-(380+Math.random()*620),
-          s:26+Math.random()*(Math.min(w,h)*.12),rot:Math.random()*6.28,vr:(Math.random()-.5)*6,
-          fill:pinks[(Math.random()*pinks.length)|0],life:0,max:1.8+Math.random()*.9
-        });
-      }
-      for(let i=parts.length-1;i>=0;i--) {
-        const p=parts[i];
-        p.life+=dt/p.max;
-        if(p.life>=1) { parts.splice(i,1); continue; }
-        p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=140*dt; p.rot+=p.vr*dt;
-        ctx.globalAlpha=Math.min(1,p.life*8,(1-p.life)*3);
-        drawBlossom(ctx,p.x,p.y,p.s,p.rot,p.fill);
-      }
-      ctx.globalAlpha=1;
-      if(!fired&&t>=PEAK) { fired=true; onPeak(); }
-      if(t<DUR) requestAnimationFrame(frame); else finish();
-    }
-    requestAnimationFrame(frame);
-  });
+  if(t<RB_EXPAND) {
+    ctx.fillStyle="rgba(44,14,26,"+Math.max(0,wash).toFixed(3)+")";
+    ctx.fillRect(0,0,w,h);
+  }
+  const cakeA=clamp01((head-.35)/.3)*(1-clamp01((t-RB_EXPAND+120)/260));
+  if(t>=RB_RETRACT&&t<RB_EXPAND) {
+    /* the ring becomes a pink disc that swallows the screen */
+    const grd=ctx.createRadialGradient(g.cx,g.cy,0,g.cx,g.cy,ringR);
+    grd.addColorStop(0,"#fde6ed"); grd.addColorStop(1,"#f2bccd");
+    ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(g.cx,g.cy,ringR,0,6.2832); ctx.fill();
+  }
+  if(t>=RB_EXPAND) {
+    /* full pink screen with a growing hole that reveals the new theme */
+    const hole=g.R*.2+(g.maxR-g.R*.2)*rev;
+    ctx.fillStyle="#f2bccd"; ctx.fillRect(0,0,w,h);
+    ctx.globalCompositeOperation="destination-out";
+    ctx.beginPath(); ctx.arc(g.cx,g.cy,hole,0,6.2832); ctx.fill();
+    ctx.globalCompositeOperation="source-over";
+    if(rev<.98) drawRibbon(ctx,g,RB_SPLIT,1,t,hole/g.R,false,false);
+    return;
+  }
+  const iconScale=t<RB_RETRACT?.82+.18*easeOut((head-.35)/.4,3):1+.04*exp;
+  drawCakeIcon(ctx,g,t,cakeA,iconScale);
+  if(t<RB_RETRACT) drawRibbon(ctx,g,tail,head,t,1,head<.999,tail>.002);
+  else drawRibbon(ctx,g,RB_SPLIT,1,t,ringR/g.R,false,false);
 }
+function playRibbon(onPeak) { return runFx(renderRibbon,RB_EXPAND,RB_DUR,onPeak); }
 let fxBusy=false;
 function switchTheme(name) {
   if(name===currentTheme()||fxBusy) return;
   if(reduceMotion || SECRET_THEMES.indexOf(name)<0) { applyTheme(name); return; }
   fxBusy=true;
-  const effect=name==="naruto"?playFire:playFlower;
+  const effect=name==="naruto"?playFire:playRibbon;
   effect(()=>applyTheme(name)).then(()=>{ fxBusy=false; });
 }
 
