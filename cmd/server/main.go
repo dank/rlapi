@@ -972,51 +972,8 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .social-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .social-text small { color:var(--muted); font-size:12px; font-weight:600; overflow-wrap:anywhere; }
 
-/* Theme-switch effects: fire (hidden dark theme) and flower (pink theme) */
+/* Theme-switch effects: a full-screen canvas (cartoon fire / sakura storm) */
 #fxCanvas { position:fixed; inset:0; width:100%; height:100%; z-index:10001; pointer-events:none; display:none; }
-#fxFlower { position:fixed; inset:0; z-index:10001; pointer-events:none; overflow:hidden; opacity:0; visibility:hidden; }
-#fxFlower::before {
-  content:""; position:absolute; inset:0;
-  background:radial-gradient(circle at 50% 46%,rgba(250,205,218,.55),rgba(70,34,48,.38) 72%);
-}
-#fxFlower.play { visibility:visible; animation:fxFade 3s ease forwards; }
-@keyframes fxFade { 0% { opacity:0; } 14% { opacity:1; } 76% { opacity:1; } 100% { opacity:0; } }
-.bloom {
-  position:absolute; left:50%; top:46%; width:min(72vw,320px); aspect-ratio:1;
-  transform:translate(-50%,-50%); animation:bloomTurn 3s ease-out both;
-}
-.bp {
-  --w:26%; --h:50%; --a:45deg;
-  position:absolute; left:50%; top:50%; width:var(--w); height:var(--h);
-  margin-left:calc(var(--w) / -2); margin-top:calc(var(--h) * -1); transform-origin:50% 100%;
-  border-radius:50% 50% 46% 46% / 72% 72% 28% 28%;
-  background:linear-gradient(to top,#c9647f,#f7bccb); box-shadow:0 0 18px rgba(255,170,195,.55);
-  transform:rotate(calc(var(--k) * var(--a))) scale(0);
-  animation:petalOpen .9s cubic-bezier(.2,.8,.2,1) calc(var(--k) * 70ms + 80ms) both;
-}
-.bp.in { --w:19%; --h:34%; --a:60deg; background:linear-gradient(to top,#e0809b,#fde3ea); animation-delay:calc(var(--k) * 70ms + 520ms); }
-.bc {
-  position:absolute; left:50%; top:50%; width:9%; height:9%; margin:-4.5% 0 0 -4.5%; border-radius:50%;
-  background:radial-gradient(circle,#ffe9a8,#e7b24a); opacity:0; animation:bcIn .5s ease 1s forwards;
-}
-.fp {
-  position:absolute; left:var(--x); top:0; width:13px; height:17px; border-radius:0 100% 0 100%;
-  animation:petalFall var(--t) linear var(--d) both;
-}
-@keyframes petalOpen {
-  from { transform:rotate(calc(var(--k) * var(--a))) scale(0); }
-  to { transform:rotate(calc(var(--k) * var(--a))) scale(1); }
-}
-@keyframes bloomTurn {
-  from { transform:translate(-50%,-50%) rotate(-30deg); }
-  to { transform:translate(-50%,-50%) rotate(8deg); }
-}
-@keyframes bcIn { to { opacity:1; } }
-@keyframes petalFall {
-  0% { transform:translate(0,-12vh) rotate(0deg) scale(var(--s)); opacity:0; }
-  10% { opacity:1; }
-  100% { transform:translate(var(--sway),112vh) rotate(540deg) scale(var(--s)); opacity:.9; }
-}
 
 /* Katana loading screen (always dark, independent of the website theme). */
 #loadingScreen {
@@ -1097,6 +1054,12 @@ body:not(.revealed) .reveal-item { opacity:0; }
   box-shadow:0 14px 34px rgba(110,55,75,.32);
   animation:cakeIn .9s cubic-bezier(.2,.8,.2,1) both,cakeFloat 3.2s ease-in-out .9s infinite;
 }
+/* drawn cake, shown only if no cake image could be loaded */
+.cake-fallback {
+  position:absolute; inset:0; width:100%; height:100%; display:none; border-radius:50%;
+  box-shadow:0 14px 34px rgba(110,55,75,.32);
+  animation:cakeIn .9s cubic-bezier(.2,.8,.2,1) both,cakeFloat 3.2s ease-in-out .9s infinite;
+}
 .sparkle { position:absolute; color:#a8455f; font-size:18px; opacity:0; animation:twinkle 1.8s ease-in-out infinite; }
 .sp1 { left:-14%; top:12%; } .sp2 { right:-10%; top:4%; animation-delay:.5s; font-size:14px; }
 .sp3 { right:-16%; bottom:18%; animation-delay:1s; } .sp4 { left:-8%; bottom:6%; animation-delay:.3s; font-size:13px; }
@@ -1119,6 +1082,16 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .sg-eye,.sg-spin { position:absolute; inset:0; width:100%; height:100%; display:block; }
 .sg-eye { filter:drop-shadow(0 0 16px rgba(225,25,35,.6)); animation:sgGlow 1.5s ease-in-out .9s infinite alternate; }
 .sg-spin { animation:sgSpin 2.8s cubic-bezier(.25,.1,.15,1) forwards; }
+/* small "Loading . . ." under the sharingan */
+.sg-loading {
+  position:absolute; left:0; right:0; top:calc(100% + 28px); text-align:center;
+  color:#f4f4f4; font-size:13px; font-weight:800; letter-spacing:.28em; text-transform:uppercase;
+  text-shadow:0 0 12px rgba(225,25,35,.6);
+}
+.sg-loading i { font-style:normal; margin-left:.35em; opacity:.2; animation:dotBlink 1.2s ease-in-out infinite; }
+.sg-loading i:nth-child(2) { animation-delay:.2s; }
+.sg-loading i:nth-child(3) { animation-delay:.4s; }
+@keyframes dotBlink { 0%,80%,100% { opacity:.2; } 40% { opacity:1; } }
 @keyframes sgOpen { from { opacity:0; transform:scale(.15); } to { opacity:1; transform:scale(1); } }
 @keyframes sgSpin { from { transform:rotate(-900deg); } to { transform:rotate(0deg); } }
 @keyframes sgGlow {
@@ -1162,12 +1135,12 @@ body:not(.revealed) .reveal-item { opacity:0; }
   .bg-layer,.peak-art,.modal-backdrop,.modal-box,#loadingScreen { transition-duration:.01ms; }
   .katana-mover { animation:none; opacity:1; transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
   .katana-beam { animation:none; transform:translateX(-50%) scaleY(.95); }
-  .art-smoke,.sg-open,.sg-spin,.sg-eye,.sg-ring,.cake-img,.sparkle,.loader-clock { animation:none; }
+  .art-smoke,.sg-open,.sg-spin,.sg-eye,.sg-ring,.cake-img,.cake-fallback,.sparkle,.loader-clock { animation:none; }
+  .sg-loading i { animation:none; opacity:1; }
   .ring-fg { animation:none; stroke-dashoffset:0; }
   .sg-ring { display:none; }
   .sparkle { opacity:.8; }
   :root[data-theme="naruto"] .bg-naruto,:root[data-theme="naruto"] .bg-naruto::after { animation:none; }
-  #fxFlower { display:none; }
   .revealed .reveal-item,.revealed .featured.reveal-item,.revealed .featured::before,.shake { animation:none; }
   .card,.reward-box { transition:none; }
   .card:hover,.reward-box:hover { transform:none; }
@@ -1194,7 +1167,21 @@ body:not(.revealed) .reveal-item { opacity:0; }
   <div class="loader-variant v-kaoruko" aria-hidden="true">
     <div class="cake-stage">
       <svg class="cake-ring" viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="47"/><circle class="ring-fg" cx="50" cy="50" r="47" transform="rotate(-90 50 50)"/></svg>
-      <img class="cake-img" src="/assets/loader-cake.jpg" alt="" decoding="async" onerror="this.style.display='none'">
+      <!-- Tries loader-cake.jpg first, then .jpeg / .png / .webp (and uppercase), then the drawn cake below. -->
+      <img class="cake-img" src="/assets/loader-cake.jpg" alt="" decoding="async"
+        onerror="var e=['/assets/loader-cake.jpeg','/assets/loader-cake.png','/assets/loader-cake.webp','/assets/loader-cake.JPG','/assets/loader-cake.JPEG','/assets/loader-cake.PNG'];var n=+(this.dataset.n||0);if(n<e.length){this.dataset.n=n+1;this.src=e[n];}else{this.onerror=null;this.style.display='none';this.parentNode.querySelector('.cake-fallback').style.display='block';}">
+      <svg class="cake-fallback" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="50" fill="#f6dbe3"/>
+        <ellipse cx="50" cy="80" rx="35" ry="5" fill="#d9a3b3"/>
+        <rect x="22" y="56" width="56" height="23" rx="5" fill="#fff4f7" stroke="#a8455f" stroke-width="1.6"/>
+        <rect x="23" y="65" width="54" height="5" fill="#f4a9bd"/>
+        <rect x="32" y="40" width="36" height="17" rx="4" fill="#fff4f7" stroke="#a8455f" stroke-width="1.6"/>
+        <path d="M32 44H68V46q-4 8-9 0q-4 8-9 0q-4 8-9 0q-4 8-9 0z" fill="#f4a9bd"/>
+        <circle cx="41" cy="39" r="4" fill="#e0405f" stroke="#a8455f" stroke-width="1"/>
+        <circle cx="59" cy="39" r="4" fill="#e0405f" stroke="#a8455f" stroke-width="1"/>
+        <rect x="48" y="27" width="4" height="12" rx="1" fill="#a8455f"/>
+        <ellipse cx="50" cy="23" rx="3" ry="4.5" fill="#ffc233"/>
+      </svg>
       <span class="sparkle sp1">&#10022;</span><span class="sparkle sp2">&#10022;</span><span class="sparkle sp3">&#10022;</span><span class="sparkle sp4">&#10022;</span><span class="sparkle sp5">&#10022;</span>
     </div>
   </div>
@@ -1213,6 +1200,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
           <circle r="15" fill="#000"/>
         </svg>
       </div>
+      <div class="sg-loading">Loading<i>.</i><i>.</i><i>.</i></div>
     </div>
   </div>
   <div class="loader-text">
@@ -1352,15 +1340,6 @@ body:not(.revealed) .reveal-item { opacity:0; }
 </div>
 
 <canvas id="fxCanvas" aria-hidden="true"></canvas>
-<div id="fxFlower" aria-hidden="true">
-  <div class="bloom">
-    <span class="bp" style="--k:0"></span><span class="bp" style="--k:1"></span><span class="bp" style="--k:2"></span><span class="bp" style="--k:3"></span>
-    <span class="bp" style="--k:4"></span><span class="bp" style="--k:5"></span><span class="bp" style="--k:6"></span><span class="bp" style="--k:7"></span>
-    <span class="bp in" style="--k:0"></span><span class="bp in" style="--k:1"></span><span class="bp in" style="--k:2"></span>
-    <span class="bp in" style="--k:3"></span><span class="bp in" style="--k:4"></span><span class="bp in" style="--k:5"></span>
-    <span class="bc"></span>
-  </div>
-</div>
 
 <script>
 const PLAYER_ID = "Epic|db7d4a06fec3433bb3d2248a5c28ba10|0";
@@ -1491,37 +1470,139 @@ function syncEmbers() {
 document.addEventListener("visibilitychange",syncEmbers);
 window.addEventListener("resize",()=>{ if(embersRAF) sizeEmbers(); });
 
-/* ---------- Theme-switch effects: fire / flower ---------- */
-const flameSprites=[];
-function buildFlameSprites() {
-  if(flameSprites.length) return;
-  for(let i=0;i<12;i++) {
-    const k=i/11;
-    const c=document.createElement("canvas");
-    c.width=c.height=64;
-    const g=c.getContext("2d");
-    const gg=Math.round(225-k*195),bb=Math.round(120-k*120);
-    const grad=g.createRadialGradient(32,32,0,32,32,32);
-    grad.addColorStop(0,"rgba(255,"+gg+","+bb+",1)");
-    grad.addColorStop(.45,"rgba(255,"+Math.round(gg*.55)+",0,.5)");
-    grad.addColorStop(1,"rgba(255,"+Math.round(gg*.3)+",0,0)");
-    g.fillStyle=grad;
-    g.fillRect(0,0,64,64);
-    flameSprites.push(c);
-  }
+/* ---------- Theme-switch effects: cartoon fire / sakura storm ---------- */
+function fxSetup() {
+  const canvas=document.getElementById("fxCanvas");
+  const ctx=canvas.getContext("2d");
+  const dpr=Math.min(window.devicePixelRatio||1,1.5);
+  const w=window.innerWidth,h=window.innerHeight;
+  canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr);
+  canvas.style.display="block";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.lineJoin="round"; ctx.lineCap="round";
+  return {canvas,ctx,w,h};
 }
+const clamp01=v=>Math.max(0,Math.min(1,v));
+
 function playFire(onPeak) {
   return new Promise(resolve=>{
-    buildFlameSprites();
-    const canvas=document.getElementById("fxCanvas");
-    const ctx=canvas.getContext("2d");
-    const dpr=Math.min(window.devicePixelRatio||1,1.5);
-    const w=window.innerWidth,h=window.innerHeight;
-    canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr);
-    canvas.style.display="block";
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-    const DUR=2600,PEAK=1000;
-    const speed=Math.max(.6,Math.min(1.25,h/800));
+    const {canvas,ctx,w,h}=fxSetup();
+    const RISE=1100,HOLD=1700,DUR=2700;
+    const BY=h+30; /* flames start just below the screen */
+    const rows=[
+      {k:1.0, step:170, delay:0,   colors:["#7d0a04","#d92a08","#ff7a00","#ffd23a"]},
+      {k:.78, step:140, delay:120, colors:["#c4200a","#ff5a0a","#ffa21a","#ffe45c"]},
+      {k:.56, step:115, delay:240, colors:["#ff4d0a","#ff8a12","#ffc72e","#fff3a6"]}
+    ];
+    const flames=[];
+    rows.forEach((row,ri)=>{
+      const count=Math.ceil(w/row.step)+2;
+      const spacing=w/(count-2);
+      for(let i=0;i<count;i++) flames.push({
+        row:ri, cx:(i-1)*spacing+(Math.random()-.5)*spacing*.4, fw:spacing*1.9,
+        fh:BY*row.k*(.88+Math.random()*.24), ph:Math.random()*6.28, sp:.004+Math.random()*.004,
+        delay:row.delay+Math.random()*140
+      });
+    });
+    const layers=[1,.78,.56,.34], layersH=[1,.84,.64,.42];
+    const sparks=[];
+    let start=null,last=0,fired=false,finished=false;
+    const finish=()=>{
+      if(finished) return;
+      finished=true;
+      if(!fired) { fired=true; onPeak(); }
+      canvas.style.display="none";
+      ctx.clearRect(0,0,w,h);
+      resolve();
+    };
+    setTimeout(finish,DUR+1500);
+
+    function flamePath(cx,fw,fh,sway) {
+      ctx.beginPath();
+      ctx.moveTo(cx-fw/2,BY);
+      ctx.bezierCurveTo(cx-fw*.62,BY-fh*.3,cx-fw*.16+sway*.4,BY-fh*.62,cx+sway,BY-fh);
+      ctx.bezierCurveTo(cx+fw*.24+sway*.6,BY-fh*.55,cx+fw*.62,BY-fh*.28,cx+fw/2,BY);
+      ctx.closePath();
+    }
+    function frame(ts) {
+      if(finished) return;
+      if(start===null) { start=ts; last=ts; }
+      const t=ts-start,dt=Math.min(.05,(ts-last)/1000);
+      last=ts;
+      ctx.clearRect(0,0,w,h);
+
+      const gBase=clamp01(t/RISE),gOut=clamp01((t-HOLD)/(DUR-HOLD));
+      const G=(1-Math.pow(1-gBase,3))*(1-Math.pow(gOut,3));
+
+      /* warm glow + solid base so there are no gaps between flames */
+      ctx.fillStyle="rgba(90,10,0,"+(G*.45).toFixed(3)+")";
+      ctx.fillRect(0,0,w,h);
+      ctx.fillStyle="#b81905";
+      ctx.fillRect(0,h-h*.6*G,w,h*.6*G+40);
+
+      for(let ri=0;ri<rows.length;ri++) {
+        const cols=rows[ri].colors;
+        for(const f of flames) {
+          if(f.row!==ri) continue;
+          const rise=clamp01((t-f.delay)/(RISE-300));
+          const g=(1-Math.pow(1-rise,3))*(1-Math.pow(gOut,3));
+          if(g<=0.01) continue;
+          const flick=1+.05*Math.sin(t*f.sp+f.ph);
+          const sway=Math.sin(t*f.sp*1.3+f.ph)*f.fw*.28;
+          for(let L=0;L<4;L++) {
+            flamePath(f.cx,f.fw*layers[L],f.fh*g*flick*layersH[L],sway*(1-L*.12));
+            ctx.fillStyle=cols[L];
+            ctx.fill();
+            if(L===0) { ctx.lineWidth=5; ctx.strokeStyle="#3a0902"; ctx.stroke(); }
+            else if(L===1) { ctx.lineWidth=2.5; ctx.strokeStyle="rgba(58,9,2,.45)"; ctx.stroke(); }
+          }
+        }
+      }
+
+      /* cartoon sparks */
+      if(t<HOLD) {
+        const n=Math.round(90*dt);
+        for(let i=0;i<n;i++) sparks.push({x:Math.random()*w,y:h-Math.random()*h*.3*G,
+          vy:-(250+Math.random()*450),vx:(Math.random()-.5)*80,s:3+Math.random()*6,life:0});
+      }
+      ctx.fillStyle="#ffe35a"; ctx.strokeStyle="#3a0902"; ctx.lineWidth=1.5;
+      for(let i=sparks.length-1;i>=0;i--) {
+        const p=sparks[i];
+        p.life+=dt;
+        if(p.life>1.1||p.y<-20) { sparks.splice(i,1); continue; }
+        p.x+=p.vx*dt; p.y+=p.vy*dt;
+        ctx.globalAlpha=1-p.life/1.1;
+        ctx.beginPath(); ctx.arc(p.x,p.y,p.s*(1-p.life/1.6),0,6.2832); ctx.fill(); ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+
+      if(!fired&&t>=RISE) { fired=true; onPeak(); }
+      if(t<DUR) requestAnimationFrame(frame); else finish();
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+function drawBlossom(ctx,x,y,s,rot,fill) {
+  ctx.save(); ctx.translate(x,y); ctx.rotate(rot);
+  ctx.lineWidth=Math.max(1.5,s*.05); ctx.strokeStyle="#c0506f"; ctx.fillStyle=fill;
+  for(let k=0;k<5;k++) {
+    ctx.save(); ctx.rotate(k*Math.PI*2/5);
+    ctx.beginPath(); ctx.moveTo(0,0);
+    ctx.bezierCurveTo(-s*.62,-s*.15,-s*.62,-s*1.0,-s*.14,-s*1.02);
+    ctx.lineTo(0,-s*.86); ctx.lineTo(s*.14,-s*1.02);
+    ctx.bezierCurveTo(s*.62,-s*1.0,s*.62,-s*.15,0,0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle="#ffd86b"; ctx.beginPath(); ctx.arc(0,0,s*.17,0,6.2832); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function playFlower(onPeak) {
+  return new Promise(resolve=>{
+    const {canvas,ctx,w,h}=fxSetup();
+    const DUR=2800,PEAK=1000;
+    const pinks=["#ffc4d6","#ffd5e2","#f9a9c1","#ffe0ea"];
     const parts=[];
     let start=null,last=0,fired=false,finished=false;
     const finish=()=>{
@@ -1538,65 +1619,32 @@ function playFire(onPeak) {
       if(start===null) { start=ts; last=ts; }
       const t=ts-start,dt=Math.min(.05,(ts-last)/1000);
       last=ts;
-      const spread=Math.min(1,.12+t/800);
-      const rate=t<PEAK+500?1:Math.max(0,1-(t-PEAK-500)/700);
-      const n=Math.round(300*dt*rate*(t<300?1.6:1));
-      for(let i=0;i<n;i++) {
-        parts.push({x:w/2+(Math.random()-.5)*w*spread,y:h+10,vx:(Math.random()-.5)*50,
-          vy:-(180+Math.random()*320)*speed,life:0,max:.9+Math.random()*.9,size:40+Math.random()*60});
-      }
       ctx.clearRect(0,0,w,h);
-      const cover=t<PEAK?t/PEAK:(t<DUR-700?1:Math.max(0,(DUR-t)/700));
-      ctx.globalCompositeOperation="source-over";
-      ctx.globalAlpha=1;
-      ctx.fillStyle="rgba(8,0,0,"+(cover*.62).toFixed(3)+")";
+      const cover=t<PEAK?t/PEAK:(t<DUR-800?1:Math.max(0,(DUR-t)/800));
+      ctx.fillStyle="rgba(246,178,202,"+(cover*.8).toFixed(3)+")";
       ctx.fillRect(0,0,w,h);
-      ctx.globalCompositeOperation="lighter";
+
+      if(t<1800) {
+        const n=Math.round(80*dt*(t<300?1.8:1));
+        for(let i=0;i<n;i++) parts.push({
+          x:w*(.2+Math.random()*.95),y:h+90,vx:-(120+Math.random()*380),vy:-(380+Math.random()*620),
+          s:26+Math.random()*(Math.min(w,h)*.12),rot:Math.random()*6.28,vr:(Math.random()-.5)*6,
+          fill:pinks[(Math.random()*pinks.length)|0],life:0,max:1.8+Math.random()*.9
+        });
+      }
       for(let i=parts.length-1;i>=0;i--) {
         const p=parts[i];
         p.life+=dt/p.max;
-        if(p.life>=1||p.y<-100) { parts.splice(i,1); continue; }
-        p.x+=(p.vx+Math.sin((p.y+i)*.02)*40)*dt;
-        p.y+=p.vy*dt;
-        p.vy*=.995;
-        const r=p.size*(1-p.life*.5);
-        ctx.globalAlpha=(1-p.life)*.8;
-        ctx.drawImage(flameSprites[Math.min(11,Math.floor(p.life*12))],p.x-r,p.y-r,r*2,r*2);
+        if(p.life>=1) { parts.splice(i,1); continue; }
+        p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=140*dt; p.rot+=p.vr*dt;
+        ctx.globalAlpha=Math.min(1,p.life*8,(1-p.life)*3);
+        drawBlossom(ctx,p.x,p.y,p.s,p.rot,p.fill);
       }
       ctx.globalAlpha=1;
-      ctx.globalCompositeOperation="source-over";
       if(!fired&&t>=PEAK) { fired=true; onPeak(); }
       if(t<DUR) requestAnimationFrame(frame); else finish();
     }
     requestAnimationFrame(frame);
-  });
-}
-function playFlower(onPeak) {
-  return new Promise(resolve=>{
-    const box=document.getElementById("fxFlower");
-    box.querySelectorAll(".fp").forEach(n=>n.remove());
-    const colors=[["#f6b8c7","#e58aa3"],["#f9cdd8","#e9a0b4"],["#e98aa3","#c9647f"],["#fbe0e6","#f0b4c3"]];
-    for(let i=0;i<26;i++) {
-      const petal=document.createElement("span");
-      petal.className="fp";
-      const c=colors[i%colors.length];
-      petal.style.setProperty("--x",(Math.random()*100).toFixed(1)+"%");
-      petal.style.setProperty("--d",(Math.random()*1.1).toFixed(2)+"s");
-      petal.style.setProperty("--t",(2.2+Math.random()*1.4).toFixed(2)+"s");
-      petal.style.setProperty("--s",(.7+Math.random()*.9).toFixed(2));
-      petal.style.setProperty("--sway",(Math.random()*120-60).toFixed(0)+"px");
-      petal.style.background="linear-gradient(135deg,"+c[0]+","+c[1]+")";
-      box.appendChild(petal);
-    }
-    box.classList.remove("play");
-    void box.offsetWidth;
-    box.classList.add("play");
-    setTimeout(onPeak,1000);
-    setTimeout(()=>{
-      box.classList.remove("play");
-      box.querySelectorAll(".fp").forEach(n=>n.remove());
-      resolve();
-    },3050);
   });
 }
 let fxBusy=false;
@@ -2074,7 +2122,7 @@ func main() {
 	// Theme artwork (katana, backgrounds, peak-card decorations).
 	mux.Handle("GET /assets/", assetsHandler())
 
-	// Secret-key check for the Kaoruko theme (key lives in THEME_SECRET_CODE).
+	// Secret-key check for the hidden themes (keys live in THEME_SECRET_CODE and THEME_SECRET_CODE_NARUTO).
 	mux.HandleFunc("POST /unlock-theme", themeUnlockHandler(limiter))
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
