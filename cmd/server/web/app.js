@@ -994,69 +994,78 @@ const katana=(function() {
   Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
   const halo=document.createElement("div");
   Object.assign(halo.style,{position:"absolute",left:"30%",right:"-3%",top:"20px",bottom:"20px",background:"radial-gradient(ellipse closest-side,rgba(220,220,220,.28) 0%,rgba(160,160,160,.13) 45%,transparent 100%)",opacity:"0",pointerEvents:"none"});
-  // Yami-inspired dark mana: elongated ink ribbons travel along the steel.
+  // Vector symbiote: a connected liquid skin and branching, tapered tendrils.
   const aura=document.createElement("div");
   Object.assign(aura.style,{position:"absolute",inset:"-64px -28px -28px",pointerEvents:"none"});
-  const smoke=document.createElement("canvas");
-  Object.assign(smoke.style,{width:"100%",height:"100%",display:"block"});
-  aura.appendChild(smoke);
-  const ctx=smoke.getContext("2d");
-  let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
+  const ns="http://www.w3.org/2000/svg";
+  function vector(tag,attrs,parent){
+    const el=document.createElementNS(ns,tag);
+    Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,String(v)));
+    if(parent)parent.appendChild(el);
+    return el;
+  }
+  const svg=vector("svg",{width:"100%",height:"100%","aria-hidden":"true"},aura);
+  const defs=vector("defs",{},svg);
+  const liquid=vector("linearGradient",{id:"symbioteLiquid",x1:"0",y1:"0",x2:"0",y2:"1"},defs);
+  [[0,"#77777b"],[.12,"#303034"],[.25,"#080809"],[.55,"#020203"],[.78,"#101013"],[.94,"#414146"],[1,"#0b0b0d"]].forEach(([offset,color])=>vector("stop",{offset,"stop-color":color},liquid));
+  const skin=vector("path",{fill:"url(#symbioteLiquid)",stroke:"#55555b","stroke-width":".55","stroke-linejoin":"round"},svg);
+  const sheen=vector("path",{fill:"none",stroke:"#c6c6ca","stroke-opacity":".36","stroke-width":".65","stroke-linecap":"round"},svg);
+  const tendrils=Array.from({length:13},(_,i)=>{
+    const path=vector("path",{fill:"url(#symbioteLiquid)",stroke:"#55555b","stroke-width":".55","stroke-linejoin":"round"},svg);
+    const highlight=vector("path",{fill:"none",stroke:"#c5c5ca","stroke-opacity":".32","stroke-width":".6","stroke-linecap":"round"},svg);
+    return {path,highlight,anchor:(i+.4)/13,phase:i*2.399,side:i%2?1:-1,reach:12+(i%4)*5};
+  });
+  let smokeRAF=0,smokeStopped=false,smokeStart=null,lastSmoke=0,smokeW=0,smokeH=0;
   let charge=0,absorb=0;
-  const ribbons=Array.from({length:5},(_,i)=>({phase:i*2.399,speed:.75+i*.14,side:i%2?1:-1,span:.48+(i%3)*.16}));
-  const fragments=Array.from({length:14},(_,i)=>({anchor:(i+.5)/14,phase:i*1.173,speed:.45+(i%5)*.12,side:i%2?1:-1,rise:8+(i%4)*5}));
   function sizeSmoke(){
     smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
-    // Keep CSS-space geometry while rendering at the display's pixel density.
-    const dpr=Math.min(window.devicePixelRatio||1,3,Math.sqrt(2500000/(smokeW*smokeH)),4096/Math.max(smokeW,smokeH));
-    smoke.width=Math.max(1,Math.round(smokeW*dpr));
-    smoke.height=Math.max(1,Math.round(smokeH*dpr));
-    if(ctx)ctx.setTransform(smoke.width/smokeW,0,0,smoke.height/smokeH,0,0);
+    svg.setAttribute("viewBox","0 0 "+smokeW+" "+smokeH);
   }
+  const n=v=>Math.round(v*100)/100;
+  const pt=(x,y)=>n(x)+" "+n(y);
   function renderSmoke(t){
-    if(!ctx)return;
-    ctx.clearRect(0,0,smokeW,smokeH);
-    const length=Math.max(1,smokeW-56),y=112;
-    const left=28+length*288/870,right=28+length*850/870,len=right-left;
-    const power=(.3+.7*charge)*(1-absorb);
-    if(power<.002)return;
-    // Local backlight with soft, feathered edges makes the ink readable.
-    ctx.save();ctx.translate((left+right)/2,y);ctx.scale(len*.64,32);
-    const g=ctx.createRadialGradient(0,0,0,0,0,1);
-    g.addColorStop(0,"rgba(205,205,205,"+((.34+.23*power)*(1-absorb))+")");
-    g.addColorStop(.45,"rgba(165,165,165,"+((.22+.17*power)*(1-absorb))+")");
-    g.addColorStop(.78,"rgba(130,130,130,"+(.045*power*(1-absorb))+")");
-    g.addColorStop(1,"rgba(0,0,0,0)");
-    ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
-    // Tapered black ribbons on both sides of the blade, with irregular edges.
-    for(const r of ribbons){
-      // Continuous drift: no modulo wrap that teleports a visible ribbon.
-      const a=(.5+.5*Math.sin(t*.82*r.speed+r.phase))*(1-r.span);
-      const b=a+r.span,points=[];
-      for(let k=0;k<=72;k++){
-        const v=k/72,u=a+(b-a)*v,env=Math.pow(Math.sin(Math.PI*v),.8);
-        const wave=Math.sin(u*15-t*2.8*r.speed+r.phase)+.38*Math.sin(u*31+t*1.6+r.phase);
-        const center=y+r.side*(5+env*(8+wave*5)*power)*(1-absorb);
-        const w=env*(2.2+3.1*power)*(1+.3*Math.sin(u*26-t*3+r.phase));
-        points.push([left+u*len,center,w]);
-      }
-      ctx.beginPath();
-      points.forEach(([x,cy,w],k)=>{if(k)ctx.lineTo(x,cy-w);else ctx.moveTo(x,cy-w);});
-      for(let k=points.length-1;k>=0;k--){const [x,cy,w]=points[k];ctx.lineTo(x,cy+w);}
-      ctx.closePath();ctx.fillStyle="#000000";ctx.globalAlpha=(.65+.35*charge)*(1-absorb);ctx.fill();
-      ctx.strokeStyle="rgba(155,150,162,.72)";ctx.lineWidth=.85;ctx.lineJoin="round";ctx.stroke();
-      ctx.globalAlpha=1;
+    const length=Math.max(1,smokeW-56),left=28+length*12/870,right=28+length*855/870,y=112;
+    const span=right-left,front=Math.min(1,.045+.955*charge);
+    const active=1-absorb;
+    svg.style.opacity=String(active);
+    const end=left+span*front;
+    const thickness=(4+3*charge)*active;
+    const top=[],bottom=[];
+    const count=12;
+    for(let i=0;i<=count;i++){
+      const u=i/count,x=left+(end-left)*u;
+      const taper=Math.pow(Math.sin(Math.PI*u),.42);
+      const wave=1+.23*Math.sin(u*17-t*3)+.12*Math.sin(u*35+t*2);
+      top.push([x,y-thickness*taper*wave]);
+      bottom.push([x,y+thickness*taper*(1+.22*Math.sin(u*21+t*2.7))]);
     }
-    // Thin charcoal wisps and dark ash converge on the steel at completion.
-    for(const f of fragments){
-      const phase=t*f.speed*Math.PI*2+f.phase;
-      const u=.5+.5*Math.sin(phase);
-      const x=left+len*f.anchor+Math.sin(phase*.73+f.phase)*8*(1-absorb);
-      const py=y+f.side*(9+(1-u)*f.rise)*(1-absorb);
-      const opacity=power*(.35+.65*Math.sin(Math.PI*u));
-      ctx.save();ctx.translate(x,py);ctx.rotate(f.phase+t*.35);
-      ctx.fillStyle="#000000";ctx.strokeStyle="rgba(135,135,135,"+(.65*opacity)+")";
-      ctx.lineWidth=.55;ctx.globalAlpha=opacity;ctx.fillRect(-1,-1,2.5,1.5);ctx.strokeRect(-1,-1,2.5,1.5);ctx.restore();
+    // Midpoint quadratic curves avoid the polygonal edges of the old canvas.
+    function smooth(points){
+      let d="";
+      for(let i=1;i<points.length-1;i++){
+        const p=points[i],q=points[i+1];
+        d+=" Q "+pt(...p)+" "+pt((p[0]+q[0])/2,(p[1]+q[1])/2);
+      }
+      const last=points[points.length-1];
+      return d+" T "+pt(...last);
+    }
+    skin.setAttribute("d","M "+pt(...top[0])+smooth(top)+smooth(bottom.slice().reverse())+" Z");
+    sheen.setAttribute("d","M "+pt(...top[0])+smooth(top));
+    for(const f of tendrils){
+      const growth=Math.max(0,Math.min(1,(front-f.anchor)*8))*active;
+      if(growth<.01){f.path.setAttribute("d","");f.highlight.setAttribute("d","");continue;}
+      const x=left+span*f.anchor,side=f.side;
+      const root=y+side*thickness*.55;
+      const wave=Math.sin(t*3+f.phase),curl=Math.cos(t*2.1+f.phase);
+      const reach=f.reach*growth,dx=(13+9*wave)*growth;
+      const tipX=Math.min(right+9,x+dx+8*growth*curl),tipY=root+side*reach;
+      const w=(2.4+1.2*growth)*growth;
+      const c1x=x+dx*.15,c1y=root+side*reach*.7;
+      const c2x=tipX-dx*.65,c2y=tipY+side*reach*.25;
+      const d="M "+pt(x-w,root)+" C "+pt(c1x-w,c1y)+" "+pt(c2x-w,c2y)+" "+pt(tipX,tipY)
+        +" C "+pt(c2x+w*.5,c2y-side*reach*.2)+" "+pt(c1x+w,c1y-side*reach*.23)+" "+pt(x+w,root)+" Z";
+      f.path.setAttribute("d",d);
+      f.highlight.setAttribute("d","M "+pt(x-w*.65,root)+" C "+pt(c1x-w*.65,c1y)+" "+pt(c2x-w*.5,c2y)+" "+pt(tipX,tipY));
     }
   }
   function smokeFrame(ts){
@@ -1078,7 +1087,7 @@ const katana=(function() {
   layout();
   sizeSmoke();
   renderSmoke(0);
-  if(ctx&&!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
+  if(!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
   dark.style.filter="grayscale(1) brightness(.40)";
   wrap.style.filter="grayscale(1) brightness(1.12) drop-shadow(0 0 3px rgba(255,255,255,.38))";
   const label=loader.querySelector(".loader-text");
@@ -1144,8 +1153,8 @@ const katana=(function() {
     }
     meter.textContent="100%";
     caption.textContent=stale?"CACHED":"READY";
-    if(!reduceMotion&&ctx){
-      // Pull the curse back into the steel instead of exploding the background.
+    if(!reduceMotion){
+      // Absorb the liquid skin and tendrils into the steel.
       await new Promise(resolve=>{
         let began=null,finished=false,id=0;
         const end=()=>{if(finished)return;finished=true;cancelAnimationFrame(id);absorb=1;resolve();};
