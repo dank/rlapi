@@ -716,7 +716,7 @@ body {
 :root[data-theme="kaoruko"] .bg-kaoruko { opacity:1; }
 
 main { position:relative; z-index:1; width:min(1050px,100%); margin:auto; padding:35px 20px 60px; }
-header { text-align:center; margin-bottom:18px; position:relative; padding:0 240px; }
+header { text-align:center; margin-bottom:18px; position:relative; }
 h1 { font-size:clamp(24px,5vw,36px); letter-spacing:.13em; margin:0; font-weight:850; }
 .subtitle { color:var(--muted); font-size:12px; margin-top:3px; }
 .profile-wrap { display:flex; justify-content:center; margin-top:17px; }
@@ -732,7 +732,7 @@ h1 { font-size:clamp(24px,5vw,36px); letter-spacing:.13em; margin:0; font-weight
 .profile-meta { text-align:left; }
 a.profile-card { color:inherit; text-decoration:none; cursor:pointer; }
 .tracker-link {
-  position:absolute; right:0; top:0; display:inline-flex; align-items:center; justify-content:center;
+  display:inline-flex; align-items:center; justify-content:center;
   gap:7px; min-height:42px; padding:0 13px; border:1px solid var(--border); border-radius:10px;
   background:var(--panel2); color:var(--text); text-decoration:none; font-size:11px; font-weight:800;
   transition:border-color .25s,color .25s,transform .25s;
@@ -750,7 +750,8 @@ button:focus-visible,input:focus-visible { outline:2px solid var(--accent); outl
 .primary-btn:hover:not(:disabled) { opacity:.88; }
 .secondary-btn { background:var(--panel2); border:1px solid var(--border); color:var(--text); }
 .secondary-btn:hover { border-color:var(--border-hover); }
-.header-left { position:absolute; left:0; top:0; display:flex; gap:8px; }
+.header-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:22px; }
+.header-left { display:flex; gap:8px; }
 .theme-toggle,.social-toggle {
   display:inline-flex; align-items:center; gap:7px; min-height:42px; padding:0 15px;
   border:1px solid var(--border); border-radius:10px; background:var(--panel2);
@@ -981,14 +982,8 @@ body:not(.revealed) .reveal-item { opacity:0; }
   to { transform:translateX(-50%) scaleY(.95); }
 }
 
-@media(max-width:1100px) {
-  header { padding:54px 0 0; }
-  .tracker-link { position:static; margin-top:15px; }
-}
 @media(max-width:700px) {
   main { padding:27px 13px 45px; }
-  header { padding:54px 0 0; }
-  .tracker-link { position:static; margin-top:15px; }
   .header-actions { margin-top:13px; }
   .mode-grid { grid-template-columns:1fr; }
   .featured { padding:20px; }
@@ -1035,7 +1030,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 
 <main>
 <header>
-  <h1 class="reveal-item" style="--i:0">ROCKET LEAGUE STATS</h1>
+  <div class="header-top">
   <div class="header-left">
     <button class="theme-toggle" id="themeToggle" type="button" aria-haspopup="dialog">Change Theme</button>
     <button class="social-toggle" id="socialToggle" type="button" aria-haspopup="dialog">
@@ -1043,6 +1038,11 @@ body:not(.revealed) .reveal-item { opacity:0; }
       Socials
     </button>
   </div>
+  <a class="tracker-link" href="https://rocketleague.tracker.network/rocket-league/profile/epic/db7d4a06fec3433bb3d2248a5c28ba10/overview" target="_blank" rel="noopener noreferrer">
+    Tracker.gg Stats <span aria-hidden="true">&#8599;</span>
+  </a>
+  </div>
+  <h1 class="reveal-item" style="--i:0">ROCKET LEAGUE STATS</h1>
   <div class="profile-wrap">
     <a class="card profile-card reveal-item" style="--i:1" href="https://steamcommunity.com/profiles/76561198841328944" target="_blank" rel="noopener noreferrer" title="Open Steam profile">
       <div class="avatar" id="avatar">
@@ -1058,9 +1058,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
       </div>
     </a>
   </div>
-  <a class="tracker-link" href="https://rocketleague.tracker.network/rocket-league/profile/epic/db7d4a06fec3433bb3d2248a5c28ba10/overview" target="_blank" rel="noopener noreferrer">
-    Tracker.gg Stats <span aria-hidden="true">&#8599;</span>
-  </a>
+
   <div class="header-actions">
     <button class="primary-btn" id="refresh" type="button">&#8635; Refresh stats</button>
   </div>
