@@ -679,10 +679,22 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Content-derived URLs ensure every deployed frontend revision gets a new
+	// cache key, while unchanged assets can still be served from browser cache.
+	versionedHTML := string(dashboardHTML)
+	for _, name := range []string{"style.css", "app.js"} {
+		data, err := dashboardFiles.ReadFile("web/" + name)
+		if err != nil {
+			log.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		path := "/static/" + name
+		versionedHTML = strings.ReplaceAll(versionedHTML, path, fmt.Sprintf("%s?v=%x", path, sum[:12]))
+	}
 	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = io.WriteString(w, strings.ReplaceAll(string(dashboardHTML), "{{TRACKER_URL}}", trackerURL()))
+		w.Header().Set("Cache-Control", "no-store, max-age=0")
+		_, _ = io.WriteString(w, strings.ReplaceAll(versionedHTML, "{{TRACKER_URL}}", trackerURL()))
 	}
 
 	mux.HandleFunc("GET /", dashboardHandler)
