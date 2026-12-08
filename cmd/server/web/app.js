@@ -1037,6 +1037,14 @@ const katana=(function() {
   const middle=vector("path",{fill:"#050505"},svg);
   const core=vector("path",{fill:"#000000"},svg);
   const trails=Array.from({length:7},(_,i)=>vector("path",{fill:i%2?"#020202":"#0b0b0b"},svg));
+  // Small articulated shadow hands emerge only at the advancing curse front.
+  const graspers=Array.from({length:4},(_,i)=>{
+    const group=vector("g",{"aria-hidden":"true"},svg);
+    const arm=vector("path",{fill:"#000","stroke":"#292929","stroke-width":".45","stroke-linejoin":"round"},group);
+    const palm=vector("path",{fill:"#000","stroke":"#383838","stroke-width":".45","stroke-linejoin":"round"},group);
+    const fingers=Array.from({length:5},()=>vector("path",{fill:"#000","stroke":"#383838","stroke-width":".4","stroke-linejoin":"round"},group));
+    return {group,arm,palm,fingers,phase:i/4,side:i%2?1:-1};
+  });
   let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
   let charge=0,absorb=0,smokeTime=0;
   function sizeSmoke(){
@@ -1112,6 +1120,41 @@ const katana=(function() {
       const w=(1.3+2*life)*strength;
       trails[i].setAttribute("d","M "+pt(anchor,root-w)+" C "+pt(anchor-reach*.24,root-side*w)+" "+pt(tip+reach*.22,tipY+side*w)+" "+pt(tip,tipY)+" C "+pt(tip+reach*.34,tipY-side*w)+" "+pt(anchor-reach*.45,root+side*w)+" "+pt(anchor,root+w)+" Z");
       trails[i].setAttribute("opacity",life*active);
+    }
+    // Each hand reaches forward, curls its fingers around the exposed steel,
+    // then sinks back into the shadow as the next hand takes over.
+    for(const hand of graspers){
+      const age=(t*1.15+hand.phase)%1;
+      const emerge=Math.min(1,age/.18),retract=Math.min(1,(1-age)/.24);
+      const fade=Math.min(emerge,retract)*active*Math.min(1,charge*18)*Math.min(1,(1-charge)*22);
+      if(fade<.005){hand.group.setAttribute("opacity","0");continue;}
+      const reach=Math.sin(Math.PI*Math.min(1,age/.86));
+      const grip=Math.max(0,Math.sin(Math.PI*Math.min(1,Math.max(0,(age-.28)/.58))));
+      const scale=Math.max(.55,Math.min(1,length/370))*(.72+.28*fade);
+      const rootX=Math.max(left,front-14-hand.phase*15);
+      const palmX=Math.min(right+2,front-5+13*reach-hand.phase*5);
+      const palmY=y+hand.side*(5+5*reach-3*grip);
+      const angle=-hand.side*(.20+.35*grip);
+      const transform="translate("+pt(palmX,palmY)+") rotate("+(angle*180/Math.PI).toFixed(2)+") scale("+scale.toFixed(3)+","+(scale*hand.side).toFixed(3)+")";
+      hand.group.setAttribute("opacity",fade.toFixed(3));
+      // The tapering arm is in the same local coordinates as the palm.
+      const dx=(rootX-palmX)/scale,dy=(y-palmY)/(scale*hand.side);
+      const rx=dx*Math.cos(angle)+dy*Math.sin(angle)*hand.side;
+      const ry=-dx*Math.sin(angle)*hand.side+dy*Math.cos(angle);
+      hand.group.setAttribute("transform",transform);
+      hand.arm.setAttribute("d","M "+pt(rx,ry-1.3)+" Q -7 -3 -3 -2.2 L 1 -1.6 L 1 2.2 Q -8 3 "+pt(rx,ry+1.4)+" Z");
+      hand.palm.setAttribute("d","M -4 -2.2 Q -1 -3.6 2.5 -2.8 Q 5 -2 5 1.7 Q 3.5 3.4 -1 2.8 L -4 1.8 Z");
+      for(let j=0;j<5;j++){
+        const thumb=j===4;
+        const baseX=thumb?0:3.4,baseY=thumb?2.2:-2.5+j*1.45;
+        const len=thumb?4.8:[6.5,8.2,7.5,5.8][j];
+        const spread=thumb?3.6:(j-1.5)*1.2;
+        const curl=grip*(thumb?2.6:3.4);
+        const tipX=baseX+len*(1-.46*grip),tipY=baseY+spread+curl;
+        const midX=baseX+len*.55,midY=baseY+spread*.48;
+        const w=thumb?.8:.62;
+        hand.fingers[j].setAttribute("d","M "+pt(baseX,baseY-w)+" Q "+pt(midX,midY-w)+" "+pt(tipX,tipY-.55)+" Q "+pt(tipX+.8,tipY+.25)+" "+pt(tipX-.7,tipY+.65)+" Q "+pt(midX-1.2,midY+w)+" "+pt(baseX,baseY+w)+" Z");
+      }
     }
   }
   function smokeFrame(ts){
