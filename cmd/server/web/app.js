@@ -739,7 +739,49 @@ function prepareCard(card,index) {
   card.style.setProperty("--i",String(5+index));
   if(document.body.classList.contains("revealed")) card.classList.add("no-enter");
 }
-function makeModeCard(skill,index) {
+// Compare only successful fresh snapshots in this browser tab. No polling.
+const previousMMR=new Map();
+function numericMMR(skill) {
+  if(!skill||skill.MMR==null||Number(skill.Tier)<=0) return null;
+  const n=Number(skill.MMR);
+  return Number.isFinite(n)?Math.round(n*20+100):null;
+}
+function appendModePeak(card,peak) {
+  const section=createElement("div","mode-peak");
+  Object.assign(section.style,{borderTop:"1px solid var(--border)",marginTop:"15px",paddingTop:"12px"});
+  section.appendChild(createElement("div","stat-label","Recorded personal best"));
+  if(!peak) {
+    const empty=createElement("div","mode-division","No recorded peak yet");
+    section.appendChild(empty);card.appendChild(section);return;
+  }
+  const row=createElement("div");
+  Object.assign(row.style,{display:"flex",alignItems:"center",gap:"9px",marginTop:"7px"});
+  const badge=rankBadgeImage(Number(peak.tier));
+  Object.assign(badge.style,{width:"33px",height:"33px",objectFit:"contain",flexShrink:"0"});
+  const detail=createElement("div");
+  const name=createElement("div","stat-value",rankName(peak.tier)+(peakDivisionName(peak)?" · "+peakDivisionName(peak):""));
+  name.style.fontSize="13px";
+  detail.appendChild(name);
+  detail.appendChild(createElement("div","mode-division",displayPeakMMR(peak)+" MMR · "+(peak.season||"Season unknown")));
+  row.appendChild(badge);row.appendChild(detail);section.appendChild(row);
+  if(peak.first_recorded_at) section.appendChild(createElement("div","mode-division","First recorded "+formatRecordedDate(peak.first_recorded_at)));
+  card.appendChild(section);
+}
+function appendMMRChange(mmr,delta) {
+  if(!delta) return;
+  const change=createElement("span","mmr-change",(delta>0?"+":"")+delta.toLocaleString());
+  const light=currentTheme()==="kaoruko";
+  Object.assign(change.style,{display:"inline-block",marginLeft:"9px",fontSize:"14px",fontWeight:"800",color:delta>0?(light?"#16713d":"#69dc99"):(light?"#a92839":"#ff808c"),verticalAlign:"middle"});
+  change.title="MMR change since the previous fresh statistics request in this tab";
+  change.setAttribute("aria-label",(delta>0?"Gained ":"Lost ")+Math.abs(delta)+" MMR since previous update");
+  mmr.appendChild(change);
+  if(!reduceMotion&&change.animate) change.animate([
+    {opacity:0,transform:"translateY(7px) scale(.9)"},
+    {opacity:1,transform:"translateY(-2px) scale(1.08)",offset:.55},
+    {opacity:1,transform:"translateY(0) scale(1)"}
+  ],{duration:550,easing:"ease-out"});
+}
+function makeModeCard(skill,index,peak,delta) {
   const card=createElement("article","card mode-card");
   prepareCard(card,index);
   const top=createElement("div","mode-top");
@@ -755,12 +797,14 @@ function makeModeCard(skill,index) {
   const mmr=createElement("div","mode-mmr");
   mmr.appendChild(document.createTextNode(displayMMR(skill)+" "));
   mmr.appendChild(createElement("small","","MMR"));
+  appendMMRChange(mmr,delta);
   card.appendChild(mmr);
 
   const stats=createElement("div","mode-stats");
   stats.appendChild(makeStat("Matches played",formatNumber(skill.MatchesPlayed)));
   stats.appendChild(makeStat("Win streak",formatStreak(skill.WinStreak)));
   card.appendChild(stats);
+  appendModePeak(card,peak);
   return card;
 }
 function makeUnavailableCard(name,index) {
@@ -833,15 +877,31 @@ function renderSkills(skills,data) {
   const byPlaylist=new Map();
   sorted.forEach(skill=>byPlaylist.set(Number(skill.Playlist),skill));
 
+  const peaks=Array.isArray(data.HistoricalPeaks)?data.HistoricalPeaks:[];
+  const validPeaks=peaks.filter(peak=>peak&&
+    mainPlaylistIDs.includes(Number(peak.playlist_id))&&Number(peak.tier)>0&&
+    peak.peak_mmr!=null&&Number.isFinite(Number(peak.peak_mmr))
+  );
+  const peakByPlaylist=new Map();
+  validPeaks.forEach(peak=>{
+    const id=Number(peak.playlist_id),old=peakByPlaylist.get(id);
+    if(!old||Number(peak.peak_mmr)>Number(old.peak_mmr)) peakByPlaylist.set(id,peak);
+  });
   mainPlaylistIDs.forEach((id,index)=>{
-    const skill=byPlaylist.get(id);
-    mainModes.appendChild(skill?makeModeCard(skill,index):makeUnavailableCard(playlistName(id),index));
+    const skill=byPlaylist.get(id),peak=peakByPlaylist.get(id);
+    const current=numericMMR(skill),previous=previousMMR.get(id);
+    let delta=0;
+    if(!data.StatsStale&&current!==null){
+      if(previous!==undefined) delta=current-previous;
+      previousMMR.set(id,current);
+    }
+    if(skill) mainModes.appendChild(makeModeCard(skill,index,peak,delta));
+    else {
+      const card=makeUnavailableCard(playlistName(id),index);
+      appendModePeak(card,peak);mainModes.appendChild(card);
+    }
   });
 
-  const peaks=Array.isArray(data.HistoricalPeaks)?data.HistoricalPeaks:[];
-  const validPeaks=peaks.filter(peak=>
-    [10,11,13].includes(Number(peak.playlist_id))&&Number(peak.tier)>0
-  );
   if(validPeaks.length) {
     validPeaks.sort((a,b)=>getPeakScore(b)-getPeakScore(a));
     const best=validPeaks[0];
