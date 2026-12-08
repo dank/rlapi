@@ -395,7 +395,7 @@ async function playScroll(onPeak) {
 /* ===== Kaoruko: pink ribbon circles the cake, then wipes into the site ===== */
 const fxCake=new Image();
 fxCake.src="/assets/loader-cake.png";
-const RB_HEAD=1600,RB_RETRACT=2050,RB_EXPAND=2700,RB_DUR=3500,RB_SPLIT=.6;
+const RB_HEAD=1600,RB_RETRACT=2050,RB_EXPAND=2700,RB_HOLD=1100,RB_DUR=4600,RB_SPLIT=.6;
 function ribbonGeom(w,h) {
   const m=Math.min(w,h);
   return {cx:w/2,cy:h/2,R:m*.25,R0:Math.hypot(w,h)*.64,W:Math.max(18,Math.min(42,m*.05)),A:m*.07,th0:Math.PI,
@@ -462,7 +462,8 @@ function renderRibbon(ctx,w,h,t,st) {
   const head=easeOut(t/RB_HEAD,2.2);
   const tail=RB_SPLIT*easeInOut((t-RB_HEAD)/(RB_RETRACT-RB_HEAD));
   const exp=t<RB_EXPAND?easeIn((t-RB_RETRACT)/(RB_EXPAND-RB_RETRACT),2.6):1;
-  const rev=easeInOut((t-RB_EXPAND)/(RB_DUR-RB_EXPAND));
+  const revealStart=RB_EXPAND+RB_HOLD;
+  const rev=easeInOut((t-revealStart)/(RB_DUR-revealStart));
   const ringR=g.R+(g.maxR-g.R)*exp;
   const wash=.5*easeOut(t/900,2)*(1-easeIn((t-RB_RETRACT)/300,1));
 
@@ -479,12 +480,14 @@ function renderRibbon(ctx,w,h,t,st) {
   }
   if(t>=RB_EXPAND) {
     /* full pink screen with a growing hole that reveals the new theme */
-    const hole=g.R*.2+(g.maxR-g.R*.2)*rev;
     ctx.fillStyle="#f2bccd"; ctx.fillRect(0,0,w,h);
+    // Keep every pixel covered while the 800ms CSS theme crossfade finishes.
+    if(t<=revealStart) return;
+    const hole=g.maxR*rev;
     ctx.globalCompositeOperation="destination-out";
     ctx.beginPath(); ctx.arc(g.cx,g.cy,hole,0,6.2832); ctx.fill();
     ctx.globalCompositeOperation="source-over";
-    if(rev<.98) drawRibbon(ctx,g,RB_SPLIT,1,t,hole/g.R,false,false);
+    if(rev>.015&&rev<.98) drawRibbon(ctx,g,RB_SPLIT,1,t,hole/g.R,false,false);
     return;
   }
   const iconScale=t<RB_RETRACT?.82+.18*easeOut((head-.35)/.4,3):1+.04*exp;
