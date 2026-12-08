@@ -1110,7 +1110,9 @@ async function loadStats(initial=false) {
     const data=await response.json();
     if(!Array.isArray(data.Skills)) throw new Error("The API response did not contain a Skills list.");
     renderSkills(data.Skills,data);
-    status.textContent="Updated "+new Date().toLocaleTimeString()+" \u00b7 "+data.Skills.length+" playlists loaded";
+    const fetched=new Date(data.StatsFetchedAt||Date.now());
+    const time=Number.isNaN(fetched.getTime())?"unknown":fetched.toLocaleTimeString();
+    status.textContent=(data.StatsStale?"Cached statistics (live update unavailable)":"Updated")+" "+time+" \u00b7 "+data.Skills.length+" playlists loaded";
   } catch(err) {
     error.appendChild(createElement("div","error","Could not load statistics: "+err.message));
     status.textContent="Statistics unavailable. Try refreshing.";
