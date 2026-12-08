@@ -897,7 +897,32 @@ const katana=(function() {
   Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
   const halo=document.createElement("div");
   Object.assign(halo.style,{position:"absolute",inset:"-44px -12px",background:"radial-gradient(ellipse,rgba(255,255,255,.075),transparent 65%)",opacity:"0",pointerEvents:"none"});
-  stage.appendChild(halo);stage.appendChild(dark);stage.appendChild(brightViewport);
+  // Localised charcoal mist: dark energy is visible against a restrained
+  // silver rim light, without tinting the entire black background.
+  const aura=document.createElement("div");
+  Object.assign(aura.style,{position:"absolute",inset:"-30px -18px",pointerEvents:"none",opacity:".35"});
+  const auraMotions=[];
+  for(let i=0;i<7;i++){
+    const wisp=document.createElement("i");
+    const x=8+i*12.5,up=i%2===0;
+    Object.assign(wisp.style,{
+      position:"absolute",left:x+"%",top:up?"24%":"54%",
+      width:(20+i%3*7)+"%",height:(25+i%3*8)+"px",
+      borderRadius:"48% 67% 42% 59%",
+      background:"radial-gradient(ellipse at 50% 56%,#000 0%,#020202 40%,rgba(22,22,22,.85) 58%,rgba(150,150,150,.17) 73%,transparent 87%)",
+      transform:"translate(-50%,-50%) rotate("+(up?-16:13)+"deg)",
+      opacity:".7"
+    });
+    aura.appendChild(wisp);
+    if(!reduceMotion&&wisp.animate){
+      auraMotions.push(wisp.animate([
+        {transform:"translate(-50%,-50%) rotate("+(up?-16:13)+"deg) scale(.82)",opacity:.2},
+        {transform:"translate(-42%,"+(up?-76:-24)+"%) rotate("+(up?-27:24)+"deg) scale(1.12)",opacity:.8,offset:.48},
+        {transform:"translate(-30%,"+(up?-112:12)+"%) rotate("+(up?-38:35)+"deg) scale(1.36)",opacity:0}
+      ],{duration:1600+i%3*340,delay:-i*270,iterations:Infinity,easing:"ease-in-out"}));
+    }
+  }
+  stage.appendChild(halo);stage.appendChild(aura);stage.appendChild(dark);stage.appendChild(brightViewport);
   loader.appendChild(stage);brightViewport.appendChild(wrap);
   function layout(){
     const length=stage.clientWidth;
@@ -951,6 +976,7 @@ const katana=(function() {
     const width=stage.clientWidth;
     brightViewport.style.width=(width*p)+"px";
     halo.style.opacity=String(.12+.58*p);
+    aura.style.opacity=String(.32+.53*p);
     meter.textContent=Math.min(99,Math.floor(p*100))+"%";
     arc.style.left=(width*p)+"px";
     const tick=Math.floor(p*35);
@@ -984,6 +1010,10 @@ const katana=(function() {
     caption.textContent="READY";
     arc.style.opacity="0";
     motions.forEach(a=>a.cancel());
+    if(!reduceMotion&&aura.animate){
+      const disperse=aura.animate([{transform:"scale(1)",opacity:.85},{transform:"scale(1.35)",opacity:0}],{duration:380,easing:"ease-out",fill:"forwards"});
+      disperse.finished.catch(()=>{});
+    }
     if(!reduceMotion&&halo.animate){
       const pulse=halo.animate([
         {transform:"scale(1)",opacity:.65},
@@ -992,6 +1022,8 @@ const katana=(function() {
       ],{duration:380,easing:"ease-out",fill:"forwards"});
       await Promise.race([pulse.finished.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,450))]);
     }
+    auraMotions.forEach(a=>a.cancel());
+    aura.style.opacity="0";
     if(cb)cb();
   }};
 })();
