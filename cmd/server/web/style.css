@@ -34,14 +34,14 @@
 }
 /* Theme 2: Kaoruko (unlocked with the secret key) */
 :root[data-theme="kaoruko"] {
-  color-scheme:light;
-  --bg:#e6d0d6; --panel:rgba(240,222,228,.60); --panel2:rgba(231,206,215,.66);
-  --border:#cfa9b5; --border-hover:#b97d92; --feature-border:#bf8a9b;
-  --text:#3b2530; --muted:#7a5a66; --accent:#a8455f; --accent-dark:#fff7f9;
-  --glow:#e0bac5; --feature-glow:rgba(200,120,146,.28); --avatar-start:#e9c9d2;
-  --shadow:rgba(120,60,80,.18); --shadow-strong:rgba(120,60,80,.34);
-  --error-bg:#f6d7dd; --error-border:#d58b9b; --error-text:#6f2535;
-  --ok-bg:#f0dde3; --ok-border:#b97d92; --ok-text:#3b2530;
+  color-scheme:dark;
+  --bg:#24151e; --panel:rgba(43,25,35,.92); --panel2:rgba(59,34,47,.94);
+  --border:#765063; --border-hover:#c18ca3; --feature-border:#b47b95;
+  --text:#fff0f5; --muted:#e0bdcc; --accent:#f2adc7; --accent-dark:#341622;
+  --glow:#4d293d; --feature-glow:rgba(215,121,164,.16); --avatar-start:#653d52;
+  --shadow:rgba(18,7,13,.38); --shadow-strong:rgba(18,7,13,.58);
+  --error-bg:#49232e; --error-border:#b96982; --error-text:#ffdee8;
+  --ok-bg:#392b39; --ok-border:#b47b95; --ok-text:#fff0f5;
 }
 /* Theme 3: hidden dark theme (Akatsuki clouds + chakra particles) */
 :root[data-theme="naruto"] {
@@ -74,7 +74,7 @@ body {
   background-size:auto,auto 100%; background-position:0 0,right bottom;
 }
 .bg-kaoruko {
-  background-image:linear-gradient(rgba(70,36,50,.20),rgba(70,36,50,.20)),url("/assets/bg-kaoruko.jpg");
+  background-image:linear-gradient(180deg,rgba(30,15,24,.72),rgba(30,15,24,.60)),url("/assets/bg-kaoruko.jpg");
   background-size:auto,cover; background-position:0 0,15% 100%;
 }
 @media(max-aspect-ratio:1/1) {
@@ -204,7 +204,7 @@ button:focus-visible,input:focus-visible { outline:2px solid var(--accent); outl
   mask-image:radial-gradient(ellipse closest-side,#000 55%,transparent 100%);
 }
 :root[data-theme="bw"] .peak-art-bw { opacity:.14; mix-blend-mode:screen; }
-:root[data-theme="kaoruko"] .peak-art-kaoruko { opacity:.15; mix-blend-mode:multiply; }
+:root[data-theme="kaoruko"] .peak-art-kaoruko { opacity:.13; mix-blend-mode:normal; }
 :root[data-theme="naruto"] .peak-art-naruto { opacity:.16; mix-blend-mode:screen; }
 .featured-label { position:relative; z-index:1; color:var(--accent); font-size:11px; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
 .featured-content { display:flex; align-items:center; gap:22px; margin-top:18px; position:relative; z-index:1; }
@@ -292,7 +292,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .theme-option[aria-pressed="true"] { border-color:var(--accent); }
 .swatch { width:26px; height:26px; border-radius:50%; flex-shrink:0; border:1px solid rgba(127,127,127,.5); }
 .swatch-bw { background:linear-gradient(135deg,#050505 50%,#ffffff 50%); }
-.swatch-kaoruko { background:linear-gradient(135deg,#e6d0d6 50%,#b97d92 50%); }
+.swatch-kaoruko { background:linear-gradient(135deg,#3b222f 50%,#f2adc7 50%); }
 .swatch-naruto { background:linear-gradient(135deg,#050505 50%,#c8121b 50%); }
 .shake { animation:shake .35s ease; }
 @keyframes shake { 20%,60% { transform:translateX(-6px); } 40%,80% { transform:translateX(6px); } }
@@ -518,3 +518,9 @@ body:not(.revealed) .reveal-item { opacity:0; }
   .card,.reward-box { transition:none; }
   .card:hover,.reward-box:hover { transform:none; }
 }
+
+/* Kaoruko: keep small text readable over the illustration and dark rose cards. */
+:root[data-theme="kaoruko"] .status,
+:root[data-theme="kaoruko"] .subtitle,
+:root[data-theme="kaoruko"] footer,
+:root[data-theme="kaoruko"] .section-heading h2 { text-shadow:0 1px 4px #190b13,0 0 9px #190b13; }
