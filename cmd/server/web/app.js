@@ -886,8 +886,8 @@ const katana=(function() {
   const FADE_IN=1000,ENERGY=1800,UNSHEATH=2800,SHINE=3500,INTRO_END=4500;
   const TILT=30,DRAW_BACK=150,SHEATH_TRAVEL=620;
   /* slash: wind-up, swing, follow-through (ms after the slash starts) */
-  const WIND_MS=380,SWING_MS=230,FOLLOW_MS=170,SW_S=WIND_MS,SW_E=WIND_MS+SWING_MS;
-  const OPEN_AT=SW_E,OPEN_MS=760,TRAIL_MS=320;
+  const WIND_MS=240,SWING_MS=125,FOLLOW_MS=190,SW_S=WIND_MS,SW_E=WIND_MS+SWING_MS;
+  const OPEN_AT=SW_E,OPEN_MS=490,TRAIL_MS=155;
   const BLADE_POLY=[[41,582],[41,130],[44,78],[56,20],[59,34],[59,582]];
 
   let W=0,H=0,smW=0,smH=0,KH=600,S0=KH/VBH,wrapW=KH*.115;
@@ -1004,28 +1004,38 @@ const katana=(function() {
     const off=(PY-437)*s,d=DRAW_BACK*s*pull*.6; /* 437 = middle of the sheathed sword */
     return {x:cx-(off+d)*Math.sin(a),y:cy+(off+d)*Math.cos(a),a:a,z:1};
   }
+  // Drive the entire blade through the frame instead of spinning around its grip.
+  function bladePose(cx,cy,a,z) {
+    const offset=(PY-310)*S0*z;
+    return {x:cx-offset*Math.sin(a),y:cy+offset*Math.cos(a),a:a,z:z};
+  }
   function planSlash(p0) {
-    const asp=W/Math.max(1,H),wa=(35+35*clamp01((asp-.5)/.7))*DEG; /* narrower screens wind up less */
-    const zW=1.1,zM=Math.max(1.5,Math.min(2.3,.62*W/(BLADE*S0)));
-    const Rw=BLADE*S0*zW;
-    const gxW=Math.min(.72*W,Math.max(.34*W,.06*W+Rw*Math.sin(wa)));
-    sw={x0:p0.x,y0:p0.y,a0:p0.a,
-      xw:gxW,yw:H*.6,aw:-wa,zw:zW,          /* wind-up: sword chambered back to the left */
-      xe:W*.5-390*S0*zM*Math.sin(100*DEG),ye:H*.5+390*S0*zM*Math.cos(100*DEG),ae:100*DEG,ze:zM,     /* end of swing: blade horizontal across the centre line */
-      xf:W*.56-390*S0*zM*Math.sin(118*DEG),yf:H*.53+390*S0*zM*Math.cos(118*DEG),af:118*DEG};        /* follow-through */
+    const center=toScreen(50,310,p0);
+    const span=Math.hypot(W,H),a=65*DEG;
+    const dx=Math.sin(a),dy=-Math.cos(a);
+    const z=Math.max(1,Math.min(1.65,.82*span/(BLADE*S0)));
+    sw={
+      x0:center[0],y0:center[1],a0:p0.a,z0:p0.z,
+      xw:W*.5-dx*span*.40,yw:H*.5-dy*span*.40,aw:32*DEG,zw:z*.94,
+      xe:W*.5,ye:H*.5,ae:a,ze:z,
+      xf:W*.5+dx*span*.44,yf:H*.5+dy*span*.44,af:88*DEG,zf:z
+    };
   }
   function poseSlash(st) {
-    if(st<=0) return {x:sw.x0,y:sw.y0,a:sw.a0,z:1};
+    if(st<=0) return bladePose(sw.x0,sw.y0,sw.a0,sw.z0);
     if(st<SW_S) {
-      const u=easeInOut(st/WIND_MS);
-      return {x:lerp(sw.x0,sw.xw,u),y:lerp(sw.y0,sw.yw,u),a:lerp(sw.a0,sw.aw,u),z:lerp(1,sw.zw,u)};
+      const u=easeOut(st/WIND_MS,3);
+      return bladePose(lerp(sw.x0,sw.xw,u),lerp(sw.y0,sw.yw,u),
+        lerp(sw.a0,sw.aw,u),lerp(sw.z0,sw.zw,u));
     }
     if(st<SW_E) {
-      const v=(st-SW_S)/SWING_MS,e=easeInOut(v);
-      return {x:lerp(sw.xw,sw.xe,e),y:lerp(sw.yw,sw.ye,e),a:lerp(sw.aw,sw.ae,e),z:lerp(sw.zw,sw.ze,easeOut(v,2))};
+      const u=Math.pow(clamp01((st-SW_S)/SWING_MS),1.8);
+      return bladePose(lerp(sw.xw,sw.xe,u),lerp(sw.yw,sw.ye,u),
+        lerp(sw.aw,sw.ae,u),lerp(sw.zw,sw.ze,u));
     }
-    const f=easeOut((st-SW_E)/FOLLOW_MS,2);
-    return {x:lerp(sw.xe,sw.xf,f),y:lerp(sw.ye,sw.yf,f),a:lerp(sw.ae,sw.af,f),z:sw.ze};
+    const u=easeOut((st-SW_E)/FOLLOW_MS,3);
+    return bladePose(lerp(sw.xe,sw.xf,u),lerp(sw.ye,sw.yf,u),
+      lerp(sw.ae,sw.af,u),lerp(sw.ze,sw.zf,u));
   }
   // One shared blade axis drives the cut flash and both screen halves.
   function cutGeometry() {
@@ -1152,8 +1162,8 @@ const katana=(function() {
     if(st>WIND_MS*.45&&st<swEnd+40) {
       const k=clamp01(sN*1.5)*(1-clamp01((st-SW_E-FOLLOW_MS*.6)/(FOLLOW_MS*.5)));
       if(k>.02) {
-        for(let i=1;i<=9;i++) {
-          const pp=poseSlash(st-i*3.6),f=1-i/10;
+        for(let i=1;i<=4;i++) {
+          const pp=poseSlash(st-i*4),f=1-i/5;
           fillBlade(pp,3,"rgba(112,82,170,"+(.13*f*k).toFixed(3)+")");
           fillBlade(pp,0,"rgba(232,235,246,"+(.17*f*k).toFixed(3)+")");
         }
@@ -1164,18 +1174,18 @@ const katana=(function() {
       const pts=[];
       const add=function(tau) {
         const p=poseSlash(tau);
-        pts.push({c:toScreen(50,560,p),b:toScreen(50,210,p),t:toScreen(57,20,p),
+        pts.push({c:toScreen(50,560,p),b:toScreen(50,85,p),t:toScreen(57,20,p),
           k:Math.pow(1-clamp01((st-tau)/TRAIL_MS),1.6)});
       };
       for(let tau=tStart;tau<tEnd;tau+=6) add(tau);
       add(tEnd);
       for(let i=0;i<pts.length-1;i++) {
         const p=pts[i],q=pts[i+1],k=(p.k+q.k)/2;
-        fx.fillStyle="rgba(112,82,170,"+(.16*k).toFixed(3)+")";
+        fx.fillStyle="rgba(112,82,170,"+(.045*k).toFixed(3)+")";
         fx.beginPath();
         fx.moveTo(p.c[0],p.c[1]); fx.lineTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.lineTo(q.c[0],q.c[1]);
         fx.closePath(); fx.fill();
-        fx.fillStyle="rgba(236,236,248,"+(.24*k).toFixed(3)+")";
+        fx.fillStyle="rgba(236,236,248,"+(.13*k).toFixed(3)+")";
         fx.beginPath();
         fx.moveTo(p.b[0],p.b[1]); fx.lineTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.lineTo(q.b[0],q.b[1]);
         fx.closePath(); fx.fill();
@@ -1184,10 +1194,10 @@ const katana=(function() {
       for(let i=0;i<pts.length-1;i++) {
         const p=pts[i],q=pts[i+1],k=(p.k+q.k)/2;
         fx.strokeStyle="rgba(130,96,190,"+(.3*k).toFixed(3)+")";
-        fx.lineWidth=2+7*k;
+        fx.lineWidth=1.5+4*k;
         fx.beginPath(); fx.moveTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.stroke();
         fx.strokeStyle="rgba(255,255,255,"+k.toFixed(3)+")";
-        fx.lineWidth=.8+2.8*k;
+        fx.lineWidth=.7+1.8*k;
         fx.beginPath(); fx.moveTo(p.t[0],p.t[1]); fx.lineTo(q.t[0],q.t[1]); fx.stroke();
       }
     }
@@ -1275,16 +1285,16 @@ const katana=(function() {
       const st=slashT===null?-1:t-slashT;
       const pose=poseAt(t),prev=poseAt(t-16);
       sNs+=(speedOf(pose,prev)-sNs)*.4;
-      const gone=st>=0?easeIn((st-(SW_E+15))/(FOLLOW_MS*.8),1.6):0;
+      const gone=st>=0?easeIn((st-(SW_E+45))/(FOLLOW_MS*.75),1.8):0;
       const vis=easeOut((t-FADE_IN)/900,3)*(1-gone);
       let smokeK=1,push=0;
-      if(st>=0) { smokeK=1-clamp01((st-180)/1000); push=.9*easeIn(st/650,2); }
+      if(st>=0) { smokeK=1-clamp01((st-SW_E)/550); push=2.1*easeOut((st-SW_E)/180,2); }
       drawSmoke(dt,easeOut((t-300)/1400,2)*smokeK*1.2,1+.9*Math.sin(Math.PI*clamp01((t-1700)/2400)),push);
       updateKatana(t,gone,pose,sNs);
       if(text) text.style.opacity=(easeOut((t-1300)/700,2)*(1-clamp01(st/300))).toFixed(3);
       if(st>=OPEN_AT) {
         if(!revealed) { revealed=true; if(onReveal) onReveal(); }
-        const oh=easeInOut((st-OPEN_AT)/OPEN_MS);
+        const oh=easeOut((st-OPEN_AT)/OPEN_MS,3);
         const c=cutGeometry(), travel=Math.hypot(W,H)*oh;
         for(const [el,sign] of [[topHalf,-1],[botHalf,1]]) {
           el.style.top="0";
