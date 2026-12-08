@@ -807,7 +807,8 @@ function updateFeaturedFallback(skills) {
     document.getElementById("peakMatches").textContent=DASH;
     document.getElementById("peakStreak").textContent=DASH;
     document.getElementById("peakEmblem").replaceChildren(rankBadgeImage(0));
-}
+    return;
+  }
   document.getElementById("peakMode").textContent=playlistName(skill.Playlist);
   document.getElementById("peakRank").textContent=rankName(skill.Tier);
   document.getElementById("peakDivision").textContent=divisionName(skill);
@@ -1027,11 +1028,21 @@ const katana=(function() {
   paint(0);
   const timer=setTimeout(done,duration+600);
   raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(frame);});
-  return {active:true,introDone,async finish(cb){
-    await introDone;
+  return {active:true,introDone,async finish(cb,success=true,stale=false){
+    if(success) await introDone;
+    else { finished=true; cancelAnimationFrame(raf); clearTimeout(timer); resolveIntro(); }
     window.removeEventListener("resize",resize);
+    if(!success){
+      meter.textContent="";
+      caption.textContent="UNAVAILABLE";
+      stopSmoke();
+      aura.style.opacity="0";
+      halo.style.opacity="0";
+      if(cb)cb();
+      return;
+    }
     meter.textContent="100%";
-    caption.textContent="READY";
+    caption.textContent=stale?"CACHED":"READY";
     if(!reduceMotion&&ctx){
       // Pull the curse back into the steel instead of exploding the background.
       await new Promise(resolve=>{
@@ -1076,13 +1087,13 @@ const loaderFinished=new Promise(resolve=>{
   setTimeout(finish,LOADER_MS+1200); /* safety net */
 });
 let initialLoadFinished=false;
-async function finishInitialLoading() {
+async function finishInitialLoading(success=true,stale=false) {
   if(initialLoadFinished) return;
   initialLoadFinished=true;
-  if(!katana.active) await loaderFinished;
+  if(!katana.active&&success) await loaderFinished;
   const loader=document.getElementById("loadingScreen");
   if(katana.active) {
-    await katana.finish(()=>{ document.body.classList.add("revealed"); });
+    await katana.finish(()=>{ document.body.classList.add("revealed"); },success,stale);
     if(loader) loader.style.transitionDuration=reduceMotion?"0s":".42s";
   } else {
     document.body.classList.add("revealed");
@@ -1100,8 +1111,11 @@ async function loadStats(initial=false) {
   status.textContent="Fetching player statistics...";
   error.replaceChildren();
 
+  let success=false,stale=false;
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),35000);
   try {
-    const response=await fetch("/get-skills",{cache:"no-store"});
+    const response=await fetch("/get-skills",{cache:"no-store",signal:controller.signal});
     if(!response.ok) {
       let message="API returned HTTP "+response.status;
       try { const body=await response.json(); if(body.error) message=body.error; } catch (_) {}
@@ -1110,15 +1124,18 @@ async function loadStats(initial=false) {
     const data=await response.json();
     if(!Array.isArray(data.Skills)) throw new Error("The API response did not contain a Skills list.");
     renderSkills(data.Skills,data);
+    success=true;
+    stale=Boolean(data.StatsStale);
     const fetched=new Date(data.StatsFetchedAt||Date.now());
     const time=Number.isNaN(fetched.getTime())?"unknown":fetched.toLocaleTimeString();
     status.textContent=(data.StatsStale?"Cached statistics (live update unavailable)":"Updated")+" "+time+" \u00b7 "+data.Skills.length+" playlists loaded";
   } catch(err) {
-    error.appendChild(createElement("div","error","Could not load statistics: "+err.message));
+    error.appendChild(createElement("div","error","Could not load statistics: "+(err.name==="AbortError"?"Request timed out.":err.message)));
     status.textContent="Statistics unavailable. Try refreshing.";
   } finally {
+    clearTimeout(timeout);
     button.disabled=false;
-    if(initial) await finishInitialLoading();
+    if(initial) await finishInitialLoading(success,stale);
   }
 }
 
