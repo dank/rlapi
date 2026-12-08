@@ -1041,9 +1041,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
 :root[data-theme="kaoruko"] #loadingScreen {
   background:radial-gradient(ellipse at 50% 48%,#f0dde2 0%,#d8b6c1 75%); --lt:#5a3342; --ls:#85606d;
 }
-:root[data-theme="naruto"] #loadingScreen {
-  background:radial-gradient(ellipse at 50% 52%,#2b0b0b 0%,#050000 66%); --lt:#f4f4f4; --ls:#a08a8a;
-}
+:root[data-theme="naruto"] #loadingScreen { background:#000; --lt:#f4f4f4; --ls:#8a8a8a; }
 .loader-clock {
   position:absolute; width:0; height:0; overflow:hidden; visibility:hidden;
   animation:loaderClock 2.8s linear forwards;
@@ -1081,34 +1079,26 @@ body:not(.revealed) .reveal-item { opacity:0; }
   50% { transform:translateY(-8px) rotate(1.5deg); }
 }
 @keyframes twinkle { 0%,100% { opacity:0; transform:scale(.5); } 50% { opacity:1; transform:scale(1.2); } }
-/* sharingan */
-.sg-stage { position:absolute; left:50%; top:44%; width:min(60vw,280px); aspect-ratio:1; transform:translate(-50%,-50%); }
-.sg-ring {
-  position:absolute; inset:0; border:2px solid rgba(225,30,40,.55); border-radius:50%; opacity:0;
-  animation:sgPulse 2s ease-out infinite;
+/* Naruto loader: Substitution Jutsu */
+#loadingScreen.jutsu-covered { background:transparent !important; }
+#loadingScreen.jutsu-burst .loader-text { opacity:0; transition:opacity .25s ease; }
+.jutsu-stage { position:absolute; inset:0; overflow:hidden; }
+.jutsu-center { position:absolute; left:0; right:0; top:0; bottom:8vh; display:grid; place-items:center; }
+.jutsu-center > * { grid-area:1/1; }
+.jutsu-spot {
+  width:min(130vmin,980px); aspect-ratio:1; opacity:0; pointer-events:none;
+  background:radial-gradient(closest-side,rgba(255,255,255,.10),rgba(255,255,255,.035) 55%,transparent 100%);
 }
-.sg-ring.r2 { animation-delay:1s; }
-.sg-open { position:absolute; inset:0; animation:sgOpen .9s cubic-bezier(.2,.8,.2,1) both; }
-.sg-eye,.sg-spin { position:absolute; inset:0; width:100%; height:100%; display:block; }
-.sg-eye { filter:drop-shadow(0 0 16px rgba(225,25,35,.6)); animation:sgGlow 1.5s ease-in-out .9s infinite alternate; }
-.sg-spin { animation:sgSpin 2.8s cubic-bezier(.25,.1,.15,1) forwards; }
-/* small "Loading . . ." under the sharingan */
-.sg-loading {
-  position:absolute; left:0; right:0; top:calc(100% + 30px); text-align:center;
-  color:#f4f4f4; font-size:13px; font-weight:800; letter-spacing:.28em; text-indent:.28em; text-transform:uppercase;
-  text-shadow:0 0 12px rgba(225,25,35,.6);
+.jutsu-halo {
+  width:min(80vmin,560px); aspect-ratio:1; opacity:0; pointer-events:none;
+  background:radial-gradient(closest-side,rgba(196,18,30,.30),rgba(120,8,16,.10) 55%,transparent 100%);
 }
-.sg-loading i { font-style:normal; margin-left:.35em; opacity:.2; animation:dotBlink 1.2s ease-in-out infinite; }
-.sg-loading i:nth-child(2) { animation-delay:.2s; }
-.sg-loading i:nth-child(3) { animation-delay:.4s; }
-@keyframes dotBlink { 0%,80%,100% { opacity:.2; } 40% { opacity:1; } }
-@keyframes sgOpen { from { opacity:0; transform:scale(.15); } to { opacity:1; transform:scale(1); } }
-@keyframes sgSpin { from { transform:rotate(-900deg); } to { transform:rotate(0deg); } }
-@keyframes sgGlow {
-  from { filter:drop-shadow(0 0 10px rgba(225,25,35,.45)); }
-  to { filter:drop-shadow(0 0 26px rgba(255,40,50,.85)); }
+.jutsu-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+.jutsu-log {
+  display:block; height:min(56vh,470px); width:auto; aspect-ratio:200/480; overflow:visible;
+  opacity:0; will-change:transform,opacity;
 }
-@keyframes sgPulse { 0% { transform:scale(.7); opacity:.6; } 100% { transform:scale(1.55); opacity:0; } }
+@supports (height:1dvh) { .jutsu-log { height:min(56dvh,470px); } }
 @keyframes katanaRise {
   from { transform:translate(-50%,80vh); transform:translate(-50%,80dvh); }
   to { transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
@@ -1145,10 +1135,11 @@ body:not(.revealed) .reveal-item { opacity:0; }
   .bg-layer,.peak-art,.modal-backdrop,.modal-box,#loadingScreen { transition-duration:.01ms; }
   .katana-mover { animation:none; opacity:1; transform:translate(-50%,5vh); transform:translate(-50%,5dvh); }
   .katana-beam { animation:none; transform:translateX(-50%) scaleY(.95); }
-  .art-smoke,.sg-open,.sg-spin,.sg-eye,.sg-ring,.cake-img,.cake-fallback,.sparkle,.loader-clock { animation:none; }
-  .sg-loading i { animation:none; opacity:1; }
+  .art-smoke,.cake-img,.cake-fallback,.sparkle,.loader-clock { animation:none; }
   .ring-fg { animation:none; stroke-dashoffset:0; }
-  .sg-ring { display:none; }
+  .jutsu-log { opacity:1; }
+  .jutsu-spot { opacity:.7; }
+  .jutsu-canvas { display:none; }
   .sparkle { opacity:.8; }
   :root[data-theme="naruto"] .bg-naruto,:root[data-theme="naruto"] .bg-naruto::after { animation:none; }
   .revealed .reveal-item,.revealed .featured.reveal-item,.revealed .featured::before,.shake { animation:none; }
@@ -1195,21 +1186,107 @@ body:not(.revealed) .reveal-item { opacity:0; }
     </div>
   </div>
   <div class="loader-variant v-naruto" aria-hidden="true">
-    <div class="sg-stage">
-      <span class="sg-ring"></span><span class="sg-ring r2"></span>
-      <div class="sg-open">
-        <svg class="sg-eye" viewBox="-100 -100 200 200">
-          <defs><radialGradient id="sgg" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="96"><stop offset="0" stop-color="#e5161e"/><stop offset=".65" stop-color="#b30b13"/><stop offset="1" stop-color="#6a0409"/></radialGradient></defs>
-          <circle r="96" fill="url(#sgg)" stroke="#000" stroke-width="5"/>
-          <circle r="64" fill="none" stroke="#000" stroke-width="3"/>
-        </svg>
-        <svg class="sg-spin" viewBox="-100 -100 200 200">
-          <defs><g id="sgt"><circle cx="0" cy="-40" r="11" fill="#000"/><path d="M-9.5 -45C-14 -60 -2 -71 15 -66C6 -63 2 -55 8 -47Z" fill="#000"/></g></defs>
-          <use href="#sgt"/><use href="#sgt" transform="rotate(120)"/><use href="#sgt" transform="rotate(240)"/>
-          <circle r="15" fill="#000"/>
+    <div class="jutsu-stage" id="jutsuStage">
+      <div class="jutsu-center"><div class="jutsu-spot" id="jutsuSpot"></div><div class="jutsu-halo" id="jutsuHalo"></div></div>
+      <canvas class="jutsu-canvas" id="jutsuBack"></canvas>
+      <div class="jutsu-center">
+        <svg class="jutsu-log" id="jutsuLog" viewBox="0 0 200 480" xmlns="http://www.w3.org/2000/svg" focusable="false">
+          <defs>
+            <path id="jlBody" d="M29 72 C26 140 34 210 30 280 C27 340 33 390 31 424 C52 448 148 448 169 424 C172 380 166 330 170 270 C173 200 166 130 171 72 Z"/>
+            <clipPath id="jlClip"><use href="#jlBody"/></clipPath>
+            <linearGradient id="jlBase" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stop-color="#2e1f10"/><stop offset=".15" stop-color="#6b4a2c"/>
+              <stop offset=".38" stop-color="#a07a4e"/><stop offset=".62" stop-color="#7a5532"/>
+              <stop offset=".85" stop-color="#4a3119"/><stop offset="1" stop-color="#24170b"/>
+            </linearGradient>
+            <linearGradient id="jlShade" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stop-color="#000" stop-opacity=".65"/><stop offset=".22" stop-color="#000" stop-opacity=".05"/>
+              <stop offset=".4" stop-color="#fff" stop-opacity=".10"/><stop offset=".62" stop-color="#000" stop-opacity=".18"/>
+              <stop offset=".85" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity=".8"/>
+            </linearGradient>
+            <linearGradient id="jlTopAO" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="jlBotAO" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/>
+            </linearGradient>
+            <radialGradient id="jlTop" cx=".5" cy=".5" r=".6">
+              <stop offset="0" stop-color="#e6c48e"/><stop offset=".7" stop-color="#c79b60"/><stop offset="1" stop-color="#9a6e3c"/>
+            </radialGradient>
+            <linearGradient id="jlRim" x1="0" x2="1" y1="0" y2="1">
+              <stop offset="0" stop-color="#5a3f23"/><stop offset="1" stop-color="#1e130a"/>
+            </linearGradient>
+            <linearGradient id="jlTopLight" x1="0" x2="1" y1="0" y2="1">
+              <stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+            </linearGradient>
+            <radialGradient id="jlGlow" cx=".5" cy=".5" r=".5">
+              <stop offset="0" stop-color="#c4121e" stop-opacity=".45"/><stop offset="1" stop-color="#c4121e" stop-opacity="0"/>
+            </radialGradient>
+            <filter id="jlBark" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+              <feTurbulence type="fractalNoise" baseFrequency="0.07 0.014" numOctaves="5" seed="11" result="t"/>
+              <feColorMatrix in="t" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.8 0 0 0 -0.35" result="bump"/>
+              <feDiffuseLighting in="bump" surfaceScale="4" diffuseConstant="1.15" lighting-color="#ffe9cc" result="lit">
+                <feDistantLight azimuth="200" elevation="50"/>
+              </feDiffuseLighting>
+              <feBlend in="lit" in2="SourceGraphic" mode="multiply" result="m"/>
+              <feTurbulence type="fractalNoise" baseFrequency="0.03 0.02" numOctaves="3" seed="3" result="t2"/>
+              <feColorMatrix in="t2" type="matrix" values="0 0 0 0 0.12  0 0 0 0 0.07  0 0 0 0 0.03  0 0 0 .9 -.25" result="stain"/>
+              <feMerge><feMergeNode in="m"/><feMergeNode in="stain"/></feMerge>
+            </filter>
+            <filter id="jlWarp" x="-5%" y="-20%" width="110%" height="140%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="5" result="w"/>
+              <feDisplacementMap in="SourceGraphic" in2="w" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+            </filter>
+            <g id="jlCracks" fill="none" stroke-linecap="round">
+              <path d="M52 96 C49 140 56 175 51 222 C48 262 55 300 50 352"/>
+              <path d="M74 100 C77 150 71 190 76 240 C79 280 72 330 76 398"/>
+              <path d="M98 104 C95 160 101 200 97 262 C94 320 100 370 97 430"/>
+              <path d="M122 102 C126 150 119 205 124 250 C128 300 121 350 125 420"/>
+              <path d="M146 98 C143 140 150 190 146 240 C143 290 149 340 146 410"/>
+              <path d="M64 150 C62 170 66 185 63 205"/>
+              <path d="M110 300 C113 320 108 338 112 362"/>
+              <path d="M136 170 C134 190 138 204 135 226"/>
+              <path d="M86 340 C88 356 84 370 87 388"/>
+            </g>
+          </defs>
+          <ellipse cx="100" cy="440" rx="92" ry="13" fill="url(#jlGlow)"/>
+          <g clip-path="url(#jlClip)">
+            <rect x="20" y="60" width="160" height="400" fill="url(#jlBase)" filter="url(#jlBark)"/>
+            <use href="#jlCracks" stroke="#c89a64" stroke-width="1" opacity=".22" transform="translate(2 0)"/>
+            <use href="#jlCracks" stroke="#0f0803" stroke-width="2.2" opacity=".7"/>
+            <g transform="translate(78 238)">
+              <ellipse rx="14" ry="20" fill="#2a1b0d"/>
+              <ellipse rx="10.5" ry="15" fill="none" stroke="#6e4c2b" stroke-width="1.2"/>
+              <ellipse rx="6.5" ry="10" fill="none" stroke="#8a6238" stroke-width="1"/>
+              <ellipse rx="2.5" ry="4" fill="#120a04"/>
+              <path d="M-12 -10 C-8 -18 4 -19 10 -15" fill="none" stroke="#b58a58" stroke-width="1" opacity=".35"/>
+            </g>
+            <rect x="20" y="60" width="160" height="400" fill="url(#jlShade)"/>
+            <rect x="20" y="78" width="160" height="60" fill="url(#jlTopAO)"/>
+            <rect x="20" y="380" width="160" height="70" fill="url(#jlBotAO)"/>
+          </g>
+          <use href="#jlBody" fill="none" stroke="#140c05" stroke-width="1.6" stroke-linejoin="round"/>
+          <ellipse cx="100" cy="72" rx="71" ry="23" fill="url(#jlRim)" stroke="#140c05" stroke-width="1.4"/>
+          <ellipse cx="101" cy="72" rx="65" ry="20" fill="url(#jlTop)"/>
+          <g fill="none" stroke="#7a5430" filter="url(#jlWarp)">
+            <ellipse cx="102" cy="71.5" rx="60" ry="18.4" stroke-width="1.3" opacity=".55"/>
+            <ellipse cx="102" cy="71.5" rx="53" ry="16.3" stroke-width=".9" opacity=".5"/>
+            <ellipse cx="102" cy="71.5" rx="47" ry="14.4" stroke-width="1.2" opacity=".55"/>
+            <ellipse cx="102" cy="71.5" rx="41" ry="12.6" stroke-width=".8" opacity=".5"/>
+            <ellipse cx="102" cy="71.5" rx="35" ry="10.7" stroke-width="1.1" opacity=".55"/>
+            <ellipse cx="102" cy="71.5" rx="29" ry="8.9" stroke-width=".8" opacity=".5"/>
+            <ellipse cx="102" cy="71.5" rx="23" ry="7.1" stroke-width="1" opacity=".55"/>
+            <ellipse cx="102" cy="71.5" rx="17" ry="5.2" stroke-width=".8" opacity=".5"/>
+            <ellipse cx="102" cy="71.5" rx="11" ry="3.4" stroke-width=".9" opacity=".55"/>
+          </g>
+          <g fill="none" stroke="#3a2410" stroke-width=".9" opacity=".55" stroke-linecap="round">
+            <path d="M102 72 L160 66"/><path d="M102 72 L48 78"/><path d="M102 72 L120 90"/>
+          </g>
+          <ellipse cx="102" cy="71.5" rx="3" ry="1.2" fill="#4b2f17"/>
+          <ellipse cx="101" cy="72" rx="65" ry="20" fill="url(#jlTopLight)"/>
         </svg>
       </div>
-      <div class="sg-loading">Loading<i>.</i><i>.</i><i>.</i></div>
+      <canvas class="jutsu-canvas" id="jutsuFront"></canvas>
     </div>
   </div>
   <div class="loader-text">
@@ -2089,6 +2166,202 @@ function renderSkills(skills,data) {
   updateRewards(data);
 }
 
+/* ---------- Naruto loader: Substitution Jutsu (replaces the old Sharingan loader) ---------- */
+const substitutionLoader=(function(){
+  const api={active:false,finish:function(cb){ if(cb) cb(); return Promise.resolve(); }};
+  const loader=document.getElementById("loadingScreen");
+  const cvBack=document.getElementById("jutsuBack");
+  const cvFront=document.getElementById("jutsuFront");
+  const logEl=document.getElementById("jutsuLog");
+  const spotEl=document.getElementById("jutsuSpot");
+  const haloEl=document.getElementById("jutsuHalo");
+  const stageEl=document.getElementById("jutsuStage");
+  if(!loader||!cvBack||!cvFront||!logEl||reduceMotion||currentTheme()!=="naruto") return api;
+
+  let bctx,fctx;
+  try { bctx=cvBack.getContext("2d"); fctx=cvFront.getContext("2d"); } catch(_) { return api; }
+  if(!bctx||!fctx) return api;
+
+  /* timeline (ms) */
+  const T_LOG=450,T_LOG_IN=1100,T_SMOKE=1200,T_MIN=3300,CHARGE=520,COVER=950,CLEAR=2300;
+  const S=.6; /* smoke is soft, so it is drawn at 60% resolution */
+  let W=0,H=0,cx=0,cy=0,lw=0,lh=0,diag=0;
+
+  function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+  function makePuff(size,seed){
+    const rnd=mulberry(seed),G=32,lat=new Float32Array(G*G);
+    for(let i=0;i<lat.length;i++) lat[i]=rnd();
+    const sm=f=>f*f*(3-2*f);
+    function vn(x,y){
+      const ix=Math.floor(x),iy=Math.floor(y),fx=sm(x-ix),fy=sm(y-iy);
+      const x0=ix&31,x1=(ix+1)&31,y0=(iy&31)*32,y1=((iy+1)&31)*32;
+      const a=lat[y0+x0],b=lat[y0+x1],c=lat[y1+x0],d=lat[y1+x1];
+      return a+(b-a)*fx+(c-a+(a-b-c+d)*fx)*fy;
+    }
+    function fbm(x,y){let s=0,a=.5,f=1;for(let o=0;o<5;o++){s+=a*vn(x*f,y*f);f*=2.03;a*=.5;}return s;}
+    const c=document.createElement("canvas");c.width=c.height=size;
+    const x=c.getContext("2d"),img=x.createImageData(size,size),d=img.data;
+    for(let j=0;j<size;j++) for(let i=0;i<size;i++) {
+      const u=i/size*2-1,v=j/size*2-1,r=Math.sqrt(u*u+v*v);
+      const n=fbm(u*1.6+5,v*1.6+5),n2=fbm(u*1.6+4.88,v*1.6+4.88);
+      let a=(1-r+(n-.5)*.95)/.62; a=a<0?0:a>1?1:a; a=a*a*(3-2*a);
+      let lit=.5+(n-n2)*3.5-v*.16+(n-.5)*.5-r*r*.25;
+      lit=lit<0?0:lit>1?1:lit;
+      const col=Math.round(115+135*lit),k=(j*size+i)*4;
+      d[k]=d[k+1]=d[k+2]=col; d[k+3]=Math.round(a*255*.9);
+    }
+    x.putImageData(img,0,0);
+    return c;
+  }
+
+  let sprites=[];
+  function measure(){
+    W=Math.max(2,Math.round(window.innerWidth*S)); H=Math.max(2,Math.round(window.innerHeight*S));
+    cvBack.width=cvFront.width=W; cvBack.height=cvFront.height=H;
+    const r=logEl.getBoundingClientRect();
+    lw=r.width*S; lh=r.height*S; cx=(r.left+r.width/2)*S; cy=(r.top+r.height/2)*S;
+    diag=Math.hypot(W,H);
+  }
+
+  let parts=[],t0=null,last=0,phase=0,tCharge=0,tBurst=0,tCover=0,spawnAcc=0;
+  let wantFinish=false,coverCb=null,doneCb=null,covered=false,raf=0;
+
+  function spawnWisp(inten){
+    const inFront=Math.random()<.55,side=Math.random()<.5?-1:1;
+    const x=inFront?cx+(Math.random()-.5)*lw*1.5:cx+side*(lw*.3+Math.random()*lw*.75);
+    const y=cy+lh*(Math.random()*.85-.3);
+    parts.push({kind:0,x:x,y:y,vx:(x-cx)*.10+(Math.random()-.5)*6*S,vy:-(5+Math.random()*12)*S,
+      r:lw*(.32+Math.random()*.4),g:lw*(.14+Math.random()*.2),rot:Math.random()*6.283,vr:(Math.random()-.5)*.5,
+      a:(.32+Math.random()*.3)*(.45+.55*inten),age:0,life:2.2+Math.random()*1.8,s:(Math.random()*3)|0,
+      inFront:inFront,ph:Math.random()*6.28});
+  }
+  function startBurst(){
+    loader.classList.add("jutsu-burst");
+    const N=Math.max(60,Math.min(110,Math.round(diag/9)));
+    for(let i=0;i<N;i++) {
+      const ang=(i/N)*6.2832+(Math.random()-.5)*.5,near=Math.random()<.3;
+      const sp=near?diag*(.1+Math.random()*.25):diag*(.55+Math.random()*.9);
+      const dx=Math.cos(ang),dy=Math.sin(ang),d0=Math.random()*diag*.05;
+      parts.push({kind:1,x:cx+dx*d0,y:cy+dy*d0*.85,vx:dx*sp,vy:dy*sp*.85,
+        r:diag*.06,r0:diag*(.05+Math.random()*.06),r1:diag*(.26+Math.random()*.2),
+        rot:Math.random()*6.283,vr:(Math.random()-.5)*.6,a:.9+Math.random()*.1,age:0,
+        cd:Math.random()*.6,cl:.9+Math.random()*.7,s:(Math.random()*3)|0,inFront:true});
+    }
+  }
+  function alphaOf(p,t){
+    if(p.kind===0) {
+      let a=p.a*clamp01(p.age/.9)*clamp01((p.life-p.age)/.9);
+      if(phase>=2) a*=1-clamp01((t-tBurst)/300);
+      return a;
+    }
+    let a=p.a*clamp01(p.age/.16);
+    if(phase===3) a*=1-easeInOut(clamp01(((t-tCover)/1000-p.cd)/p.cl));
+    return a;
+  }
+  function endAll(){
+    cancelAnimationFrame(raf);
+    bctx.clearRect(0,0,W,H); fctx.clearRect(0,0,W,H);
+    if(stageEl) stageEl.style.display="none";
+    parts=[];
+    if(doneCb) doneCb();
+  }
+  function frame(ts){
+    if(t0===null){t0=ts;last=ts;}
+    const t=ts-t0,dt=Math.min(.05,(ts-last)/1000);last=ts;
+
+    if(phase===0&&wantFinish&&t>=T_MIN){phase=1;tCharge=t;}
+    if(phase===1&&t-tCharge>=CHARGE){phase=2;tBurst=t;startBurst();}
+    if(phase===2&&t-tBurst>=COVER) {
+      phase=3;tCover=t;
+      if(!covered){covered=true;loader.classList.add("jutsu-covered");if(coverCb) coverCb();}
+    }
+
+    /* log, spotlight and red backlight */
+    const li=easeOut((t-T_LOG)/T_LOG_IN,2.5);
+    let lo=li,tx=0,ty=(1-li)*10,sc=.985+.015*li,ha=li*.55,sa=li;
+    if(phase===1) {
+      const k=(t-tCharge)/CHARGE,amp=1+3*k;
+      tx=Math.sin(t*.11)*amp; ty+=Math.cos(t*.13)*amp*.6; ha=.55+.45*k;
+    }
+    if(phase>=2) {
+      const b=t-tBurst;
+      lo=1-clamp01((b-180)/120); ha=clamp01(1-b/700); sa=1-clamp01(b/500);
+      sc=1+.02*clamp01(b/200);
+    }
+    logEl.style.opacity=lo.toFixed(3);
+    logEl.style.transform="translate("+tx.toFixed(2)+"px,"+ty.toFixed(2)+"px) scale("+sc.toFixed(4)+")";
+    if(haloEl) haloEl.style.opacity=ha.toFixed(3);
+    if(spotEl) spotEl.style.opacity=sa.toFixed(3);
+
+    /* build-up wisps */
+    if(phase<2&&t>T_SMOKE) {
+      const inten=clamp01((t-T_SMOKE)/(T_MIN-T_SMOKE));
+      spawnAcc+=(2+26*Math.pow(inten,1.4))*(phase===1?1.8:1)*dt;
+      while(spawnAcc>=1) { spawnAcc-=1; if(parts.length<170) spawnWisp(inten); }
+    }
+
+    /* update */
+    for(let i=parts.length-1;i>=0;i--) {
+      const p=parts[i];
+      p.age+=dt;
+      if(p.kind===0) {
+        if(p.age>=p.life||(phase>=2&&t-tBurst>320)) { parts.splice(i,1); continue; }
+        p.x+=(p.vx+Math.sin(p.age*1.4+p.ph)*6*S)*dt; p.y+=p.vy*dt; p.r+=p.g*dt; p.rot+=p.vr*dt;
+      } else {
+        if(phase===3&&(t-tCover)/1000-p.cd>=p.cl) { parts.splice(i,1); continue; }
+        const k=Math.pow(.07,dt);
+        p.vx*=k; p.vy*=k; p.x+=p.vx*dt; p.y+=p.vy*dt;
+        p.r=p.r0+(p.r1-p.r0)*easeOut(p.age/1.1,2.2);
+        if(phase===3) { p.y-=diag*.03*dt; p.r+=diag*.02*dt; }
+        p.rot+=p.vr*dt;
+      }
+    }
+
+    /* draw */
+    bctx.setTransform(1,0,0,1,0,0); bctx.globalAlpha=1; bctx.clearRect(0,0,W,H);
+    fctx.setTransform(1,0,0,1,0,0); fctx.globalAlpha=1; fctx.clearRect(0,0,W,H);
+    if(phase>=2) {
+      const b=t-tBurst;
+      if(b<420) { /* white flash with a faint red ring at the moment of the burst */
+        const f=1-b/420;
+        let g=fctx.createRadialGradient(cx,cy,0,cx,cy,diag*.5);
+        g.addColorStop(0,"rgba(255,255,255,"+(.5*f).toFixed(3)+")"); g.addColorStop(1,"rgba(255,255,255,0)");
+        fctx.fillStyle=g; fctx.fillRect(0,0,W,H);
+        g=fctx.createRadialGradient(cx,cy,diag*.08,cx,cy,diag*.34);
+        g.addColorStop(0,"rgba(210,20,30,0)"); g.addColorStop(.5,"rgba(210,20,30,"+(.28*f).toFixed(3)+")"); g.addColorStop(1,"rgba(210,20,30,0)");
+        fctx.fillStyle=g; fctx.fillRect(0,0,W,H);
+      }
+      const R=diag*.8*easeOut(b/COVER,2.2)+1;
+      const veilA=phase===3?1-easeInOut(clamp01(((t-tCover)/1000-.05)/.95)):1;
+      const vg=fctx.createRadialGradient(cx,cy,0,cx,cy,R);
+      vg.addColorStop(0,"rgb(206,206,206)"); vg.addColorStop(.82,"rgb(196,196,196)"); vg.addColorStop(1,"rgba(190,190,190,0)");
+      fctx.globalAlpha=veilA*.96; fctx.fillStyle=vg; fctx.fillRect(0,0,W,H);
+    }
+    for(let i=0;i<parts.length;i++) {
+      const p=parts[i],al=alphaOf(p,t);
+      if(al<.01||p.r<1) continue;
+      const ctx=p.inFront?fctx:bctx,c=Math.cos(p.rot),s=Math.sin(p.rot);
+      ctx.globalAlpha=al>1?1:al;
+      ctx.setTransform(c,s,-s,c,p.x,p.y);
+      ctx.drawImage(sprites[p.s],-p.r,-p.r,p.r*2,p.r*2);
+    }
+    bctx.setTransform(1,0,0,1,0,0); fctx.setTransform(1,0,0,1,0,0);
+
+    if(phase===3&&t-tCover>=CLEAR) { endAll(); return; }
+    raf=requestAnimationFrame(frame);
+  }
+
+  try {
+    sprites=[makePuff(144,17),makePuff(144,53),makePuff(144,91)];
+    measure();
+    window.addEventListener("resize",measure);
+    api.active=true;
+    api.finish=function(cb){ wantFinish=true; coverCb=cb; return new Promise(function(r){ doneCb=r; }); };
+    raf=requestAnimationFrame(frame);
+  } catch(_) { api.active=false; }
+  return api;
+})();
+
 /* ---------- Loading: the dashboard is revealed only when BOTH the Katana
    animation has reached the top AND the first stats request has finished. ---------- */
 const loaderFinished=new Promise(resolve=>{
@@ -2104,9 +2377,14 @@ let initialLoadFinished=false;
 async function finishInitialLoading() {
   if(initialLoadFinished) return;
   initialLoadFinished=true;
-  await loaderFinished;
   const loader=document.getElementById("loadingScreen");
-  document.body.classList.add("revealed");
+  if(substitutionLoader.active) {
+    /* reveals the site only once the burst has fully covered the screen */
+    await substitutionLoader.finish(()=>document.body.classList.add("revealed"));
+  } else {
+    await loaderFinished;
+    document.body.classList.add("revealed");
+  }
   if(loader) {
     loader.classList.add("loader-hidden");
     loader.setAttribute("aria-hidden","true");
