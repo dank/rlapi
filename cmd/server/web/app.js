@@ -28,23 +28,38 @@ const playlistNames = {10:"1v1 Duel",11:"2v2 Doubles",13:"3v3 Standard"};
 const mainPlaylistIDs = [10,11,13];
 
 /* ---------- Themes: Black & White (bw) plus two hidden themes ---------- */
-const SESSION_UNLOCK_KEY = "rlUnlockedThemes";
-const SESSION_THEME_KEY = "rlTheme";
+const PREF_UNLOCK_KEY = "rlUnlockedThemes";
+const PREF_THEME_KEY = "rlTheme";
 const SECRET_THEMES = ["kaoruko","naruto"];
 const THEME_COLORS = {bw:"#050505", kaoruko:"#e6d0d6", naruto:"#030303"};
 
-function sessionGet(key) { try { return sessionStorage.getItem(key); } catch (_) { return null; } }
-function sessionSet(key,value) { try { sessionStorage.setItem(key,value); } catch (_) {} }
+function preferenceGet(key) {
+  try {
+    const saved=localStorage.getItem(key);
+    if(saved!==null) return saved;
+  } catch (_) {}
+  try {
+    const previous=sessionStorage.getItem(key);
+    if(previous!==null) {
+      try { localStorage.setItem(key,previous); } catch (_) {}
+    }
+    return previous;
+  } catch (_) { return null; }
+}
+function preferenceSet(key,value) {
+  try { localStorage.setItem(key,value); } catch (_) {}
+  try { sessionStorage.setItem(key,value); } catch (_) {}
+}
 function unlockedThemes() {
-  const raw=sessionGet(SESSION_UNLOCK_KEY);
+  const raw=preferenceGet(PREF_UNLOCK_KEY);
   const list=raw?raw.split(","):[];
-  if(sessionGet("rlThemeUnlocked")==="1" && list.indexOf("kaoruko")<0) list.push("kaoruko");
+  if(preferenceGet("rlThemeUnlocked")==="1" && list.indexOf("kaoruko")<0) list.push("kaoruko");
   return list.filter(t=>SECRET_THEMES.indexOf(t)>=0);
 }
 function unlockTheme(name) {
   const list=unlockedThemes();
   if(list.indexOf(name)<0) list.push(name);
-  sessionSet(SESSION_UNLOCK_KEY,list.join(","));
+  preferenceSet(PREF_UNLOCK_KEY,list.join(","));
 }
 function isUnlocked(name) {
   const list=unlockedThemes();
@@ -66,7 +81,7 @@ function updatePicker() {
 function applyTheme(name) {
   const next=SECRET_THEMES.indexOf(name)>=0 && isUnlocked(name) ? name : "bw";
   document.documentElement.setAttribute("data-theme",next);
-  sessionSet(SESSION_THEME_KEY,next);
+  preferenceSet(PREF_THEME_KEY,next);
   const meta=document.querySelector('meta[name="theme-color"]');
   if(meta) meta.setAttribute("content",THEME_COLORS[next]);
   updatePicker();
