@@ -716,7 +716,7 @@ body {
 :root[data-theme="kaoruko"] .bg-kaoruko { opacity:1; }
 
 main { position:relative; z-index:1; width:min(1050px,100%); margin:auto; padding:35px 20px 60px; }
-header { text-align:center; margin-bottom:18px; position:relative; padding:0 150px; }
+header { text-align:center; margin-bottom:18px; position:relative; padding:0 240px; }
 h1 { font-size:clamp(24px,5vw,36px); letter-spacing:.13em; margin:0; font-weight:850; }
 .subtitle { color:var(--muted); font-size:12px; margin-top:3px; }
 .profile-wrap { display:flex; justify-content:center; margin-top:17px; }
@@ -730,6 +730,7 @@ h1 { font-size:clamp(24px,5vw,36px); letter-spacing:.13em; margin:0; font-weight
 .avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
 .player-name { font-size:15px; font-weight:800; }
 .profile-meta { text-align:left; }
+a.profile-card { color:inherit; text-decoration:none; cursor:pointer; }
 .tracker-link {
   position:absolute; right:0; top:0; display:inline-flex; align-items:center; justify-content:center;
   gap:7px; min-height:42px; padding:0 13px; border:1px solid var(--border); border-radius:10px;
@@ -749,12 +750,14 @@ button:focus-visible,input:focus-visible { outline:2px solid var(--accent); outl
 .primary-btn:hover:not(:disabled) { opacity:.88; }
 .secondary-btn { background:var(--panel2); border:1px solid var(--border); color:var(--text); }
 .secondary-btn:hover { border-color:var(--border-hover); }
-.theme-toggle {
-  position:absolute; left:0; top:0; min-height:42px; padding:0 15px;
+.header-left { position:absolute; left:0; top:0; display:flex; gap:8px; }
+.theme-toggle,.social-toggle {
+  display:inline-flex; align-items:center; gap:7px; min-height:42px; padding:0 15px;
   border:1px solid var(--border); border-radius:10px; background:var(--panel2);
   color:var(--text); font-size:11px; font-weight:850; letter-spacing:.06em; text-transform:uppercase;
 }
-.theme-toggle:hover { border-color:var(--accent); color:var(--accent); }
+.theme-toggle:hover,.social-toggle:hover { border-color:var(--accent); color:var(--accent); }
+.social-toggle svg { width:15px; height:15px; flex-shrink:0; }
 .status { text-align:center; color:var(--muted); font-size:12px; margin:13px 0 22px; }
 .error {
   background:var(--error-bg); border:1px solid var(--error-border); color:var(--error-text);
@@ -892,6 +895,19 @@ body:not(.revealed) .reveal-item { opacity:0; }
 .shake { animation:shake .35s ease; }
 @keyframes shake { 20%,60% { transform:translateX(-6px); } 40%,80% { transform:translateX(6px); } }
 
+/* Social links popup */
+.social-list { display:grid; gap:10px; margin-top:16px; }
+.social-row {
+  display:flex; align-items:center; gap:13px; width:100%; padding:12px 14px; border-radius:12px; text-align:left;
+  background:rgba(127,127,127,.12); border:1px solid var(--border); color:var(--text);
+  text-decoration:none; font-size:14px; font-weight:750; cursor:pointer;
+  transition:border-color .25s,transform .25s;
+}
+.social-row:hover { border-color:var(--border-hover); }
+.social-row svg { width:24px; height:24px; flex-shrink:0; }
+.social-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.social-text small { color:var(--muted); font-size:12px; font-weight:600; overflow-wrap:anywhere; }
+
 /* Katana loading screen (always dark, independent of the website theme). */
 #loadingScreen {
   position:fixed; inset:0; z-index:9999; overflow:hidden;
@@ -962,6 +978,10 @@ body:not(.revealed) .reveal-item { opacity:0; }
   to { transform:translateX(-50%) scaleY(.95); }
 }
 
+@media(max-width:1100px) {
+  header { padding:54px 0 0; }
+  .tracker-link { position:static; margin-top:15px; }
+}
 @media(max-width:700px) {
   main { padding:27px 13px 45px; }
   header { padding:54px 0 0; }
@@ -1013,9 +1033,15 @@ body:not(.revealed) .reveal-item { opacity:0; }
 <main>
 <header>
   <h1 class="reveal-item" style="--i:0">ROCKET LEAGUE STATS</h1>
-  <button class="theme-toggle" id="themeToggle" type="button" aria-haspopup="dialog">Change Theme</button>
+  <div class="header-left">
+    <button class="theme-toggle" id="themeToggle" type="button" aria-haspopup="dialog">Change Theme</button>
+    <button class="social-toggle" id="socialToggle" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg>
+      Socials
+    </button>
+  </div>
   <div class="profile-wrap">
-    <div class="card profile-card reveal-item" style="--i:1">
+    <a class="card profile-card reveal-item" style="--i:1" href="https://steamcommunity.com/profiles/76561198841328944" target="_blank" rel="noopener noreferrer" title="Open Steam profile">
       <div class="avatar" id="avatar">
         <img id="avatarImg" src="https://avatars.fastly.steamstatic.com/0ff7d5dfc5c1241a2ba30e49a36cfcc87426a366_full.jpg" alt="Player avatar" referrerpolicy="no-referrer" onerror="this.style.display='none'">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1027,7 +1053,7 @@ body:not(.revealed) .reveal-item { opacity:0; }
         <div class="player-name" id="playerName">SQQP JR.</div>
         <div class="subtitle">Competitive profile</div>
       </div>
-    </div>
+    </a>
   </div>
   <a class="tracker-link" href="https://rocketleague.tracker.network/rocket-league/profile/epic/db7d4a06fec3433bb3d2248a5c28ba10/overview" target="_blank" rel="noopener noreferrer">
     Tracker.gg Stats <span aria-hidden="true">&#8599;</span>
@@ -1076,6 +1102,27 @@ body:not(.revealed) .reveal-item { opacity:0; }
   Historical peaks are recorded from the first successful website check.
 </footer>
 </main>
+
+<div class="modal-backdrop" id="socialModal" aria-hidden="true">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-label="Social links">
+    <h3>Socials</h3>
+    <div class="social-list">
+      <a class="social-row" href="https://www.twitch.tv/il3mrr" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M4 2.5h17v11.2l-4.8 4.8h-3.9L9.5 21.3v-2.8H4Zm2 1.8v12.4h4.9v2.3l2.3-2.3h3.9l2.9-2.9V4.3Zm5.3 2.9h1.7v5h-1.7Zm4.7 0h1.7v5H16Z"/></svg>
+        <span class="social-text"><span>Twitch</span><small>il3mrr</small></span>
+      </a>
+      <a class="social-row" href="https://steamcommunity.com/profiles/76561198841328944" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="15.4" cy="9.6" r="3"/><circle cx="8.6" cy="15.2" r="2" fill="currentColor"/><path d="M10.4 13.9l3-2.4"/></svg>
+        <span class="social-text"><span>Steam</span><small>SQQP JR.</small></span>
+      </a>
+      <button class="social-row" id="discordCopy" type="button">
+        <svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M5.2 5.9C7.3 4.4 9.4 3.8 9.4 3.8l.5 1.1c.7-.1 1.4-.2 2.1-.2s1.4.1 2.1.2l.5-1.1s2.100.6 4.200 2.100c2 3 2.700 6.300 2.400 9.800-1.500 1.100-3.100 1.800-4.700 2.300l-1.100-1.700c.6-.2 1.100-.5 1.600-.8l-.4-.3c-3 1.400-6.200 1.400-9.200 0l-.4.300c.5.300 1 .6 1.600.8l-1.100 1.700c-1.600-.5-3.200-1.200-4.700-2.300-.3-3.500.4-6.800 2.400-9.800ZM9.200 10.300a1.500 1.700 0 1 0 0 3.400 1.500 1.700 0 0 0 0-3.400Zm5.600 0a1.500 1.700 0 1 0 0 3.400 1.500 1.700 0 0 0 0-3.400Z"/></svg>
+        <span class="social-text"><span>Discord</span><small id="discordSub">kui1._ &middot; tap to copy</small></span>
+      </button>
+    </div>
+    <div class="modal-actions"><button class="secondary-btn" id="socialClose" type="button">Close</button></div>
+  </div>
+</div>
 
 <div class="modal-backdrop" id="themeModal" aria-hidden="true">
   <div class="modal-box" role="dialog" aria-modal="true" aria-label="Change theme">
@@ -1265,6 +1312,58 @@ function initAppearance() {
     const first=items[0],last=items[items.length-1];
     if(e.shiftKey && document.activeElement===first) { e.preventDefault(); last.focus(); }
     else if(!e.shiftKey && document.activeElement===last) { e.preventDefault(); first.focus(); }
+  });
+}
+
+/* ---------- Socials popup ---------- */
+const DISCORD_USER="kui1._";
+const socialModal=document.getElementById("socialModal");
+const discordSub=document.getElementById("discordSub");
+let lastSocialFocus=null;
+let discordTimer=null;
+function openSocialModal() {
+  lastSocialFocus=document.activeElement;
+  socialModal.classList.add("open");
+  socialModal.setAttribute("aria-hidden","false");
+  document.body.classList.add("modal-open");
+  setTimeout(()=>document.getElementById("socialClose").focus(),60);
+}
+function closeSocialModal() {
+  socialModal.classList.remove("open");
+  socialModal.setAttribute("aria-hidden","true");
+  document.body.classList.remove("modal-open");
+  if(lastSocialFocus && lastSocialFocus.focus) lastSocialFocus.focus();
+}
+async function copyText(text) {
+  try {
+    if(navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch (_) {}
+  try {
+    const box=document.createElement("textarea");
+    box.value=text; box.setAttribute("readonly",""); box.style.position="fixed"; box.style.opacity="0";
+    document.body.appendChild(box); box.select();
+    const ok=document.execCommand("copy");
+    document.body.removeChild(box);
+    return ok;
+  } catch (_) { return false; }
+}
+function initSocials() {
+  document.getElementById("socialToggle").addEventListener("click",openSocialModal);
+  document.getElementById("socialClose").addEventListener("click",closeSocialModal);
+  socialModal.addEventListener("mousedown",e=>{ if(e.target===socialModal) closeSocialModal(); });
+  socialModal.addEventListener("keydown",e=>{
+    if(e.key==="Escape") { e.preventDefault(); closeSocialModal(); return; }
+    if(e.key!=="Tab") return;
+    const items=Array.prototype.slice.call(socialModal.querySelectorAll("a,button"));
+    const first=items[0],last=items[items.length-1];
+    if(e.shiftKey && document.activeElement===first) { e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && document.activeElement===last) { e.preventDefault(); first.focus(); }
+  });
+  document.getElementById("discordCopy").addEventListener("click",async()=>{
+    const ok=await copyText(DISCORD_USER);
+    discordSub.textContent=ok?"Copied "+DISCORD_USER+" \u2713":DISCORD_USER+" (copy it manually)";
+    clearTimeout(discordTimer);
+    discordTimer=setTimeout(()=>{ discordSub.textContent=DISCORD_USER+" \u00b7 tap to copy"; },2200);
   });
 }
 
@@ -1525,6 +1624,7 @@ async function loadProfile() {
 }
 
 initAppearance();
+initSocials();
 loadProfile();
 document.getElementById("refresh").addEventListener("click",()=>loadStats(false));
 loadStats(true);
