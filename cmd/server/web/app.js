@@ -851,90 +851,90 @@ function renderSkills(skills,data) {
   updateRewards(data);
 }
 
-/* Horizontal katana: the blade itself is the loading indicator. */
+/* Stationary horizontal katana with an HTML overflow-based colour fill. */
 const katana=(function() {
   const none={active:false,introDone:Promise.resolve(),finish(cb){if(cb)cb();return Promise.resolve();}};
   if(currentTheme()!=="bw") return none;
   const $=id=>document.getElementById(id);
-  const loader=$("loadingScreen"),wrap=$("kWrap"),body=$("kBody");
-  if(!loader||!wrap||!body) return none;
-  const animations=[];
-  const duration=2400;
-  let introDone=Promise.resolve();
-  try {
-    loader.style.background="radial-gradient(ellipse at 50% 46%,#110e19 0%,#050506 48%,#000 85%)";
-    ["kTop","kBot","kSmoke","kFx","kSaya","kGlint","kTip","kGlow","kShine"].forEach(id=>{
-      const el=$(id);if(el)el.style.display="none";
+  const loader=$("loadingScreen"),wrap=$("kWrap");
+  if(!loader||!wrap) return none;
+  const duration=2600;
+  loader.style.background="#050506";
+  ["kTop","kBot","kSmoke","kFx","kSaya","kGlint","kTip","kGlow","kShine"].forEach(id=>{
+    const el=$(id);if(el)el.style.display="none";
+  });
+  const edge=$("kEdge");
+  if(edge)edge.setAttribute("opacity",".85");
+  const light=$("kLitB");
+  if(light){light.setAttribute("y","20");light.setAttribute("height","562");light.setAttribute("opacity",".28");}
+
+  // Both sword layers have the same fixed dimensions. Only the width of
+  // the bright layer's HTML viewport changes; no SVG mask/filter animation.
+  const stage=document.createElement("div");
+  Object.assign(stage.style,{position:"absolute",left:"50%",top:"46%",transform:"translate(-50%,-50%)",
+    width:"min(82vw,460px)",height:"64px",pointerEvents:"none",zIndex:"3"});
+  const dark=wrap.cloneNode(true);
+  const ids=new Map();
+  [dark,...dark.querySelectorAll("[id]")].forEach(el=>{
+    if(el.id){const old=el.id;el.id="darkKatana-"+old;ids.set(old,el.id);}
+  });
+  [dark,...dark.querySelectorAll("*")].forEach(el=>{
+    Array.from(el.attributes).forEach(attr=>{
+      let value=attr.value;
+      value=value.replace(/url\(#([^)]*)\)/g,(m,id)=>ids.has(id)?"url(#"+ids.get(id)+")":m);
+      if(value.charAt(0)==="#"&&ids.has(value.slice(1)))value="#"+ids.get(value.slice(1));
+      if(value!==attr.value)el.setAttribute(attr.name,value);
     });
-    const length="min(76vw, 460px, 72vh)";
-    Object.assign(wrap.style,{
-      left:"50%",top:"46%",height:length,width:"calc("+length+" * .115)",
-      transformOrigin:"50% 50%",transform:"translate(-50%,-50%) rotate(90deg)",
-      opacity:"1"
-    });
-    const ns="http://www.w3.org/2000/svg";
-    const svg=wrap.querySelector("svg");
-    const defs=svg.querySelector("defs");
-    const edge=$("kEdge");
-    if(edge) edge.setAttribute("opacity",".55");
-    const light=$("kLitB");
-    if(light) {
-      light.setAttribute("y","20");light.setAttribute("height","562");light.setAttribute("opacity",".13");
+  });
+  const brightViewport=document.createElement("div");
+  Object.assign(brightViewport.style,{position:"absolute",left:"0",top:"0",height:"100%",width:"0px",overflow:"hidden"});
+  stage.appendChild(dark);stage.appendChild(brightViewport);
+  loader.appendChild(stage);brightViewport.appendChild(wrap);
+  function layout(){
+    const length=stage.clientWidth;
+    for(const el of [dark,wrap]){
+      Object.assign(el.style,{left:(length/2)+"px",top:"32px",height:length+"px",width:(length*100/870)+"px",
+        transformOrigin:"50% 50%",transform:"translate(-50%,-50%) rotate(90deg)",opacity:"1",display:"block"});
     }
-    // Keep the dark sword visible; reveal its full-colour copy with an
-    // ordinary SVG clip rectangle in viewBox coordinates (no CSS SVG transforms).
-    const shadow=body.cloneNode(true);
-    shadow.removeAttribute("id");
-    shadow.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
-    shadow.style.filter="brightness(.34) saturate(.25)";
-    body.parentNode.insertBefore(shadow,body);
-    const clip=document.createElementNS(ns,"clipPath");
-    clip.id="katanaLoadClip";
-    clip.setAttribute("clipPathUnits","userSpaceOnUse");
-    const rect=document.createElementNS(ns,"rect");
-    rect.setAttribute("x","0");rect.setAttribute("width","100");
-    rect.setAttribute("y","870");rect.setAttribute("height","0");
-    clip.appendChild(rect);defs.appendChild(clip);
-    body.setAttribute("clip-path","url(#katanaLoadClip)");
-    // Explicit coordinates avoid browser-dependent animation of SVG masks.
-    function paintProgress(p) {
-      const y=870*(1-p);
-      rect.setAttribute("y",String(y));
-      rect.setAttribute("height",String(870-y));
-    }
-    const label=loader.querySelector(".loader-text");
-    if(label) Object.assign(label.style,{top:"calc(46% + 50px)",bottom:"auto",opacity:"1"});
-    if(!reduceMotion) {
-      introDone=new Promise(resolve=>{
-        let start=null,finished=false,raf=0,timer=0;
-        function done(){
-          if(finished)return;
-          finished=true;cancelAnimationFrame(raf);clearTimeout(timer);
-          paintProgress(1);resolve();
-        }
-        function frame(ts){
-          if(finished)return;
-          if(start===null)start=ts;
-          const p=Math.min(1,(ts-start)/duration);
-          paintProgress(p);
-          if(p<1)raf=requestAnimationFrame(frame);else done();
-        }
-        // Two frames ensure the initial dark silhouette can actually paint.
-        raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(frame);});
-        timer=setTimeout(done,duration+500);
-      });
-    } else paintProgress(1);
-    return {active:true,introDone,async finish(cb){
-      await introDone;
-      body.removeAttribute("clip-path");
-      shadow.remove();
-      if(cb)cb();
-    }};
-  } catch (_) {
-    animations.forEach(a=>a.cancel());
-    if(body)body.removeAttribute("clip-path");
-    return none;
   }
+  layout();
+  dark.style.filter="brightness(.16) saturate(0)";
+  wrap.style.filter="brightness(1.35) saturate(1.6)";
+  const label=loader.querySelector(".loader-text");
+  if(label)Object.assign(label.style,{top:"calc(46% + 48px)",bottom:"auto",opacity:"1"});
+  // The blade's colour fill is a stationary loading indicator, including
+  // in reduced-motion mode; no sword movement, flash, or particle effects.
+  let raf=0,start=null,finished=false;
+  let resolveIntro;
+  const introDone=new Promise(resolve=>{resolveIntro=resolve;});
+  function paint(p){
+    brightViewport.style.width=(stage.clientWidth*p)+"px";
+  }
+  function done(){
+    if(finished)return;
+    finished=true;cancelAnimationFrame(raf);clearTimeout(timer);
+    paint(1);resolveIntro();
+  }
+  function frame(ts){
+    if(finished)return;
+    if(start===null)start=ts;
+    const p=Math.min(1,(ts-start)/duration);
+    paint(p);
+    if(p<1)raf=requestAnimationFrame(frame);else done();
+  }
+  function resize(){
+    layout();
+    if(finished)paint(1);
+  }
+  window.addEventListener("resize",resize);
+  paint(0);
+  const timer=setTimeout(done,duration+600);
+  raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(frame);});
+  return {active:true,introDone,async finish(cb){
+    await introDone;
+    window.removeEventListener("resize",resize);
+    if(cb)cb();
+  }};
 })();
 
 /* Let the blade reveal and initial statistics load concurrently. */
