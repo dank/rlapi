@@ -70,11 +70,9 @@ body {
   background-repeat:no-repeat; transition:opacity 800ms ease;
 }
 .bg-bw {
-  background-image:linear-gradient(rgba(0,0,0,.10),rgba(0,0,0,.10)),url("/assets/bg-blackwhite.jpg");
   background-size:auto,auto 100%; background-position:0 0,right bottom;
 }
 .bg-kaoruko {
-  background-image:linear-gradient(rgba(70,36,50,.20),rgba(70,36,50,.20)),url("/assets/bg-kaoruko.jpg");
   background-size:auto,cover; background-position:0 0,15% 100%;
 }
 @media(max-aspect-ratio:1/1) {
@@ -86,8 +84,8 @@ body {
     radial-gradient(ellipse 70% 45% at 8% -8%,rgba(90,6,14,.22),transparent 70%),
     radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(0,0,0,.65) 100%);
 }
-:root[data-theme="bw"] .bg-bw { opacity:1; }
-:root[data-theme="kaoruko"] .bg-kaoruko { opacity:1; }
+:root[data-theme="bw"] .bg-bw { opacity:1; background-image:linear-gradient(rgba(0,0,0,.10),rgba(0,0,0,.10)),url("/assets/bg-blackwhite.jpg"); }
+:root[data-theme="kaoruko"] .bg-kaoruko { opacity:1; background-image:linear-gradient(rgba(70,36,50,.20),rgba(70,36,50,.20)),url("/assets/bg-kaoruko.jpg"); }
 :root[data-theme="naruto"] .bg-naruto { opacity:1; }
 
 /* Akatsuki-style clouds: removed from rendering (display:none) unless the Naruto theme is active. */
