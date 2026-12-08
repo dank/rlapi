@@ -1252,9 +1252,144 @@ const katana=(function() {
   }};
 })();
 
+/* Naruto loader: eyelids open, tomoe awaken, then the Mangekyou folds space. */
+const kamuiLoader=(function(){
+  const none={active:false,introDone:Promise.resolve(),finish:async()=>{}};
+  if(currentTheme()!=="naruto")return none;
+  const loader=document.getElementById("loadingScreen"),variant=loader&&loader.querySelector(".v-naruto");
+  if(!variant)return none;
+  const ns="http://www.w3.org/2000/svg";
+  function node(tag,attrs,parent){
+    const el=document.createElementNS(ns,tag);
+    Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,String(v)));
+    parent.appendChild(el);return el;
+  }
+  const stage=document.createElement("div");stage.className="kamui-stage";
+  Object.assign(stage.style,{position:"absolute",inset:"0",overflow:"hidden",background:"radial-gradient(ellipse at 50% 43%,#210507 0%,#080102 48%,#000 75%)"});
+  const art=node("svg",{width:"100%",height:"100%",viewBox:"-500 -500 1000 1000",preserveAspectRatio:"xMidYMid slice","aria-hidden":"true"},stage);
+  art.style.display="block";
+  const defs=node("defs",{},art);
+  const irisGradient=node("radialGradient",{id:"kamuiIris"},defs);
+  [[0,"#6d0209"],[.24,"#cb0915"],[.58,"#a30812"],[.84,"#ed2630"],[1,"#340006"]].forEach(([offset,color])=>node("stop",{offset,"stop-color":color},irisGradient));
+  const whiteGradient=node("radialGradient",{id:"kamuiSclera",cx:".5",cy:".45",r:".65"},defs);
+  [[0,"#ddd1cd"],[.55,"#8f7775"],[1,"#2d171b"]].forEach(([offset,color])=>node("stop",{offset,"stop-color":color},whiteGradient));
+  const distortionGradient=node("linearGradient",{id:"kamuiArc",x1:"0",y1:"0",x2:"1",y2:"1"},defs);
+  [[0,"#000000",0],[.35,"#210205",.8],[.7,"#b31523",.55],[1,"#050001",0]].forEach(([offset,color,opacity])=>node("stop",{offset,"stop-color":color,"stop-opacity":opacity},distortionGradient));
+  const world=node("g",{transform:"translate(0 -65)"},art);
+  const spirals=node("g",{opacity:0},world);
+  const arcs=Array.from({length:9},(_,i)=>node("path",{fill:"none",stroke:"url(#kamuiArc)","stroke-linecap":"round","stroke-width":i%3===0?11:4},spirals));
+  const eye=node("g",{},world);
+  const aperture=node("clipPath",{id:"kamuiEyeAperture"},defs),opening=node("path",{},aperture);
+  const eyeball=node("g",{"clip-path":"url(#kamuiEyeAperture)"},eye);
+  node("ellipse",{rx:265,ry:130,fill:"url(#kamuiSclera)"},eyeball);
+  const iris=node("g",{},eyeball);
+  node("circle",{r:96,fill:"url(#kamuiIris)",stroke:"#180005","stroke-width":5},iris);
+  // Fine radial iris fibres add depth without blur filters or bitmap assets.
+  for(let i=0;i<96;i++){
+    const a=i*Math.PI*2/96,inner=35+10*Math.sin(i*4.32),outer=91-5*Math.cos(i*3.17);
+    node("path",{d:"M "+(Math.cos(a)*inner)+" "+(Math.sin(a)*inner)+" L "+(Math.cos(a+.027)*outer)+" "+(Math.sin(a+.027)*outer),stroke:i%3?"#43030a":"#fc3d43","stroke-width":i%3?.75:1.2,opacity:i%3?.37:.23},iris);
+  }
+  node("circle",{r:61,fill:"none",stroke:"#290006","stroke-width":2,opacity:.78},iris);
+  const tomoe=node("g",{},iris),mangekyou=node("g",{opacity:0},iris);
+  for(let i=0;i<3;i++){
+    const g=node("g",{transform:"rotate("+(i*120)+")"},tomoe);
+    node("circle",{cx:0,cy:-60,r:12,fill:"#080002"},g);
+    node("path",{d:"M -11 -62 C -17 -85 5 -90 18 -80 C 5 -81 7 -67 10 -57 Z",fill:"#080002"},g);
+    const blade=node("g",{transform:"rotate("+(i*120)+")"},mangekyou);
+    // Curved three-blade Mangekyou pinwheel inspired by Obito's design.
+    node("path",{d:"M 0 -13 C -20 -26 -31 -48 -23 -69 Q -14 -91 0 -95 C -9 -70 4 -48 29 -36 L 10 -13 Z",fill:"#080002"},blade);
+  }
+  node("circle",{r:17,fill:"#060002"},iris);
+  node("ellipse",{cx:-28,cy:-36,rx:15,ry:5,fill:"#ffe4df",opacity:.15,transform:"rotate(-28 -28 -36)"},iris);
+  const upper=node("path",{fill:"none",stroke:"#090103","stroke-width":9,"stroke-linecap":"round"},eye);
+  const lower=node("path",{fill:"none",stroke:"#301018","stroke-width":5,"stroke-linecap":"round"},eye);
+  const caption=document.createElement("div");
+  Object.assign(caption.style,{position:"absolute",top:"calc(43.5% + min(24vw,138px))",left:"0",right:"0",textAlign:"center",color:"#f2d9d9",pointerEvents:"none"});
+  const percent=document.createElement("div");
+  Object.assign(percent.style,{fontSize:"23px",fontWeight:"700",fontVariantNumeric:"tabular-nums",letterSpacing:".08em"});
+  const state=document.createElement("div");
+  Object.assign(state.style,{fontSize:"10px",letterSpacing:".32em",marginTop:"9px",color:"#a9686e"});
+  caption.append(percent,state);stage.appendChild(caption);
+  variant.replaceChildren(stage);
+  const oldLabel=loader.querySelector(".loader-text");if(oldLabel)oldLabel.style.display="none";
+  const duration=3400;
+  let p=0,raf=0,start=null,ended=false,resolver,exit=0;
+  const introDone=new Promise(resolve=>{resolver=resolve;});
+  const ease=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
+  function render(progress,t,closing=0){
+    const open=reduceMotion?1:ease(progress/.23);
+    const h=112*open*(1-.35*closing);
+    const w=248;
+    const top="M "+(-w)+" 0 Q 0 "+(-h*1.75)+" "+w+" 0";
+    const bottom="M "+(-w)+" 0 Q 0 "+(h*1.3)+" "+w+" 0";
+    opening.setAttribute("d",top+" Q 0 "+(h*1.3)+" "+(-w)+" 0 Z");
+    upper.setAttribute("d",top);lower.setAttribute("d",bottom);
+    const morph=ease((progress-.39)/.24);
+    const turn=reduceMotion?0:progress*320+closing*210;
+    tomoe.setAttribute("opacity",1-morph);
+    tomoe.setAttribute("transform","rotate("+turn+") scale("+(1-.21*morph)+")");
+    mangekyou.setAttribute("opacity",morph);
+    mangekyou.setAttribute("transform","rotate("+turn+") scale("+(.82+.18*morph)+")");
+    const power=ease((progress-.62)/.38);
+    spirals.setAttribute("opacity",Math.min(1,power*.85+closing*.5));
+    for(let i=0;i<arcs.length;i++){
+      const phase=i*Math.PI*2/arcs.length+t*(.7+power*1.5)+closing*5;
+      let d="";
+      for(let j=0;j<=55;j++){
+        const u=j/55,r=25+u*(570+closing*400);
+        const a=phase+u*3.6+(1-u)*closing*2.4;
+        d+=(j?" L ":"M ")+(Math.cos(a)*r).toFixed(1)+" "+(Math.sin(a)*r).toFixed(1);
+      }
+      arcs[i].setAttribute("d",d);
+      arcs[i].setAttribute("stroke-width",(i%3===0?10:4)*(0.55+power+closing));
+    }
+    const pulse=reduceMotion?1:1+.016*power*Math.sin(t*5);
+    eye.setAttribute("transform","scale("+(pulse*(1-.88*closing)) +") rotate("+(closing*40)+")");
+    eye.setAttribute("opacity",1-closing*.75);
+    caption.style.opacity=String(1-closing);
+    caption.style.transform="scale("+(1-.16*closing)+")";
+    percent.textContent=Math.min(99,Math.floor(progress*100))+"%";
+    state.textContent=progress<.23?"AWAKENING":progress<.62?"SHARINGAN":"KAMUI";
+  }
+  function complete(){
+    if(ended)return;ended=true;cancelAnimationFrame(raf);clearTimeout(timer);p=1;render(1,reduceMotion?0:duration/1000);resolver();
+  }
+  function frame(ts){
+    if(ended)return;
+    if(start===null)start=ts;
+    p=Math.min(1,(ts-start)/duration);render(p,(ts-start)/1000);
+    if(p>=1)complete();else raf=requestAnimationFrame(frame);
+  }
+  const timer=setTimeout(complete,reduceMotion?700:duration+650);
+  render(reduceMotion?1:0,0);
+  if(!reduceMotion)raf=requestAnimationFrame(frame);
+  return {active:true,introDone,async finish(success,stale){
+    if(!success){ended=true;cancelAnimationFrame(raf);clearTimeout(timer);resolver();state.textContent="UNAVAILABLE";return;}
+    await introDone;
+    percent.textContent="100%";state.textContent=stale?"CACHED":"KAMUI";
+    if(reduceMotion)return;
+    await new Promise(resolve=>setTimeout(resolve,400));
+    await new Promise(resolve=>{
+      let began=null,id=0,done=false;
+      const end=()=>{if(done)return;done=true;cancelAnimationFrame(id);clearTimeout(safety);resolve();};
+      const safety=setTimeout(end,1050);
+      function step(ts){
+        if(done)return;
+        if(began===null)began=ts;
+        exit=ease((ts-began)/850);
+        render(1,duration/1000+(ts-began)/1000,exit);
+        percent.textContent="100%";state.textContent=stale?"CACHED":"KAMUI";
+        if(exit<1)id=requestAnimationFrame(step);else end();
+      }
+      id=requestAnimationFrame(step);
+    });
+  }};
+})();
+
 /* Let the blade reveal and initial statistics load concurrently. */
 const loaderFinished=new Promise(resolve=>{
   if(katana.active) { katana.introDone.then(resolve); return; }
+  if(kamuiLoader.active) { kamuiLoader.introDone.then(resolve); return; }
   const clock=document.getElementById("loaderClock");
   if(!clock) { resolve(); return; }
   if(reduceMotion) { setTimeout(resolve,700); return; }
@@ -1267,7 +1402,7 @@ let initialLoadFinished=false;
 async function finishInitialLoading(success=true,stale=false) {
   if(initialLoadFinished) return;
   initialLoadFinished=true;
-  if(!katana.active&&success) await loaderFinished;
+  if(!katana.active&&!kamuiLoader.active&&success) await loaderFinished;
   const loader=document.getElementById("loadingScreen");
   if(katana.active) {
     await katana.finish(()=>{},success,stale);
@@ -1279,6 +1414,10 @@ async function finishInitialLoading(success=true,stale=false) {
       loader.classList.add("loader-hidden");
       await new Promise(resolve=>setTimeout(resolve,320));
     }
+    document.body.classList.add("revealed");
+  } else if(kamuiLoader.active) {
+    await kamuiLoader.finish(success,stale);
+    if(loader)loader.style.transitionDuration=reduceMotion?"0s":".85s";
     document.body.classList.add("revealed");
   } else {
     document.body.classList.add("revealed");
