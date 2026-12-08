@@ -904,7 +904,10 @@ body:not(.revealed) .reveal-item { opacity:0; }
   transition:border-color .25s,transform .25s;
 }
 .social-row:hover { border-color:var(--border-hover); }
-.social-row svg { width:24px; height:24px; flex-shrink:0; }
+.brand-icon {
+  display:block; width:24px; height:24px; flex-shrink:0; background:currentColor;
+  -webkit-mask:var(--icon) center/contain no-repeat; mask:var(--icon) center/contain no-repeat;
+}
 .social-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .social-text small { color:var(--muted); font-size:12px; font-weight:600; overflow-wrap:anywhere; }
 
@@ -1108,15 +1111,15 @@ body:not(.revealed) .reveal-item { opacity:0; }
     <h3>Socials</h3>
     <div class="social-list">
       <a class="social-row" href="https://www.twitch.tv/il3mrr" target="_blank" rel="noopener noreferrer">
-        <svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M4 2.5h17v11.2l-4.8 4.8h-3.9L9.5 21.3v-2.8H4Zm2 1.8v12.4h4.9v2.3l2.3-2.3h3.9l2.9-2.9V4.3Zm5.3 2.9h1.7v5h-1.7Zm4.7 0h1.7v5H16Z"/></svg>
+        <span class="brand-icon" style="--icon:url(https://cdn.jsdelivr.net/npm/simple-icons@13/icons/twitch.svg)" aria-hidden="true"></span>
         <span class="social-text"><span>Twitch</span><small>il3mrr</small></span>
       </a>
       <a class="social-row" href="https://steamcommunity.com/profiles/76561198841328944" target="_blank" rel="noopener noreferrer">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="15.4" cy="9.6" r="3"/><circle cx="8.6" cy="15.2" r="2" fill="currentColor"/><path d="M10.4 13.9l3-2.4"/></svg>
+        <span class="brand-icon" style="--icon:url(https://cdn.jsdelivr.net/npm/simple-icons@13/icons/steam.svg)" aria-hidden="true"></span>
         <span class="social-text"><span>Steam</span><small>SQQP JR.</small></span>
       </a>
       <button class="social-row" id="discordCopy" type="button">
-        <svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M5.2 5.9C7.3 4.4 9.4 3.8 9.4 3.8l.5 1.1c.7-.1 1.4-.2 2.1-.2s1.4.1 2.1.2l.5-1.1s2.100.6 4.200 2.100c2 3 2.700 6.300 2.400 9.800-1.500 1.100-3.100 1.800-4.700 2.300l-1.100-1.700c.6-.2 1.100-.5 1.600-.8l-.4-.3c-3 1.400-6.200 1.400-9.200 0l-.4.300c.5.300 1 .6 1.600.8l-1.100 1.700c-1.600-.5-3.200-1.200-4.700-2.300-.3-3.500.4-6.800 2.400-9.800ZM9.200 10.300a1.500 1.700 0 1 0 0 3.400 1.500 1.700 0 0 0 0-3.400Zm5.600 0a1.500 1.700 0 1 0 0 3.400 1.500 1.700 0 0 0 0-3.400Z"/></svg>
+        <span class="brand-icon" style="--icon:url(https://cdn.jsdelivr.net/npm/simple-icons@13/icons/discord.svg)" aria-hidden="true"></span>
         <span class="social-text"><span>Discord</span><small id="discordSub">kui1._ &middot; tap to copy</small></span>
       </button>
     </div>
