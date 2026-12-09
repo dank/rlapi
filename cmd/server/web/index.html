@@ -246,21 +246,25 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
     </div>
   </div>
   <div class="loader-variant v-naruto" aria-hidden="true">
-    <div class="sg-stage">
-      <span class="sg-ring"></span><span class="sg-ring r2"></span>
-      <div class="sg-open">
-        <svg class="sg-eye" viewBox="-100 -100 200 200">
-          <defs><radialGradient id="sgg" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="96"><stop offset="0" stop-color="#e5161e"/><stop offset=".65" stop-color="#b30b13"/><stop offset="1" stop-color="#6a0409"/></radialGradient></defs>
-          <circle r="96" fill="url(#sgg)" stroke="#000" stroke-width="5"/>
-          <circle r="64" fill="none" stroke="#000" stroke-width="3"/>
-        </svg>
-        <svg class="sg-spin" viewBox="-100 -100 200 200">
-          <defs><g id="sgt"><circle cx="0" cy="-40" r="11" fill="#000"/><path d="M-9.5 -45C-14 -60 -2 -71 15 -66C6 -63 2 -55 8 -47Z" fill="#000"/></g></defs>
-          <use href="#sgt"/><use href="#sgt" transform="rotate(120)"/><use href="#sgt" transform="rotate(240)"/>
-          <circle r="15" fill="#000"/>
-        </svg>
+    <div class="kamui-stage" data-stage="red-clouds">
+      <div class="kamui-art" aria-hidden="true">
+        <div class="kamui-veil"></div>
+        <svg class="kamui-emblem" viewBox="0 0 240 140"><use href="#akCloud"/></svg>
+        <div class="kamui-aura"></div>
+        <div class="kamui-rings"></div>
+        <div class="kamui-eye"></div>
+        <div class="kamui-cracks"></div>
+        <div class="kamui-fragments"></div>
       </div>
-      <div class="sg-loading">Loading<i>.</i><i>.</i><i>.</i></div>
+      <div class="kamui-caption">
+        <p class="kamui-title">Rocket League Stats</p>
+        <p class="kamui-label" role="status">Red clouds</p>
+        <div class="kamui-meter" role="progressbar" aria-label="Dashboard initialization" aria-valuenow="0">
+          <span class="kamui-progress-track"><span class="kamui-progress-fill"></span></span>
+          <span data-kamui-progress>0%</span>
+        </div>
+        <button class="kamui-skip" type="button" hidden>Skip intro</button>
+      </div>
     </div>
   </div>
   <div class="loader-text">
@@ -512,8 +516,8 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
 </section>
 <section data-perf-page="rendering" hidden>
 <div class="perf-section-head"><div><h3>Animation profiler</h3><small>Ranked by observed frame delay, with measured JS time</small></div><button type="button" data-perf-go="tools">Isolation tools</button></div>
-<p class="perf-note">Shared frames can be associated with several effects. Timing correlation does not establish the cause of a slow frame.</p>
-<div class="perf-scroll"><table><thead><tr><th>Effect</th><th>Runs / calls</th><th>JS p95</th><th>Frame p95</th><th>Average / min FPS</th><th>Slow frames</th></tr></thead><tbody id="perfAnimations"></tbody></table></div>
+<p class="perf-note">Frame spikes include the active stage. Missed intervals are estimated from sampled frame times and the observed fast-frame interval.</p>
+<div class="perf-scroll"><table><thead><tr><th>Effect</th><th>Runs / calls</th><th>JS p95</th><th>Frame p95</th><th>Average / min FPS</th><th>Slow frames</th><th>Stage duration</th><th>Est. missed intervals</th></tr></thead><tbody id="perfAnimations"></tbody></table></div>
 <div class="perf-module"><h3>Browser rendering observations</h3><pre id="perfRendering"></pre></div>
 <div class="perf-module"><h3>Runtime growth</h3><pre id="perfTrend"></pre></div>
 </section>

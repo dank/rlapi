@@ -392,14 +392,59 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 #loadingScreen.loader-hidden { opacity:0; visibility:hidden; pointer-events:none; }
 #loadingScreen[hidden] { display:none; }
 :root[data-theme="naruto"] #loadingScreen.kamui-loading { background:transparent; }
-.kamui-loading .loader-text { display:none; }
-.kamui-stage,.kamui-veil { position:absolute; inset:0; }
-.kamui-veil { background:radial-gradient(ellipse at 50% 43%,#210507 0%,#080102 48%,#000 75%); }
-.kamui-eye { position:absolute; width:52vmax; height:28vmax; top:calc(50% - 6.5vmax); left:50%; transform:translate(-50%,-50%); }
-.kamui-eye svg { display:block; }
-.kamui-caption { position:absolute; top:calc(43.5% + min(24vw,138px)); left:0; right:0; text-align:center; color:#f2d9d9; pointer-events:none; contain:layout; }
-.kamui-caption [data-kamui-progress] { font-size:23px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:.08em; }
-.kamui-caption div+div { font-size:10px; letter-spacing:.32em; margin-top:9px; color:#a9686e; }
+:root[data-theme="naruto"] .loader-text,.kamui-loading .loader-clock { display:none; }
+.kamui-stage,.kamui-art,.kamui-veil,.kamui-cracks,.kamui-fragments { position:absolute; inset:0; }
+.kamui-stage { --eye-y:43%; --eye-width:min(82vw,750px,118vh); }
+.kamui-art { pointer-events:none; }
+.kamui-veil { background:radial-gradient(ellipse at 50% 43%,#180509 0%,#080205 48%,#030204 80%); }
+.kamui-emblem,.kamui-aura,.kamui-rings,.kamui-eye {
+  position:absolute; left:50%; top:var(--eye-y); translate:-50% -50%; opacity:0;
+}
+.kamui-emblem { width:clamp(85px,19vw,188px); opacity:.12; }
+.kamui-aura {
+  width:var(--eye-width); aspect-ratio:1.32;
+  background:radial-gradient(ellipse,rgba(188,13,39,.48),rgba(106,6,23,.28) 38%,transparent 70%);
+}
+.kamui-rings {
+  width:calc(var(--eye-width)*.52); aspect-ratio:1; border:1px solid #de4c6370;
+  border-radius:50%; box-shadow:inset 0 0 0 7px #58091930,0 0 0 12px #9e163742;
+}
+.kamui-rings::before,.kamui-rings::after { content:""; position:absolute; inset:8%; border:1px solid #dd4a5659; border-radius:50%; }
+.kamui-rings::after { inset:-10%; border-color:#bc233749; }
+.kamui-eye { width:var(--eye-width); aspect-ratio:520/280; }
+.kamui-eye svg { display:block; width:100%; height:100%; }
+.kamui-cracks { z-index:1; opacity:0; }
+.kamui-cracks svg { display:block; width:100%; height:100%; }
+body.kamui-revealing main { visibility:visible; }
+.kamui-crack-band { opacity:0; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+.kamui-crack-band path { vector-effect:non-scaling-stroke; }
+.kamui-crack-edge { stroke:#971631; stroke-opacity:.55; stroke-width:3.2; }
+.kamui-crack-core { stroke:#ff8996; stroke-opacity:.76; stroke-width:.8; }
+.kamui-fragments { z-index:2; }
+.kamui-shard { position:absolute; width:min(var(--size),13vw); aspect-ratio:1; opacity:0; }
+.kamui-shard polygon { fill:#290a14; fill-opacity:.9; stroke:#e85266; stroke-width:1.8; }
+.kamui-caption {
+  position:absolute; z-index:3; top:max(57%,calc(var(--eye-y) + min(18vw,144px))); left:50%; translate:-50% 0;
+  width:min(272px,calc(100% - 32px)); text-align:center; color:#f5dce0; contain:layout;
+}
+.kamui-title {
+  color:#e6bec4; font-size:clamp(.74rem,1.4vw,.92rem); font-weight:800; letter-spacing:.20em;
+  margin:0 0 8px; text-transform:uppercase;
+}
+.kamui-label { color:#e09ca8; font-size:.76rem; letter-spacing:.15em; margin:0; min-height:1.5em; text-transform:uppercase; }
+.kamui-meter {
+  display:grid; grid-template-columns:1fr 4ch; align-items:center; gap:12px; max-width:204px; margin:10px auto 0;
+  font:600 .78rem/1.2 ui-monospace,monospace; font-variant-numeric:tabular-nums; text-align:right;
+}
+.kamui-progress-track { height:2px; background:#6f303b80; overflow:hidden; }
+.kamui-progress-fill { display:block; height:100%; background:#e67086; transform:scaleX(0); transform-origin:left; transition:transform .18s ease-out; }
+.kamui-skip {
+  display:inline-block; margin-top:12px; padding:8px 13px; color:#ffe7ec; background:#190b10;
+  border:1px solid #a54f62; border-radius:5px; cursor:pointer; font:inherit; font-size:.77rem;
+}
+.kamui-skip[hidden] { display:none; }
+.kamui-skip:hover,.kamui-skip:focus-visible { border-color:#ffc2ce; }
+@media(prefers-reduced-motion:reduce) { .kamui-progress-fill { transition:none; } }
 
 /* ---- Katana awakening loader (Black & White theme) ----
    Layers, bottom to top: two black halves (they part along the cut line to reveal the site),
@@ -442,7 +487,7 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
   background:radial-gradient(ellipse at 50% 48%,#f0dde2 0%,#d8b6c1 75%); --lt:#5a3342; --ls:#85606d;
 }
 :root[data-theme="naruto"] #loadingScreen {
-  background:radial-gradient(ellipse at 50% 52%,#2b0b0b 0%,#050000 66%); --lt:#f4f4f4; --ls:#a08a8a;
+  background:#040203;
 }
 .loader-clock {
   position:absolute; width:0; height:0; overflow:hidden; visibility:hidden;
@@ -481,46 +526,6 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
   50% { transform:translateY(-8px) rotate(1.5deg); }
 }
 @keyframes twinkle { 0%,100% { opacity:0; transform:scale(.5); } 50% { opacity:1; transform:scale(1.2); } }
-/* sharingan */
-.sg-stage { position:absolute; left:50%; top:44%; width:min(60vw,280px); aspect-ratio:1; transform:translate(-50%,-50%); }
-.sg-ring {
-  position:absolute; inset:0; border:2px solid rgba(225,30,40,.55); border-radius:50%; opacity:0;
-  animation:sgPulse 2s ease-out infinite;
-}
-.sg-ring.r2 { animation-delay:1s; }
-.sg-open { position:absolute; inset:0; animation:sgOpen .9s cubic-bezier(.2,.8,.2,1) both; }
-.sg-eye,.sg-spin { position:absolute; inset:0; width:100%; height:100%; display:block; }
-.sg-eye { filter:drop-shadow(0 0 16px rgba(225,25,35,.6)); animation:sgGlow 1.5s ease-in-out .9s infinite alternate; }
-.sg-spin { animation:sgSpin 2.8s cubic-bezier(.25,.1,.15,1) forwards; }
-/* small "Loading . . ." under the sharingan */
-.sg-loading {
-  position:absolute; left:50%; top:calc(100% + 56px); transform:translateX(-50%);
-  width:max-content; white-space:nowrap; z-index:3;
-  color:#f4f4f4; font-size:clamp(15px,4vw,19px); font-weight:800;
-  letter-spacing:.3em; text-indent:.3em; /* indent balances the trailing letter-spacing */
-  text-transform:uppercase; text-shadow:0 0 14px rgba(225,25,35,.7);
-}
-.sg-loading i { font-style:normal; opacity:.2; animation:dotBlink 1.2s ease-in-out infinite; }
-.sg-loading i:nth-child(2) { animation-delay:.2s; }
-.sg-loading i:nth-child(3) { animation-delay:.4s; }
-
-/* letter-spacing also adds space after the LAST letter, which pushes the visible text left of centre.
-   The negative margin cancels that trailing space, and the blinking dots hang off the right edge
-   (absolutely positioned) so they never shift the word itself away from the Sharingan's centre line. */
-.sg-word { position:relative; display:inline-block; margin-right:-.28em; }
-.sg-dots { position:absolute; left:100%; top:0; white-space:nowrap; }
-.sg-loading i { font-style:normal; margin-left:.35em; opacity:.2; animation:dotBlink 1.2s ease-in-out infinite; }
-.sg-loading i:nth-child(2) { animation-delay:.2s; }
-.sg-loading i:nth-child(3) { animation-delay:.4s; }
-@keyframes dotBlink { 0%,80%,100% { opacity:.2; } 40% { opacity:1; } }
-@keyframes sgOpen { from { opacity:0; transform:scale(.15); } to { opacity:1; transform:scale(1); } }
-@keyframes sgSpin { from { transform:rotate(-900deg); } to { transform:rotate(0deg); } }
-@keyframes sgGlow {
-  from { filter:drop-shadow(0 0 10px rgba(225,25,35,.45)); }
-  to { filter:drop-shadow(0 0 26px rgba(255,40,50,.85)); }
-}
-@keyframes sgPulse { 0% { transform:scale(.7); opacity:.6; } 100% { transform:scale(1.3); opacity:0; } }
-
 @media(max-width:700px) {
   main { padding:27px 13px 45px; }
   .header-actions { margin-top:13px; }
@@ -535,10 +540,8 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 @media(prefers-reduced-motion:reduce) {
   :root { transition:none; }
   .bg-layer,.peak-art,.modal-backdrop,.modal-box,#loadingScreen { transition-duration:.01ms; }
-  .sg-open,.sg-spin,.sg-eye,.sg-ring,.cake-img,.cake-fallback,.sparkle,.loader-clock { animation:none; }
-  .sg-loading i { animation:none; opacity:1; }
+  .cake-img,.cake-fallback,.sparkle,.loader-clock { animation:none; }
   .ring-fg { animation:none; stroke-dashoffset:0; }
-  .sg-ring { display:none; }
   .sparkle { opacity:.8; }
   .cloud { animation:none; transform:translate3d(var(--x,10vw),0,0); }
   .revealed .reveal-item,.revealed .featured.reveal-item,.revealed .featured::before,.shake { animation:none; }

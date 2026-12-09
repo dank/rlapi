@@ -3,8 +3,9 @@
    not a claim that the browser exposes per-animation GPU cost. */
 const rlPerf=(()=>{
   let enabled=false,raf=0,last=0,uiAt=0,timer=0,server=null,serverError="",serverRTT=null,fetchAbort=null,cpuPercent=null,previousCPU=null,observer=null,eventObserver=null,longTasks=0,longTaskMS=0,eventMax=0,overlapFrames=0;
-  let currentPhase="",loafObserver=null,loafCount=0,loafMax=0,longestRender=null;
+  let currentPhase="",sampledPhase="",phaseStarted=0,loafObserver=null,loafCount=0,loafMax=0,longestRender=null;
   let shiftObserver=null,shiftCount=0,worstShift=null;
+  const phaseTimings=[];
   const recent=[],records=new Map(),active=new Map(),limit=360,timeline=[],traces=[],memory=[],serverHistory=[];
   let isolation="",baseline=null,bench=null,benchRun=0,benchmarking=false,lastMem=0,lastTrace=0,workspaceStarted=false,testing=false;
   const debugEntry=document.documentElement.classList.contains("debug-entry"),debugTest=document.documentElement.classList.contains("debug-test");
@@ -181,7 +182,7 @@ const rlPerf=(()=>{
     if(!busy||now-hudAt<200)return;
     hudAt=now;
     const f=stats(hudRecent);
-    hudText.textContent=(intro?"STARTUP INTRO":"THEME TRANSITION")+"\n"+(f.count?fmt(f.fps,0)+" FPS avg · "+fmt(f.minFPS,0)+" min · "+ms(f.p95)+" p95":"Sampling…")+"\nWorst "+ms(hudPeak)+"  ·  "+hudSlow+"/"+hudFrames+" >25 ms";
+    hudText.textContent=(intro?(currentPhase||"STARTUP INTRO"):"THEME TRANSITION")+"\n"+(f.count?fmt(f.fps,0)+" FPS avg · "+fmt(f.minFPS,0)+" min · "+ms(f.p95)+" p95":"Sampling…")+"\nWorst "+ms(hudPeak)+"  ·  "+hudSlow+"/"+hudFrames+" >25 ms";
   }
   function chooseTab(name){if(!["overview","rendering","server","timeline","tools","failures","device"].includes(name))return;labTab=name;document.querySelectorAll("[data-perf-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.perfTab===name)));document.querySelectorAll("[data-perf-page]").forEach(p=>p.hidden=p.dataset.perfPage!==name);if(enabled)render();}
   document.querySelectorAll("[data-perf-tab],[data-perf-go]").forEach(b=>b.addEventListener("click",()=>chooseTab(b.dataset.perfTab||b.dataset.perfGo)));
@@ -194,13 +195,31 @@ const rlPerf=(()=>{
     const avg=a.reduce((x,y)=>x+y,0)/a.length,max=sorted[sorted.length-1];
     return {avg,p95:sorted[Math.ceil(a.length*.95)-1],max,fps:1000/avg,minFPS:1000/max,count:a.length};
   };
-  function record(name){let r=records.get(name);if(!r){r={name,runs:0,calls:0,js:[],frames:[],slow:0,totalFrames:0};records.set(name,r);}return r;}
+  function record(name){let r=records.get(name);if(!r){r={name,runs:0,calls:0,js:[],frames:[],slow:0,totalFrames:0,phaseMS:null};records.set(name,r);}return r;}
   function begin(name,ms){if(!enabled)return;cleanupStart(name,ms);record(name).runs++;event("Effect started",name);active.set(name,Math.max(active.get(name)||0,performance.now()+ms));}
   function cost(name,ms){if(!enabled)return;const r=record(name);r.calls++;push(r.js,ms);active.set(name,Math.max(active.get(name)||0,performance.now()+50));}
   function wrap(name,fn){return function(...args){if(!enabled)return fn.apply(this,args);const start=performance.now();try{return fn.apply(this,args);}finally{cost(name,performance.now()-start);}};}
+  function observedFrameInterval(){
+    if(recent.length<30)return null;
+    const sorted=recent.slice().sort((a,b)=>a-b);
+    return sorted[Math.floor(sorted.length*.15)];
+  }
+  function missedIntervals(frames,interval){
+    if(!interval||!frames.length)return null;
+    return frames.reduce((sum,dt)=>sum+Math.max(0,Math.round(dt/interval)-1),0);
+  }
   function setPhase(name){
     if(!enabled||name===currentPhase)return;
+    const now=performance.now();
+    if(currentPhase){
+      const duration=now-phaseStarted;
+      const phase=record(currentPhase);
+      phase.phaseMS=(phase.phaseMS??0)+duration;
+      push(phaseTimings,{name:currentPhase,start:phaseStarted,duration},32);
+      event("Effect phase ended",currentPhase+" · "+ms(duration));
+    }
     currentPhase=name;
+    phaseStarted=now;
     if(name){record(name).runs++;event("Effect phase",name);}
   }
   function tick(now){
@@ -210,7 +229,8 @@ const rlPerf=(()=>{
     updateHUD(now,dt);
     if(dt>0){
       push(recent,dt);
-      const names=currentPhase?[currentPhase]:[];
+      // A frame interval belongs to the stage that was active at its start.
+      const names=sampledPhase?[sampledPhase]:[];
       for(const [name,until] of active){
         if(until>=now)names.push(name);
         else {active.delete(name);event("Effect window ended",name);}
@@ -224,6 +244,7 @@ const rlPerf=(()=>{
         if(dt>25)r.slow++;
       }
     }
+    sampledPhase=currentPhase;
     last=now;
     if(now-uiAt>1000){uiAt=now;render();}
     raf=requestAnimationFrame(tick);
@@ -259,7 +280,14 @@ const rlPerf=(()=>{
     const top=ranked.find(r=>r.f.count>=3)||ranked[0],chart=$("historySvg");
     const metrics=[["Rolling FPS",fmt(st.fps,0),"Minimum "+fmt(st.minFPS,0)+" · "+st.count+" frame intervals"],["Frame p95",ms(st.p95),"Recent "+st.count+" frames"],["Worst frame",ms(st.max),recent.filter(x=>x>25).length+" >25 ms"],["Slowest observed effect",top?.name||"Run a preview",top?ms(top.f.p95)+" frame p95":"No samples"],["Server round trip",ms(serverRTT),serverError||"Manual / 15 s refresh"],["Server errors",server?server.server_errors+" / "+server.requests:"—","Since restart"],["DOM / SVG nodes",document.getElementsByTagName("*").length+" / "+(chart?.querySelectorAll("*").length||0),"Includes diagnostics panel"],["JS errors",String(window.rlBoot?.state.errors??0),"Since page load"]];
     const container=$("perfCards");if(container&&labTab==="overview"&&!compact){const frag=document.createDocumentFragment();for(const [label,value,sub] of metrics){const box=document.createElement("div");box.className="perf-metric";for(const [tag,text] of [["small",label],["strong",value],["em",sub]]){const n=document.createElement(tag);n.textContent=text;box.appendChild(n);}frag.appendChild(box);}container.replaceChildren(frag);}
-    if(labTab==="rendering"&&!compact)rows("perfAnimations",ranked.length?ranked.map(r=>[r.name,r.runs+" / "+r.calls,r.j.count?ms(r.j.p95):"—",r.f.count?ms(r.f.p95):"—",r.f.count?fmt(r.f.fps,0)+" / "+fmt(r.f.minFPS,0):"—",r.slow+" / "+r.totalFrames]):[["No samples yet","—","—","—","—","—"]]);
+    if(labTab==="rendering"){
+      const interval=observedFrameInterval();
+      rows("perfAnimations",ranked.length?ranked.map(r=>[
+        r.name,r.runs+" / "+r.calls,ms(r.j.p95),ms(r.f.p95),
+        r.f.count?fmt(r.f.fps,0)+" / "+fmt(r.f.minFPS,0):"—",
+        r.slow+" / "+r.totalFrames,ms(r.phaseMS),missedIntervals(r.frames,interval)??"Unavailable"
+      ]):[["No samples yet","—","—","—","—","—","—","—"]]);
+    }
     if(labTab==="server"&&!compact)rows("perfRoutes",server?.routes?.length?server.routes.map(r=>[r.route,r.requests,r.server_errors+" / "+r.client_errors,ms(r.avg_ms),ms(r.p95_ms),ms(r.max_ms)]):[["No server sample","—","—","—","—","—"]]);
     if(labTab==="device"&&!compact){$("perfDevice").textContent=device();$("perfNetwork").textContent=networkText();}if(labTab==="server"&&!compact)$("perfServer").textContent=serverText();
     $("perfStatus").textContent=(serverError||"Sampling enabled · updates every second")+" · "+(document.hidden?"paused in background":"visible tab");
@@ -305,7 +333,19 @@ const rlPerf=(()=>{
       event("Request completed",name+" · "+ms(r.duration));
     }lastTrace=now;
   }
-  function summary(){return {version:version(),date:new Date().toISOString(),frame:stats(recent),browserRendering:{longTasks:observer?longTasks:null,longTaskMS:observer?longTaskMS:null,longAnimationFrames:loafObserver?loafCount:null,longestAnimationFrameMS:loafObserver&&loafCount?loafMax:null,longestRenderToFrameEndMS:longestRender,layoutShifts:shiftObserver?shiftCount:null,worstLayoutShift:worstShift},effects:[...records.values()].map(r=>({name:r.name,js:stats(r.js),frames:stats(r.frames),slow:r.slow,total:r.totalFrames})),benchmark:bench};}
+  function summary(){
+    const interval=observedFrameInterval();
+    return {version:version(),date:new Date().toISOString(),frame:{
+      ...stats(recent),observedIntervalMS:interval,estimatedMissedIntervals:missedIntervals(recent,interval)
+    },browserRendering:{
+      longTasks:observer?longTasks:null,longTaskMS:observer?longTaskMS:null,
+      longAnimationFrames:loafObserver?loafCount:null,longestAnimationFrameMS:loafObserver&&loafCount?loafMax:null,
+      longestRenderToFrameEndMS:longestRender,layoutShifts:shiftObserver?shiftCount:null,worstLayoutShift:worstShift
+    },effects:[...records.values()].map(r=>({
+      name:r.name,js:stats(r.js),frames:stats(r.frames),slow:r.slow,totalFrames:r.totalFrames,
+      stageDurationMS:r.phaseMS,estimatedMissedIntervals:missedIntervals(r.frames,interval)
+    })),phases:phaseTimings.slice(),benchmark:bench};
+  }
   function report(){return {...summary(),device:device(),network:networkText(),server,serverRTT,cpuPercent,timeline:timeline.slice(),traces:traces.slice(),memory:memory.slice(),serverHistory:serverHistory.slice(),baseline,isolation,startup:startupProfile(),login:loginProfile(),faults:faults.slice(),incidents:incidents.slice(),selfTest:selfResult,stress:stressResult,controlledTests:{injection:injectResult,suite:suiteResult,actions:actions.slice(),cleanup:cleanupResults.slice(),safeMode:document.documentElement.classList.contains("debug-safe")},functional:{health:healthSummary(),issues:[...issues.values()],requests:requests.slice(),validation,recovery:recovery.slice(),tasks:[...tasks.values()],listeners:[...listeners.entries()]}};}
   function renderExtra(){
     const f=stats(recent),ranked=[...records.values()].map(r=>({name:r.name,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>b.f.p95-a.f.p95),notes=[];
@@ -501,7 +541,7 @@ const rlPerf=(()=>{
     }}finally{replayingActions=false;actionResult=done+"/"+actions.length+" actions replayed. Delays capped at 5 s.";if(enabled)render();}
   });
   $("perfStopReplay")?.addEventListener("click",()=>{actionToken++;});
-  function reset(){recent.length=0;records.clear();active.clear();loafCount=loafMax=shiftCount=0;longestRender=worstShift=null;timeline.length=traces.length=memory.length=serverHistory.length=0;last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
+  function reset(){recent.length=phaseTimings.length=0;phaseStarted=performance.now();records.clear();active.clear();loafCount=loafMax=shiftCount=0;longestRender=worstShift=null;timeline.length=traces.length=memory.length=serverHistory.length=0;last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
   function open(){
     if(enabled)return;baseline=loadBaseline();const saved=readLocal("rlIncidents");if(Array.isArray(saved)&&!incidents.length)incidents.push(...saved.slice(-8));if(debugTest){testing=true;$("perfWorkspace").textContent="Back to debug";$("perfDashboard").classList.add("perf-compact");}$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
     if(typeof PerformanceObserver==="function"){
@@ -545,8 +585,8 @@ const rlPerf=(()=>{
   }
   document.addEventListener("rl:boot-ready",()=>{if(debugTest)void refresh();});
   document.addEventListener("rl:boot-recovered",()=>{if(debugTest)void refresh();});
-  function close(){window.rlBoot?.delegateFrames?.(false);currentPhase="";actionToken++;recording=false;injected="";cleanupPending.clear();if(hud)hud.hidden=true;hudRecent.length=0;hudWasFX=false;stressToken++;benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();loafObserver?.disconnect();shiftObserver?.disconnect();observer=eventObserver=loafObserver=shiftObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
-  document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;window.rlBoot?.resetFrame?.();active.clear();if(document.hidden){if(hud)hud.hidden=true;if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refreshWhenReady();}});
+  function close(){window.rlBoot?.delegateFrames?.(false);setPhase("");sampledPhase="";actionToken++;recording=false;injected="";cleanupPending.clear();if(hud)hud.hidden=true;hudRecent.length=0;hudWasFX=false;stressToken++;benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();loafObserver?.disconnect();shiftObserver?.disconnect();observer=eventObserver=loafObserver=shiftObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
+  document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;sampledPhase="";window.rlBoot?.resetFrame?.();active.clear();if(document.hidden){if(hud)hud.hidden=true;if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refreshWhenReady();}});
   $("perfOpen")?.addEventListener("click",()=>enabled?close():checkSession());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
   $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(report(),null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
   let authBusy=false;
@@ -1160,7 +1200,7 @@ function applyQueuedTheme(){
   switchTheme(next);
 }
 function switchTheme(name) {
-  if(fxBusy||(!document.documentElement.classList.contains("debug-entry")&&!document.body.classList.contains("revealed"))){
+  if(fxBusy||(!document.documentElement.classList.contains("debug-entry")&&!(window.rlBoot?.state.ready||window.rlBoot?.state.recovered))){
     queuedTheme=name;
     return;
   }
@@ -2143,211 +2183,264 @@ const katana=(function() {
   }};
 })();
 
-/* Naruto loader: eyelids open, tomoe awaken, then the Mangekyou folds space. */
-const kamuiLoader=(function(){
-  const none={active:false,introDone:Promise.resolve(),finish:async()=>{}};
-  if(document.documentElement.classList.contains("debug-safe")||document.documentElement.classList.contains("debug-entry")||currentTheme()!=="naruto")return none;
-  const loader=document.getElementById("loadingScreen"),variant=loader&&loader.querySelector(".v-naruto");
-  if(!variant)return none;
+/* Startup milestones drive progress. Stage durations only pace the artwork. */
+let sharinganLoader=(function(){
+  const root=document.documentElement;
+  if(root.matches(".debug-entry,.debug-safe")||currentTheme()!=="naruto")return null;
+  const loader=document.getElementById("loadingScreen");
+  const stage=loader.querySelector(".kamui-stage");
+  const eye=stage.querySelector(".kamui-eye");
+  const veil=stage.querySelector(".kamui-veil");
+  const emblem=stage.querySelector(".kamui-emblem");
+  const aura=stage.querySelector(".kamui-aura");
+  const rings=stage.querySelector(".kamui-rings");
+  const caption=stage.querySelector(".kamui-caption");
+  const meter=stage.querySelector("[role=progressbar]");
+  const percent=stage.querySelector("[data-kamui-progress]");
+  const label=stage.querySelector(".kamui-label");
+  const fill=stage.querySelector(".kamui-progress-fill");
+  const skipButton=stage.querySelector(".kamui-skip");
+  const dashboard=document.querySelector("main");
+  const motion=!reduceMotion&&typeof loader.animate==="function";
+  const animations=[];
+  loader.classList.add("kamui-loading");
+  loader.removeAttribute("role");
+  loader.removeAttribute("aria-live");
+  stage.closest(".v-naruto").removeAttribute("aria-hidden");
+
   const ns="http://www.w3.org/2000/svg";
   function node(tag,attrs,parent){
     const el=document.createElementNS(ns,tag);
-    Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,String(v)));
-    parent.appendChild(el);return el;
+    for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value);
+    parent.appendChild(el);
+    return el;
   }
-  const stage=document.createElement("div");stage.className="kamui-stage";
-  const veil=document.createElement("div");veil.className="kamui-veil";
-  const eyeLayer=document.createElement("div");eyeLayer.className="kamui-eye";
-  stage.append(veil,eyeLayer);
-  // Keep the eye's 1:1 scale and original center, with a viewport limited to the artwork.
-  const art=node("svg",{width:"100%",height:"100%",viewBox:"-260 -140 520 280","aria-hidden":"true"},eyeLayer);
-  const clouds=document.querySelector(".bg-clouds");
-  loader.classList.add("kamui-loading");
+  const art=node("svg",{viewBox:"-260 -140 520 280","aria-hidden":"true"},eye);
   const defs=node("defs",{},art);
   const irisGradient=node("radialGradient",{id:"kamuiIris"},defs);
   [[0,"#6d0209"],[.24,"#cb0915"],[.58,"#a30812"],[.84,"#ed2630"],[1,"#340006"]].forEach(([offset,color])=>node("stop",{offset,"stop-color":color},irisGradient));
-  const whiteGradient=node("radialGradient",{id:"kamuiSclera",cx:".5",cy:".45",r:".65"},defs);
-  [[0,"#ddd1cd"],[.55,"#8f7775"],[1,"#2d171b"]].forEach(([offset,color])=>node("stop",{offset,"stop-color":color},whiteGradient));
-  const aperture=node("clipPath",{id:"kamuiEyeAperture"},defs),opening=node("path",{},aperture);
+  const sclera=node("radialGradient",{id:"kamuiSclera",cx:".5",cy:".44",r:".58"},defs);
+  [[0,"#d3b5b2"],[.55,"#887071"],[1,"#271216"]].forEach(([offset,color])=>node("stop",{offset,"stop-color":color},sclera));
+  const aperture=node("clipPath",{id:"kamuiEyeAperture"},defs);
+  node("path",{d:"M -248 0 Q 0 -196 248 0 Q 0 146 -248 0 Z"},aperture);
   const eyeball=node("g",{"clip-path":"url(#kamuiEyeAperture)"},art);
   node("ellipse",{rx:265,ry:130,fill:"url(#kamuiSclera)"},eyeball);
-  const iris=node("g",{},eyeball);
-  node("circle",{r:96,fill:"url(#kamuiIris)",stroke:"#180005","stroke-width":5},iris);
-  // Batch the static fibres by stroke style. Keep the original 96 segments.
+  node("circle",{r:96,fill:"url(#kamuiIris)",stroke:"#180005","stroke-width":5},eyeball);
+  // Keep the 96 radial fibres in two static paths.
   const fibres=["",""];
   for(let i=0;i<96;i++){
-    const a=i*Math.PI*2/96,inner=35+10*Math.sin(i*4.32),outer=91-5*Math.cos(i*3.17);
-    fibres[i%3?0:1]+="M "+(Math.cos(a)*inner)+" "+(Math.sin(a)*inner)+" L "+(Math.cos(a+.027)*outer)+" "+(Math.sin(a+.027)*outer)+" ";
+    const angle=i*Math.PI*2/96,inner=35+10*Math.sin(i*4.32),outer=91-5*Math.cos(i*3.17);
+    fibres[i%3?0:1]+="M "+(Math.cos(angle)*inner)+" "+(Math.sin(angle)*inner)+" L "+(Math.cos(angle+.027)*outer)+" "+(Math.sin(angle+.027)*outer)+" ";
   }
-  node("path",{d:fibres[0],stroke:"#43030a","stroke-width":.75,opacity:.37},iris);
-  node("path",{d:fibres[1],stroke:"#fc3d43","stroke-width":1.2,opacity:.23},iris);
-  node("circle",{r:61,fill:"none",stroke:"#290006","stroke-width":2,opacity:.78},iris);
-  const markings=node("g",{},iris);
-  const tomoe=node("g",{},markings),mangekyou=node("g",{opacity:0},markings);
-  for(let i=0;i<3;i++){
-    const g=node("g",{transform:"rotate("+(i*120)+")"},tomoe);
-    node("circle",{cx:0,cy:-60,r:12,fill:"#080002"},g);
-    node("path",{d:"M -11 -62 C -17 -85 5 -90 18 -80 C 5 -81 7 -67 10 -57 Z",fill:"#080002"},g);
-    const blade=node("g",{transform:"rotate("+(i*120)+")"},mangekyou);
-    // Curved three-blade Mangekyou pinwheel inspired by Obito's design.
-    node("path",{d:"M 0 -13 C -20 -26 -31 -48 -23 -69 Q -14 -91 0 -95 C -9 -70 4 -48 29 -36 L 10 -13 Z",fill:"#080002"},blade);
+  node("path",{d:fibres[0],stroke:"#43030a","stroke-width":.75,opacity:.37},eyeball);
+  node("path",{d:fibres[1],stroke:"#fc3d43","stroke-width":1.2,opacity:.23},eyeball);
+  node("circle",{r:61,fill:"none",stroke:"#290006","stroke-width":2,opacity:.78},eyeball);
+  const rotor=node("g",{},eyeball);
+  const tomoe=node("g",{},rotor),mangekyou=node("g",{opacity:0},rotor);
+  for(const angle of [0,120,240]){
+    const mark=node("g",{transform:"rotate("+angle+")"},tomoe);
+    node("circle",{cx:0,cy:-60,r:12,fill:"#080002"},mark);
+    node("path",{d:"M -11 -62 C -17 -85 5 -90 18 -80 C 5 -81 7 -67 10 -57 Z",fill:"#080002"},mark);
+    node("path",{d:"M 0 -13 C -20 -26 -31 -48 -23 -69 Q -14 -91 0 -95 C -9 -70 4 -48 29 -36 L 10 -13 Z",
+      transform:"rotate("+angle+")",fill:"#080002"},mangekyou);
   }
-  node("circle",{r:17,fill:"#060002"},iris);
-  node("ellipse",{cx:-28,cy:-36,rx:15,ry:5,fill:"#ffe4df",opacity:.15,transform:"rotate(-28 -28 -36)"},iris);
-  const upper=node("path",{fill:"none",stroke:"#090103","stroke-width":9,"stroke-linecap":"round"},art);
-  const lower=node("path",{fill:"none",stroke:"#301018","stroke-width":5,"stroke-linecap":"round"},art);
-  const caption=document.createElement("div");caption.className="kamui-caption";
-  const percent=document.createElement("div");percent.dataset.kamuiProgress="";
-  const state=document.createElement("div");
-  caption.append(percent,state);stage.appendChild(caption);
-  variant.replaceChildren(stage);
-  const duration=3400, exitDuration=1450;
-  const ease=u=>{u=clamp01(u);return u*u*(3-2*u);};
-  const smooth="cubic-bezier(.3333,0,.6667,1)";
-  const rest="rotate(0deg) scale(1)",twist="rotate(16deg) scale(1.19)";
-  let raf=0,start=null,ended=false,stopped=false,resolver,timer=0,exitTimer=0,resolveExit;
-  let lastOpen=-1,lastMorph=-1,lastPercent=-1,lastPhase="",backgroundReady=false,pulse=1;
-  let animations=[];
-  const introDone=new Promise(resolve=>{resolver=resolve;});
-  const measure=rlPerf.wrap("Sharingan frame callback",render);
+  node("circle",{r:17,fill:"#060002"},eyeball);
+  node("ellipse",{cx:-28,cy:-36,rx:15,ry:5,fill:"#ffe4df",opacity:.15,transform:"rotate(-28 -28 -36)"},eyeball);
+  node("path",{d:"M -248 0 Q 0 -196 248 0",fill:"none",stroke:"#090103","stroke-width":9,"stroke-linecap":"round"},art);
+  node("path",{d:"M -248 0 Q 0 146 248 0",fill:"none",stroke:"#43141b","stroke-width":5,"stroke-linecap":"round"},art);
 
-  function render(progress,t){
-    const open=reduceMotion?1:ease(progress/.23);
-    if(open!==lastOpen){
-      lastOpen=open;
-      const h=112*open;
-      const top="M -248 0 Q 0 "+(-h*1.75)+" 248 0";
-      opening.setAttribute("d",top+" Q 0 "+(h*1.3)+" -248 0 Z");
-      upper.setAttribute("d",top);
-      lower.setAttribute("d","M -248 0 Q 0 "+(h*1.3)+" 248 0");
-    }
-    const morph=ease((progress-.39)/.24);
-    if(morph!==lastMorph){
-      lastMorph=morph;
-      tomoe.setAttribute("opacity",1-morph);
-      tomoe.setAttribute("transform","scale("+(1-.21*morph)+")");
-      mangekyou.setAttribute("opacity",morph);
-      mangekyou.setAttribute("transform","scale("+(.82+.18*morph)+")");
-    }
-    if(!reduceMotion)markings.setAttribute("transform","rotate("+(progress*320)+")");
-    const power=ease((progress-.62)/.38);
-    if(power&&!reduceMotion){
-      pulse=1+.016*power*Math.sin(t*5);
-      eyeLayer.style.transform="translate(-50%,-50%) scale("+pulse+")";
-    }
-    if(progress>=.50&&!backgroundReady){
-      backgroundReady=true;
-      uncoverNarutoBackground();
-    }
-    const nextPercent=Math.min(99,Math.floor(progress*100));
-    if(nextPercent!==lastPercent){lastPercent=nextPercent;percent.textContent=nextPercent+"%";}
-    const phase=progress<.23?"AWAKENING":progress<.62?"SHARINGAN":"KAMUI";
-    if(phase!==lastPhase){
-      lastPhase=phase;
-      state.textContent=phase;
-      rlPerf.setPhase("Sharingan · "+phase);
-      window.rlBoot?.mark?.("Sharingan "+phase);
-    }
+  const crackLayer=stage.querySelector(".kamui-cracks");
+  const cracks=node("svg",{viewBox:"0 0 1200 800",preserveAspectRatio:"none","aria-hidden":"true"},crackLayer);
+  // Each path connects to the previous band so the fractures propagate from the eye.
+  const crackPaths=[
+    "M600 344 568 311 557 273 521 247 M600 344 640 314 668 316 707 278 M600 344 641 370 668 408 722 435 M600 344 574 378 541 392 512 443 M600 344 559 349 531 335 476 354 M600 344 603 296 627 258",
+    "M521 247 473 233 453 196 394 176 M473 233 449 254 395 253 M707 278 731 232 792 203 824 166 M731 232 705 213 707 177 M722 435 740 483 801 505 843 554 M740 483 717 502 716 540 M512 443 448 473 416 541 365 557 M448 473 403 458 361 487 M476 354 419 327 368 349 280 332 M627 258 613 211 645 152",
+    "M394 176 364 119 286 92 230 5 M364 119 315 142 262 125 M824 166 900 144 913 87 1045 8 M900 144 942 173 1024 157 1080 180 M843 554 920 571 962 620 1050 657 1103 762 M962 620 1007 600 1111 602 1200 643 M365 557 306 625 218 630 143 696 104 800 M306 625 302 690 346 760 M280 332 213 361 123 336 49 374 0 361 M213 361 180 421 92 447 M645 152 635 92 685 49 688 0"
+  ];
+  const crackBands=crackPaths.map(d=>{
+    const band=node("g",{class:"kamui-crack-band"},cracks);
+    node("path",{d,class:"kamui-crack-edge"},band);
+    node("path",{d,class:"kamui-crack-core"},band);
+    return band;
+  });
+  const fragments=[];
+  const fragmentLayer=stage.querySelector(".kamui-fragments");
+  const shardShapes=["6,8 92,17 56,89 34,54","8,46 84,5 66,63 24,96","4,18 74,9 93,62 48,92"];
+  const shardPos=[[37,35,68,-1,-.65],[53,29,51,.18,-1],[64,37,72,1,-.46],[61,49,79,1,.50],[48,53,56,-.06,1],[37,48,61,-1,.63]];
+  shardPos.forEach(([x,y,size,dx,dy],i)=>{
+    const shard=node("svg",{class:"kamui-shard",viewBox:"0 0 100 100"},fragmentLayer);
+    shard.style.cssText="left:"+x+"%;top:"+y+"%;--size:"+size+"px";
+    node("polygon",{points:shardShapes[i%shardShapes.length]},shard);
+    fragments.push({shard,dx,dy});
+  });
+
+  function animate(target,frames,duration,delay=0){
+    if(!motion||document.hidden)return;
+    const animation=target.animate(frames,{duration,delay,easing:"cubic-bezier(.2,.65,.25,1)",fill:"forwards"});
+    animations.push(animation);
+    return animation;
   }
-  function complete(){
-    if(ended)return;
-    ended=true;
-    cancelAnimationFrame(raf);
-    clearTimeout(timer);
-    measure(1,reduceMotion?0:duration/1000);
-    rlPerf.setPhase("Sharingan · waiting for stats");
-    resolver();
+  function opacity(target,from,to,duration,delay=0){
+    return animate(target,[{opacity:from},{opacity:to}],duration,delay);
   }
-  function frame(ts){
-    if(ended)return;
-    if(start===null){
-      start=ts;
-      animations.push(veil.animate([{opacity:1},{opacity:0}],{
-        delay:duration*.55,duration:duration*.35,easing:smooth,fill:"both"
-      }));
-      if(clouds)animations.push(clouds.animate([{transform:rest},{transform:twist}],{
-        delay:duration*.62,duration:duration*.38,easing:smooth,fill:"both"
-      }));
-      for(const animation of animations)animation.startTime=ts;
-    }
-    const elapsed=ts-start;
-    if(elapsed>=duration)complete();
-    else{
-      measure(elapsed/duration,elapsed/1000);
-      raf=requestAnimationFrame(frame);
-    }
+  const timeline=[
+    {id:"red-clouds",progress:0,label:"Red clouds",pace:140,play(){
+      opacity(veil,1,.56,390);
+      animate(emblem,[{opacity:.12,transform:"scale(.84)"},{opacity:.48,transform:"scale(1)"}],400);
+    }},
+    {id:"eye-reveal",progress:15,label:"Sharingan reveal",pace:170,play(){
+      const emblemOpacity=getComputedStyle(emblem).opacity,veilOpacity=getComputedStyle(veil).opacity;
+      animate(eye,[{opacity:0,transform:"scale(.80)"},{opacity:1,transform:"scale(1)"}],390);
+      opacity(emblem,emblemOpacity,0,220);
+      opacity(veil,veilOpacity,.30,360);
+    }},
+    {id:"awakening",progress:40,label:"Awakening",pace:175,play(){
+      animate(rotor,[{transform:"rotate(0deg)"},{transform:"rotate(112deg)"}],720);
+      animate(aura,[{opacity:0,transform:"scale(.9)"},{opacity:.78,offset:.58},{opacity:.57,transform:"scale(1.10)"}],480);
+      animate(rings,[{opacity:0,transform:"scale(.80)"},{opacity:.74,offset:.38},{opacity:.35,transform:"scale(1.10)"}],510);
+    }},
+    {id:"genjutsu-cracks",progress:75,label:"Genjutsu cracks",pace:175,play(){
+      // Reveal connected bands outward in three paints, then fade the layer as one surface.
+      crackBands.forEach((band,i)=>opacity(band,0,1,1,i*49));
+      opacity(crackLayer,0,1,160);
+      opacity(tomoe,1,0,230);
+      opacity(mangekyou,0,1,230);
+    }},
+    {id:"illusion-shatter",progress:95,label:"Illusion shatter",pace:240,play(){
+      const ringOpacity=getComputedStyle(rings).opacity;
+      const auraOpacity=getComputedStyle(aura).opacity;
+      const {opacity:eyeOpacity,transform:eyeTransform}=getComputedStyle(eye);
+      opacity(crackLayer,1,0,240);
+      opacity(rings,ringOpacity,0,220);
+      opacity(aura,auraOpacity,.22,235);
+      animate(eye,[{opacity:eyeOpacity,transform:eyeTransform},{opacity:0,transform:"scale(1.08)"}],260);
+      const drift=Math.min(125,innerWidth*.20);
+      for(const [i,{shard,dx,dy}] of fragments.entries()){
+        animate(shard,[{opacity:.86,transform:"translate3d(-50%,-50%,0) scale(.84)"},
+          {opacity:0,transform:"translate3d(calc(-50% + "+dx*drift+"px),calc(-50% + "+dy*drift+"px),0) rotate("+(i%2?28:-34)+"deg) scale(.66)"}],280,i%3*12);
+      }
+    }},
+    {id:"website-reveal",progress:100,label:"Website reveal"}
+  ];
+  let queued=-1,sequence=Promise.resolve(),activeStage=null,releasePause=null;
+  let stopped=false,ready=false,skipped=false,disposed=false;
+
+  function enter(step){
+    activeStage=step;
+    stage.dataset.stage=step.id;
+    percent.textContent=step.progress+"%";
+    meter.setAttribute("aria-valuenow",String(step.progress));
+    fill.style.transform="scaleX("+step.progress/100+")";
+    label.textContent=step.label;
+    const phase="Sharingan · "+step.label;
+    rlPerf.setPhase(phase);
+    window.rlBoot?.mark?.(phase);
+    stage.dispatchEvent(new CustomEvent("rl:loader-stage",{bubbles:true,detail:{
+      theme:"naruto",stage:step.id,progress:step.progress,at:performance.now()
+    }}));
   }
-  function stop(){
-    stopped=true;
-    ended=true;
-    cancelAnimationFrame(raf);
-    clearTimeout(timer);
-    clearTimeout(exitTimer);
-    resolver();
-    resolveExit?.();
-    document.documentElement.classList.remove("naruto-intro-covered");
-    narutoIntroCovered=false;
-    rlPerf.setPhase("");
-    // Keep the last cloud pose until the failure veil has covered it.
-    if(window.rlBoot?.state.recovered)dispose();
+  // Only one stage dwell is pending at a time. It can be released immediately on skip or recovery.
+  function wait(duration){
+    if(!motion||skipped||document.hidden)return;
+    return new Promise(resolve=>{
+      const timer=setTimeout(complete,duration);
+      releasePause=complete;
+      function complete(){
+        clearTimeout(timer);
+        releasePause=null;
+        resolve();
+      }
+    });
+  }
+  function advance(id){
+    const target=timeline.findIndex(step=>step.id===id);
+    while(queued<target){
+      const step=timeline[++queued];
+      sequence=sequence.then(()=>{
+        if(stopped||skipped)return;
+        enter(step);
+        if(motion&&!document.hidden)step.play();
+        return wait(step.pace);
+      });
+    }
+    return sequence;
+  }
+  function skip(){
+    if(!ready||stopped)return;
+    skipped=true;
+    skipButton.hidden=true;
+    releasePause?.();
+  }
+  skipButton.addEventListener("click",skip);
+  if(!motion)veil.style.opacity=".30";
+
+  async function reveal(success,stale){
+    if(stopped)return;
+    const revealStep=timeline.at(-1);
+    if(success)enter({...revealStep,label:stale?"Website reveal · cached stats":revealStep.label});
+    else enter({id:"recovery",progress:activeStage?.progress??0,label:"Statistics unavailable"});
+    skipButton.hidden=true;
+    const duration=skipped||!success?160:330;
+    const visualLayers=[veil,caption,aura];
+    if(skipped||!success)visualLayers.push(eye,emblem,rings,crackLayer);
+    const currentOpacity=motion?visualLayers.map(layer=>getComputedStyle(layer).opacity):[];
+    if(dashboard)dashboard.inert=true;
+    // Fade the shell into view. Its existing card entrances start after the
+    // cinematic releases, so they do not compete with the shatter and veil.
+    document.body.classList.add("kamui-revealing");
+    const fade=visualLayers.map((layer,i)=>opacity(layer,currentOpacity[i],0,duration));
+    if(dashboard)fade.push(opacity(dashboard,0,1,duration));
+    if(fade[0]){
+      let watchdog;
+      try{
+        await Promise.race([
+          Promise.allSettled(fade.map(animation=>animation?.finished)),
+          new Promise(resolve=>{watchdog=setTimeout(resolve,duration+150);})
+        ]);
+      }finally{clearTimeout(watchdog);}
+    }
+    if(dashboard)dashboard.inert=false;
+    if(success&&skipped&&!stopped)document.getElementById("refresh")?.focus({preventScroll:true});
   }
   function dispose(){
-    animations.forEach(a=>a.cancel());
-    animations=[];
+    if(disposed)return;
+    disposed=true;
+    stopped=true;
+    releasePause?.();
+    skipButton.removeEventListener("click",skip);
+    if(dashboard)dashboard.inert=false;
+    animations.forEach(animation=>animation.cancel());
+    animations.length=0;
     stage.remove();
     loader.classList.remove("kamui-loading");
+    document.body.classList.remove("kamui-revealing");
     uncoverNarutoBackground();
+    rlPerf.setPhase("");
   }
-  if(reduceMotion)veil.style.opacity="0";
-  timer=setTimeout(complete,reduceMotion?700:duration+650);
-  measure(reduceMotion?1:0,0);
-  if(!reduceMotion)raf=requestAnimationFrame(frame);
-  return {active:true,introDone,stop,dispose,async finish(success,stale){
-    if(!success){
-      stop();
-      state.textContent="UNAVAILABLE";
-      return;
+  advance("red-clouds");
+  return {advance,dispose,async finish(success,stale){
+    if(success){
+      ready=true;
+      skipButton.hidden=!motion;
+      await advance("illusion-shatter");
+    }else{
+      // Stop queued stages after a failed request without reporting 100%.
+      skipped=true;
+      releasePause?.();
     }
-    await introDone;
-    if(stopped)return;
-    percent.textContent="100%";
-    state.textContent=stale?"CACHED":"KAMUI";
-    if(reduceMotion)return;
-    rlPerf.setPhase("Sharingan · exit");
-    window.rlBoot?.mark?.("Sharingan exit");
-    const timing={duration:exitDuration,easing:"cubic-bezier(.22,.61,.36,1)",fill:"forwards"};
-    const pose=(rotation,scale)=>"translate(-50%,-50%) rotate("+rotation+"deg) scale("+scale+")";
-    const exit=[
-      eyeLayer.animate([{transform:pose(0,pulse),opacity:1},
-        {transform:pose(12,.83),opacity:.78,offset:.46},{transform:pose(24,.35),opacity:0}],timing),
-      caption.animate([{opacity:1},{opacity:.78,offset:.46},{opacity:0}],timing)
-    ];
-    if(clouds)exit.push(clouds.animate([
-      {transform:twist},{transform:"rotate(9deg) scale(1.12)",offset:.42},{transform:rest}
-    ],timing));
-    animations.push(...exit);
-    const exitStart=document.timeline.currentTime;
-    for(const animation of exit)animation.startTime=exitStart;
-    await Promise.race([Promise.allSettled(exit.map(a=>a.finished)),new Promise(resolve=>{
-      resolveExit=resolve;
-      exitTimer=setTimeout(resolve,exitDuration+200);
-    })]);
-    clearTimeout(exitTimer);
-    if(stopped)return;
-    rlPerf.setPhase("Sharingan · dashboard reveal");
-    loader.style.opacity="0";
-    loader.style.transitionDuration="0s";
-    const dashboard=document.querySelector("main");
-    document.body.classList.add("revealed");
-    dashboard?.animate([{opacity:0},{opacity:1}],{duration:1050,easing:"ease-out"});
+    await reveal(success,stale);
   }};
 })();
+function disposeSharinganLoader(){
+  sharinganLoader?.dispose();
+  sharinganLoader=null;
+}
 
 /* Let the blade reveal and initial statistics load concurrently. */
 const loaderFinished=new Promise(resolve=>{
   if(document.documentElement.classList.contains("debug-entry")||document.documentElement.classList.contains("debug-safe")){resolve();return;}
   if(katana.active) { katana.introDone.then(resolve); return; }
-  if(kamuiLoader.active) { kamuiLoader.introDone.then(resolve); return; }
+  if(sharinganLoader) { resolve(); return; }
   const clock=document.getElementById("loaderClock");
   if(!clock) { resolve(); return; }
   if(reduceMotion) { setTimeout(resolve,700); return; }
@@ -2363,7 +2456,7 @@ const loaderFinished=new Promise(resolve=>{
 let initialLoadFinished=false;
 document.addEventListener("rl:boot-recovered",()=>{
   katana.stop?.();
-  kamuiLoader.stop?.();
+  disposeSharinganLoader();
   uncoverNarutoBackground();
   startDashboardExtras();
 });
@@ -2373,7 +2466,7 @@ function retireLoader(loader,delay){
   loader.setAttribute("aria-hidden","true");
   const retire=()=>{
     loader.hidden=true;
-    kamuiLoader.dispose?.();
+    disposeSharinganLoader();
     katana.dispose?.();
   };
   if(delay)setTimeout(retire,delay);else retire();
@@ -2383,7 +2476,7 @@ async function finishInitialLoading(success=true,stale=false) {
   initialLoadFinished=true;
   window.rlBoot?.mark?.("Loader finish requested");
   rlPerf.begin("Initial loading / reveal",LOADER_MS+1600);
-  if(!katana.active&&!kamuiLoader.active&&success)await loaderFinished;
+  if(!katana.active&&!sharinganLoader&&success)await loaderFinished;
   const loader=document.getElementById("loadingScreen");
   let fade=reduceMotion?0:600;
   if(katana.active){
@@ -2394,17 +2487,14 @@ async function finishInitialLoading(success=true,stale=false) {
       loader.style.transitionTimingFunction="ease-in-out";
       document.body.classList.add("katana-reveal");
     }
-  } else if(kamuiLoader.active){
-    await kamuiLoader.finish(success,stale);
-    fade=success||reduceMotion?0:850;
-    loader.style.transitionDuration=fade+"ms";
+  } else if(sharinganLoader){
+    await sharinganLoader.finish(success,stale);
+    fade=0;
   }
   if(window.rlBoot?.state.recovered)return;
   document.body.classList.add("revealed");
   retireLoader(loader,fade);
   window.rlBoot?.ready();
-  if(kamuiLoader.active&&success&&!reduceMotion)
-    setTimeout(()=>rlPerf.setPhase(""),1050);
   startDashboardExtras();
   applyQueuedTheme();
 }
@@ -2437,11 +2527,14 @@ async function loadStats(initial=false) {
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),35000);
   const apiStarted=performance.now();const diagnosticTask=rlPerf.taskStart("Skills request",37000);let diagnosticStatus=0,apiMS=null;window.rlBoot?.mark?.("Skills request started");
+  const cinematic=initial&&sharinganLoader?sharinganLoader:null;
   try {
+    cinematic?.advance("eye-reveal");
     const response=await rlPerf.skillsFetch(controller.signal);diagnosticStatus=response.status;
     if(diagnosticStatus===401&&!simulation){
       sessionExpired=true;
       document.documentElement.classList.add("debug-entry");
+      disposeSharinganLoader();
       location.reload();
       return;
     }
@@ -2450,14 +2543,14 @@ async function loadStats(initial=false) {
       try { const body=await response.json(); if(body.error) message=body.error; } catch (_) {}
       throw new Error(message);
     }
+    cinematic?.advance("awakening");
     const data=await response.json();
     apiMS=performance.now()-apiStarted;
     clearTimeout(timeout);
     if(!simulation)rlPerf.validateSkills(data);
     if(!Array.isArray(data.Skills)) throw new Error("The API response did not contain a Skills list.");
     window.rlBoot?.mark?.("Skills decoded");
-    // Avoid building and styling the hidden dashboard during the Mangekyou morph.
-    if(initial&&kamuiLoader.active)await kamuiLoader.introDone;
+    cinematic?.advance("genjutsu-cracks");
     renderSkills(data.Skills,data);window.rlBoot?.mark?.("Stats rendered");
     success=true;rlPerf.networkResult(diagnosticPath,diagnosticStatus,"OK",apiMS);
     stale=Boolean(data.StatsStale);
