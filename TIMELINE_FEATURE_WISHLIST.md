@@ -1,8 +1,8 @@
 # Timeline feature selection — saved 2026-12-09
 
 The user requested implementing the following features for evaluation (from the 1–14 idea list):
-1. Zoom toward cursor
-2. Smart edge detection
+1. Zoom toward cursor — REMOVED (user found unnecessary)
+2. Smart edge detection — REMOVED as a feature (basic bounds clamping remains to prevent invalid navigation)
 3. Dynamic date markers
 4. Match density visualization
 5. Smooth graph morphing

@@ -1695,9 +1695,12 @@ loadStats(true);
       }
     }else node("path",{"data-history-animated":"",d:path,fill:"none",stroke:"var(--history-line)","stroke-width":"2.3","stroke-linejoin":"round","stroke-linecap":"round"});
         for(const s of others)node("path",{"data-history-animated":"",d:s.points.map((p,i)=>(i?"L":"M")+x(i)+" "+y(p.v)).join(" "),fill:"none",stroke:compareColors[s.m],"stroke-width":"1.7","stroke-dasharray":"5 3","stroke-linejoin":"round"});
-    const peakIndex=vals.indexOf(Math.max(...vals)),peak=coords[peakIndex];const lowIndex=vals.indexOf(Math.min(...vals));const lowCoord=coords[lowIndex];node("circle",{cx:lowCoord.x,cy:lowCoord.y,r:4.2,fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"1.5"});
-    node("circle",{"data-history-animated":"",cx:peak.x,cy:peak.y,r:5,fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"2"});
-    const peakStar=label(Math.max(l+12,Math.min(width-r-12,peak.x)),Math.max(10,peak.y-10),"★","middle");peakStar.setAttribute("data-history-animated","");
+    const peakIndex=vals.indexOf(Math.max(...vals)),peak=coords[peakIndex],lowIndex=vals.indexOf(Math.min(...vals)),lowCoord=coords[lowIndex];
+    // Peak/trough use distinct glyphs; the circular dot belongs exclusively to the cursor.
+    node("path",{d:"M "+peak.x+" "+(peak.y-8)+" L "+(peak.x+7)+" "+peak.y+" L "+peak.x+" "+(peak.y+8)+" L "+(peak.x-7)+" "+peak.y+" Z",fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"1.4","data-history-animated":""});
+    node("path",{d:"M "+(lowCoord.x-7)+" "+(lowCoord.y-6)+" L "+(lowCoord.x+7)+" "+(lowCoord.y-6)+" L "+lowCoord.x+" "+(lowCoord.y+7)+" Z",fill:"var(--panel)",stroke:"var(--history-line)","stroke-width":"2","data-history-animated":""});
+    const peakLabel=label(Math.max(l+22,Math.min(width-r-22,peak.x)),Math.max(t+11,peak.y-13),"HIGH "+vals[peakIndex],"middle");peakLabel.setAttribute("class","history-extreme-label");
+    const lowLabel=label(Math.max(l+22,Math.min(width-r-22,lowCoord.x)),Math.min(b-5,lowCoord.y+19),"LOW "+vals[lowIndex],"middle");lowLabel.setAttribute("class","history-extreme-label");
     const marks=Math.max(3,Math.min(7,Math.floor(width/95)));
     for(let i=0;i<marks;i++){const k=Math.round(i*(points.length-1)/(marks-1)),date=new Date(points[k].t);label(x(k),height-8,(range==="1"||(range==="custom"&&span<=2))?date.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):date.toLocaleDateString(undefined,{month:"short",day:"numeric",year:span>365?"2-digit":undefined}),i===0?"start":i===marks-1?"end":"middle");}
     marker=node("g",{visibility:"hidden","class":"history-marker"});line=node("line",{y1:t,y2:b,stroke:"var(--history-line)","stroke-opacity":".5","stroke-dasharray":"3 4"},marker);circle=node("circle",{r:"4.5",fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"2"},marker);
@@ -1718,7 +1721,7 @@ loadStats(true);
   minimap.addEventListener("pointerdown",e=>{minimap.classList.add("is-dragging");cancelAnimationFrame(zoomFrame);cancelAnimationFrame(momentumFrame);dragVelocity=0;const rect=minimap.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)),left=viewStart*(1-1/zoom);const edgeTolerance=Math.min(.025,10/rect.width);miniResize=zoom>1&&Math.abs(fraction-left)<edgeTolerance?"left":zoom>1&&Math.abs(fraction-left-1/zoom)<edgeTolerance?"right":null;dragOffset=zoom>1&&fraction>=left&&fraction<=left+1/zoom?fraction-left:1/(2*zoom);lastDragFraction=viewStart;lastDragTime=performance.now();miniDragging=true;minimap.setPointerCapture(e.pointerId);seekMini(e);});
   minimap.addEventListener("pointermove",e=>{if(miniDragging||magnifierEnabled)seekMini(e);});minimap.addEventListener("pointerleave",()=>{if(!miniDragging)magnifier.hidden=true;});
   for(const ev of ["pointerup","pointercancel","lostpointercapture"])minimap.addEventListener(ev,()=>{if(!miniDragging)return;miniDragging=false;minimap.classList.remove("is-dragging");const speed=dragVelocity;miniResize=null;if(!motionReduced.matches&&Math.abs(speed)>.00012){let velocity=Math.max(-.0007,Math.min(.0007,speed))*12;const coast=()=>{velocity*=.78;if(Math.abs(velocity)<.0004)return;viewStart=Math.max(0,Math.min(1,viewStart+velocity));renderViewport();if(viewStart>0&&viewStart<1)momentumFrame=requestAnimationFrame(coast);};momentumFrame=requestAnimationFrame(coast);}});
-  minimap.addEventListener("dblclick",e=>{const rect=minimap.getBoundingClientRect();setZoom(zoom*2,Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)));});
+  minimap.addEventListener("dblclick",()=>setZoom(zoom*2));
   minimap.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const rect=minimap.getBoundingClientRect();setZoom(zoom*(e.deltaY<0?2:.5),Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)));},{passive:false});
   root.querySelectorAll("[data-history-mode],[data-history-range]").forEach(btn=>btn.addEventListener("click",()=>{
     const key=btn.hasAttribute("data-history-mode")?"mode":"range";
@@ -1741,7 +1744,7 @@ loadStats(true);
   svg.addEventListener("touchend",()=>{pinch=0;});
   svg.setAttribute("tabindex","0");svg.setAttribute("role","application");svg.setAttribute("aria-label","MMR history chart. Arrow keys select matches, plus and minus zoom.");
   svg.addEventListener("keydown",e=>{if(["ArrowLeft","ArrowRight","+","=","-","_"].includes(e.key)){e.preventDefault();if(e.key==="ArrowLeft"||e.key==="ArrowRight"){show(Math.max(0,Math.min(points.length-1,active+(e.key==="ArrowRight"?1:-1))),true);displayMMR(points[active].v);}else setZoom(zoom*(e.key==="+"||e.key==="="?2:.5));}});
-  svg.addEventListener("dblclick",e=>{const rect=svg.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));setZoom(zoom*2,viewStart*(1-1/zoom)+fraction/zoom);});
+  svg.addEventListener("dblclick",()=>setZoom(zoom*2));
   svg.addEventListener("pointermove",e=>{if(!coords.length)return;const x=e.clientX-svg.getBoundingClientRect().left;let best=0;for(let i=1;i<coords.length;i++)if(Math.abs(coords[i].x-x)<Math.abs(coords[best].x-x))best=i;show(best,true);displayMMR(points[best].v);});
   svg.addEventListener("pointerdown",e=>{if(!coords.length)return;const x=e.clientX-svg.getBoundingClientRect().left;let best=0;for(let i=1;i<coords.length;i++)if(Math.abs(coords[i].x-x)<Math.abs(coords[best].x-x))best=i;show(best,true);});
   svg.addEventListener("pointerleave",e=>{if(e.pointerType!=="touch")tip.hidden=true;});
