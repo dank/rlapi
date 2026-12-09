@@ -26,3 +26,5 @@ test('all lab sections and controls are present',()=>{for(const tab of ['overvie
 test('failure diagnostics controls exist',()=>{for(const id of ['perfStartup','perfHealth','perfLifecycle','perfFaults','perfSelfTest','perfIncident','perfStress','perfStopStress'])assert.ok(html.includes('id="'+id+'"'),id);});
 
 test('functional diagnostic fields exist',()=>{for(const id of ['perfCritical','perfHealthScore','perfAPIHealth','perfDependencies','perfUIState','perfResources','perfAnalysis'])assert.ok(html.includes('id="'+id+'"'),id);});
+
+test('controlled debugging tools are present',()=>{for(const id of ['perfInject','perfRestore','perfFunctionalRun','perfRecord','perfReplay','perfStopReplay','perfSafe','perfNormal','perfCleanup'])assert.ok(html.includes('id="'+id+'"'),id);assert.ok(js.includes('function skillsFetch'));assert.ok(js.includes('debug-safe'));});

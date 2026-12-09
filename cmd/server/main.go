@@ -238,7 +238,9 @@ func (a *App) fetchStatsSnapshot() (*statsSnapshot, error) {
 	if err := a.ensureAuthLocked(); err != nil { return nil, err }
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
+	started:=time.Now()
 	result, err := a.rpc.GetPlayerSkill(ctx, rlapi.PlayerID(rankPlayerID))
+	dependencyResult("PsyNet player skill",started,err)
 	if err != nil { return nil, err }
 	raw, err := json.Marshal(result)
 	if err != nil { return nil, err }
@@ -357,7 +359,8 @@ type HistoricalPeak struct {
 
 var bridgeClient = &http.Client{Timeout: 20 * time.Second}
 
-func bridge(method, token string) ([]byte, error) {
+func bridge(method, token string) (output []byte, resultErr error) {
+ start:=time.Now();defer func(){dependencyResult("Cloudflare auth bridge",start,resultErr)}()
 	endpoint := os.Getenv("AUTH_BRIDGE_URL")
 	secret := os.Getenv("AUTH_BRIDGE_SECRET")
 
@@ -406,7 +409,8 @@ func saveToken(token string) error {
 
 // peakBridge calls the authenticated /internal/peaks endpoint on the same
 // Cloudflare Worker used by the authentication bridge.
-func peakBridge(method, playerID string, payload interface{}) ([]byte, error) {
+func peakBridge(method, playerID string, payload interface{}) (output []byte, resultErr error) {
+ start:=time.Now();defer func(){dependencyResult("Cloudflare peak bridge",start,resultErr)}()
 	baseURL := strings.TrimRight(os.Getenv("AUTH_BRIDGE_URL"), "/")
 	secret := os.Getenv("AUTH_BRIDGE_SECRET")
 	if baseURL == "" || secret == "" {
@@ -522,7 +526,9 @@ func (a *App) connectLocked() error {
 		psynet.SetBuildSecret(secret)
 	}
 
+	started:=time.Now()
 	rpc, err := psynet.AuthPlayer(a.accessToken, a.accountID, "")
+	dependencyResult("PsyNet login",started,err)
 	if err != nil {
 		return err
 	}
@@ -634,7 +640,9 @@ func (a *App) ensureAuthLocked() error {
 		a.refreshToken = saved.RefreshToken
 	}
 	if a.accessToken == "" || time.Until(a.expiresAt) < 5*time.Minute {
+		started:=time.Now()
 		token, err := a.egs.RefreshEOSToken(a.refreshToken)
+		dependencyResult("Epic token refresh",started,err)
 		if err != nil {
 			a.epicStatus = "refresh_failed"
 			if invalidRefresh(err) {
@@ -982,7 +990,8 @@ func twitchLiveHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"live":live})
 }
 
-func historyBridge(method string, payload interface{}) ([]byte, error) {
+func historyBridge(method string, payload interface{}) (output []byte, resultErr error) {
+ start:=time.Now();defer func(){dependencyResult("Cloudflare history bridge",start,resultErr)}()
  base := strings.TrimSuffix(strings.TrimRight(os.Getenv("AUTH_BRIDGE_URL"), "/"), "/internal/auth")
  secret := os.Getenv("AUTH_BRIDGE_SECRET")
  if base == "" || secret == "" { return nil, fmt.Errorf("history bridge not configured") }
@@ -1003,6 +1012,16 @@ func historyBridge(method string, payload interface{}) ([]byte, error) {
 // Beta telemetry: bounded route aggregates, no request URLs, credentials,
 // account identifiers, client IPs or bodies. All counters reset on restart.
 var perfStarted = time.Now()
+type dependencySample struct {Count uint64 `json:"count"`; Failures uint64 `json:"failures"`; LastMS float64 `json:"last_ms"`; LastOK bool `json:"last_ok"`; At time.Time `json:"at"`}
+var dependencyState=struct{sync.Mutex; values map[string]dependencySample}{values:make(map[string]dependencySample)}
+func dependencyResult(name string,start time.Time,err error){
+ dependencyState.Lock();defer dependencyState.Unlock()
+ v:=dependencyState.values[name];v.Count++;if err!=nil{v.Failures++};v.LastMS=float64(time.Since(start))/float64(time.Millisecond);v.LastOK=err==nil;v.At=time.Now().UTC();dependencyState.values[name]=v
+}
+func dependencySnapshot() map[string]dependencySample{
+ dependencyState.Lock();defer dependencyState.Unlock()
+ result:=make(map[string]dependencySample,len(dependencyState.values));for k,v:=range dependencyState.values{result[k]=v};return result
+}
 var debugSessions = struct {
  sync.Mutex
  tokens map[[32]byte]time.Time
@@ -1141,7 +1160,7 @@ func perfSnapshot(a *App) map[string]interface{} {
  }else{cache["busy"]=true}
  var connected interface{}
  if a.mu.TryLock(){connected=a.rpc!=nil && a.rpc.IsConnected() && time.Now().Before(a.expiresAt);a.mu.Unlock()}
- return map[string]interface{}{"beta":true,"revision":os.Getenv("RENDER_GIT_COMMIT"),"sampled_at":time.Now().UTC(),"uptime_seconds":time.Since(perfStarted).Seconds(),"requests":count,"server_errors":failures,"bytes":bytes,"in_flight":active,"routes":routes,"go_version":runtime.Version(),"logical_cpus":runtime.NumCPU(),"gomaxprocs":runtime.GOMAXPROCS(0),"goroutines":runtime.NumGoroutine(),"heap_bytes":memory.HeapAlloc,"heap_reserved_bytes":memory.HeapSys,"runtime_sys_bytes":memory.Sys,"gc_cycles":memory.NumGC,"gc_pause_total_ms":float64(memory.PauseTotalNs)/1e6,"go_cpu_seconds":cpu,"go_capacity_seconds":capacity,"game_connected":connected,"cache":cache}
+ return map[string]interface{}{"beta":true,"dependencies":dependencySnapshot(),"revision":os.Getenv("RENDER_GIT_COMMIT"),"sampled_at":time.Now().UTC(),"uptime_seconds":time.Since(perfStarted).Seconds(),"requests":count,"server_errors":failures,"bytes":bytes,"in_flight":active,"routes":routes,"go_version":runtime.Version(),"logical_cpus":runtime.NumCPU(),"gomaxprocs":runtime.GOMAXPROCS(0),"goroutines":runtime.NumGoroutine(),"heap_bytes":memory.HeapAlloc,"heap_reserved_bytes":memory.HeapSys,"runtime_sys_bytes":memory.Sys,"gc_cycles":memory.NumGC,"gc_pause_total_ms":float64(memory.PauseTotalNs)/1e6,"go_cpu_seconds":cpu,"go_capacity_seconds":capacity,"game_connected":connected,"cache":cache}
 }
 
 func main() {
@@ -1186,7 +1205,9 @@ func main() {
 		w.Header().Set("Cache-Control", "no-store, max-age=0")
 		page := strings.ReplaceAll(versionedHTML, "{{TRACKER_URL}}", trackerURL())
 		if r.URL.Path=="/debug/test" && debugAuthorized(r) {
-			page=strings.Replace(page,"<html lang=\"en\">","<html lang=\"en\" class=\"debug-test\">",1)
+			className:="debug-test"
+			if r.URL.Query().Get("safe")=="1" {className+=" debug-safe"}
+			page=strings.Replace(page,"<html lang=\"en\">","<html lang=\"en\" class=\""+className+"\">",1)
 		} else if r.URL.Path=="/debug" || r.URL.Path=="/debug/test" || r.URL.Query().Get("debug")=="1" {
 			page=strings.Replace(page,"<html lang=\"en\">","<html lang=\"en\" class=\"debug-entry\">",1)
 		}

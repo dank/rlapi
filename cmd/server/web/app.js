@@ -11,6 +11,33 @@ const rlPerf=(()=>{
   function loadBaseline(){try{return JSON.parse(localStorage.getItem("rlPerfBaseline")||"null");}catch(_){return null;}}
   const $=id=>document.getElementById(id);
   const faults=[],incidents=[];
+  let injected="",injectResult=null,suiteResult=null,recording=false,replayingActions=false,actionToken=0,actions=[],actionStart=0,actionResult="",suiteBusy=false;
+  const cleanupResults=[],cleanupPending=new Map();
+  function allowedAction(button){
+    if(!button)return null;
+    const ids=["historyZoomIn","historyZoomOut","historyZoomReset","historyColors","historyRanks","historyCompare","historyReplay","historyLatest"];
+    if(ids.includes(button.id))return "#"+button.id;
+    const attrs=[["historyMode",["10","11","13"],"data-history-mode"],["historyRange",["1","7","30","all"],"data-history-range"],["rankExample",["league","tier","down","leagueDown"],"data-rank-example"]];
+    for(const [key,values,attr] of attrs)if(values.includes(button.dataset[key]))return "["+attr+'="'+button.dataset[key]+'"]';
+    return null;
+  }
+  function snapshotEffect(){const main=document.querySelector("main");return {dom:main?.querySelectorAll("*").length||0,animations:main?.getAnimations?.({subtree:true}).length??null,overlays:["fxCanvas","scrollFx"].filter(id=>{const e=$(id);return e&&e.style.display&&e.style.display!=="none";}).length};}
+  function cleanupStart(name,duration){if(!debugTest||!enabled||!name.startsWith("Rank ")&&!name.startsWith("Theme switch")&&!name.startsWith("SSL "))return; if(!cleanupPending.has(name))cleanupPending.set(name,{name,before:snapshotEffect(),due:performance.now()+duration+1800});}
+  function checkCleanup(now){for(const [name,item] of cleanupPending){if(now<item.due)continue;const after=snapshotEffect();cleanupResults.push({name,before:item.before,after,domDelta:after.dom-item.before.dom,animationDelta:after.animations==null||item.before.animations==null?null:after.animations-item.before.animations,overlays:after.overlays});if(cleanupResults.length>40)cleanupResults.shift();cleanupPending.delete(name);}}
+  async function skillsFetch(signal){
+    const mode=debugTest&&enabled?injected:"";injected="";
+    if(!mode)return fetch("/get-skills",{cache:"no-store",signal});
+    if(mode==="http")return new Response('{"error":"Simulated HTTP failure"}',{status:500});
+    if(mode==="json")return new Response("{malformed",{status:200});
+    if(mode==="schema")return new Response("{}",{status:200});
+    if(mode==="offline")throw new TypeError("Simulated network rejection");
+    if(mode==="timeout"){await new Promise(resolve=>setTimeout(resolve,1000));throw new DOMException("Simulated timeout","AbortError");}
+    throw new Error("Unknown simulation");
+  }
+  function simulationMode(){return debugTest&&enabled?injected:"";}
+  function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+  function testAllowed(){return enabled&&debugTest&&window.rlBoot?.state.ready&&!document.hidden&&!benchmarking&&!stressActive&&!suiteBusy&&!replayingActions;}
+
   const requests=[],tasks=new Map(),listeners=new Map(),issues=new Map(),recovery=[];
   let nextTask=0,validation=null,uiChecks=[],healthAt=-10000,lastOutcome=null;
   function issue(key,level,detail){
@@ -67,6 +94,7 @@ const rlPerf=(()=>{
   function networkResult(path,status,outcome,duration){
     if(!enabled)return;
     requests.push({path,status,outcome,ms:Math.round(duration),at:Math.round(performance.now())});if(requests.length>80)requests.shift();
+    if(path.startsWith("Simulation / ")){event("Simulation",path+" · "+outcome);return;}
     if(outcome==="OK"){resolveIssue(path);lastOutcome=path+" recovered or completed";}
     else{issue(path,outcome==="Timeout"||status>=500?"FAIL":"WARN",outcome+(status?" HTTP "+status:""));lastOutcome=path+" "+outcome;captureIncident("Network "+path);}
   }
@@ -157,7 +185,7 @@ const rlPerf=(()=>{
   const push=(a,v,max=limit)=>{a.push(v);if(a.length>max)a.shift();};
   const stats=a=>{if(!a.length)return {avg:0,p95:0,max:0,count:0};const sorted=a.slice().sort((a,b)=>a-b);return{avg:a.reduce((x,y)=>x+y,0)/a.length,p95:sorted[Math.ceil(a.length*.95)-1],max:sorted[sorted.length-1],count:a.length};};
   function record(name){let r=records.get(name);if(!r){r={name,runs:0,calls:0,js:[],frames:[],slow:0,totalFrames:0};records.set(name,r);}return r;}
-  function begin(name,ms){if(!enabled)return;record(name).runs++;event("Effect started",name);active.set(name,Math.max(active.get(name)||0,performance.now()+ms));}
+  function begin(name,ms){if(!enabled)return;cleanupStart(name,ms);record(name).runs++;event("Effect started",name);active.set(name,Math.max(active.get(name)||0,performance.now()+ms));}
   function cost(name,ms){if(!enabled)return;const r=record(name);r.calls++;push(r.js,ms);active.set(name,Math.max(active.get(name)||0,performance.now()+50));}
   function wrap(name,fn){return function(...args){if(!enabled)return fn.apply(this,args);const start=performance.now();try{return fn.apply(this,args);}finally{cost(name,performance.now()-start);}};}
   function tick(now){
@@ -183,7 +211,7 @@ const rlPerf=(()=>{
   function rows(id,data){const body=$(id);if(!body)return;const frag=document.createDocumentFragment();for(const line of data){const tr=document.createElement("tr");for(const value of line){const td=document.createElement("td");td.textContent=String(value);tr.appendChild(td);}frag.appendChild(tr);}body.replaceChildren(frag);}
   function render(){
     if(!enabled)return;
-    collectExtra();inspectHealth();renderCritical();
+    collectExtra();inspectHealth();checkCleanup(performance.now());renderCritical();
     const st=stats(recent),fps=st.avg?1000/st.avg:0;
     const ranked=[...records.values()].map(r=>({...r,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>(b.f.p95||b.j.p95)-(a.f.p95||a.j.p95));
     const top=ranked.find(r=>r.f.count>=3)||ranked[0],chart=$("historySvg");
@@ -239,7 +267,7 @@ const rlPerf=(()=>{
     }lastTrace=now;
   }
   function summary(){return {version:version(),date:new Date().toISOString(),frame:stats(recent),effects:[...records.values()].map(r=>({name:r.name,js:stats(r.js),frames:stats(r.frames),slow:r.slow,total:r.totalFrames})),benchmark:bench};}
-  function report(){return {...summary(),device:device(),network:networkText(),server,serverRTT,cpuPercent,timeline:timeline.slice(),traces:traces.slice(),memory:memory.slice(),serverHistory:serverHistory.slice(),baseline,isolation,startup:startupProfile(),faults:faults.slice(),incidents:incidents.slice(),selfTest:selfResult,stress:stressResult,functional:{health:healthSummary(),issues:[...issues.values()],requests:requests.slice(),validation,recovery:recovery.slice(),tasks:[...tasks.values()],listeners:[...listeners.entries()]}};}
+  function report(){return {...summary(),device:device(),network:networkText(),server,serverRTT,cpuPercent,timeline:timeline.slice(),traces:traces.slice(),memory:memory.slice(),serverHistory:serverHistory.slice(),baseline,isolation,startup:startupProfile(),faults:faults.slice(),incidents:incidents.slice(),selfTest:selfResult,stress:stressResult,controlledTests:{injection:injectResult,suite:suiteResult,actions:actions.slice(),cleanup:cleanupResults.slice(),safeMode:document.documentElement.classList.contains("debug-safe")},functional:{health:healthSummary(),issues:[...issues.values()],requests:requests.slice(),validation,recovery:recovery.slice(),tasks:[...tasks.values()],listeners:[...listeners.entries()]}};}
   function renderExtra(){
     const f=stats(recent),ranked=[...records.values()].map(r=>({name:r.name,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>b.f.p95-a.f.p95),notes=[];
     const sorted=recent.slice().sort((a,b)=>a-b),budget=sorted.length>=30?sorted[Math.floor(sorted.length*.15)]:null;
@@ -253,6 +281,7 @@ const rlPerf=(()=>{
     notes.push("Build "+version()+" · isolation "+(isolation||"off"));
     if(labTab==="failures")renderFailures();
     if(labTab==="overview")$("perfInsights").textContent=notes.join("\n");
+    if(labTab==="tools")renderControlled();
     if(labTab==="tools")$("perfBenchResult").textContent=benchmarking?"Running standard rank previews…":bench?JSON.stringify(bench,null,2):"Benchmark: 4 rank transitions, excluding SSL.";
     if(labTab==="timeline"){const filter=$("perfFilter").value;const visible=timeline.filter(x=>!filter||x.kind.startsWith(filter)).slice().reverse();rows("perfTimeline",visible.length?visible.map(x=>[fmt(x.at/1000,2)+"s",x.kind,x.detail]):[["—","No matching events",""]]);}
     if(labTab==="server")rows("perfTrace",traces.slice(-12).reverse().map(x=>[x.name,ms(x.ms),ms(x.ttfb),x.phase||"Unavailable"]));
@@ -278,7 +307,7 @@ const rlPerf=(()=>{
   window.addEventListener("error",e=>fault(e.message?"JavaScript exception":"Resource failure",e.error,e.filename,e.lineno),true);
   window.addEventListener("unhandledrejection",e=>fault("Promise rejection",e.reason));
   $("perfBench")?.addEventListener("click",async()=>{
-    if(!enabled||benchmarking||isolation)return;
+    if(!enabled||benchmarking||isolation||suiteBusy||replayingActions||stressActive)return;
     if(debugEntry){event("Benchmark","Open Test website first");return;}
     const token=++benchRun;benchmarking=true;bench=null;const results=[];
     try{const d=$("rankAnimationExamples")?.closest("details");if(d)d.open=true;
@@ -307,10 +336,12 @@ const rlPerf=(()=>{
     return out;
   }
   function renderFailures(){
+    $("perfCleanup").textContent=cleanupResults.length?cleanupResults.slice(-12).map(x=>x.name+" · DOM delta "+x.domDelta+" · animation delta "+(x.animationDelta??"unknown")+" · visible theme overlays "+x.overlays).join("\n")+"\nChanges are observations; overlapping effects may change counts.":"No completed cleanup comparisons yet.";
+
     const health=healthSummary();
     $("perfHealthScore").textContent=(health.score==null?"Pending":health.score+" / 100")+" · "+health.measured+" measured checks · "+health.pending+" pending\nWarnings count as half credit; unknown dependencies are excluded.";
     $("perfAPIHealth").textContent=[validation?"Latest Skills response: "+validation.count+" rows"+(validation.stale?" · cached":""):"No Skills response inspected in this session",...(validation?.errors||[]).map(x=>"FAIL · "+x),...(validation?.warnings||[]).map(x=>"WARN · "+x),...requests.slice(-12).reverse().map(x=>x.path+" · "+x.outcome+" · "+(x.status||"—")+" · "+x.ms+" ms")].join("\n");
-    $("perfDependencies").textContent=["Browser / network: "+(navigator.onLine?"Online":"Offline"),"Render: "+(serverError?"Telemetry failed":server?"Responding":"Unknown"),"PsyNet / game connection: "+(server?.game_connected===true?"Connected":server?.game_connected===false?"Disconnected":"Unknown / busy"),"Stats cache: "+(server?.cache?.last_refresh_failed?"Refresh failed":server?.cache?.available?"Available":"Unknown"),"Cloudflare D1 / Epic: no independent probe; peak sync "+(server?.cache?.peak_status||"unknown")].join("\n");
+    $("perfDependencies").textContent=["Browser / network: "+(navigator.onLine?"Online":"Offline"),"Render: "+(serverError?"Telemetry failed":server?"Responding":"Unknown"),"PsyNet / game connection: "+(server?.game_connected===true?"Connected":server?.game_connected===false?"Disconnected":"Unknown / busy"),"Stats cache: "+(server?.cache?.last_refresh_failed?"Refresh failed":server?.cache?.available?"Available":"Unknown"),"Peak sync: "+(server?.cache?.peak_status||"unknown"),...Object.entries(server?.dependencies||{}).map(([key,v])=>key+" · "+(v.last_ok?"OK":"FAILED")+" · "+fmt(v.last_ms)+" ms · "+v.failures+"/"+v.count+" failures · "+v.at),"Bridge metrics include Worker/D1 round trips; cannot isolate D1 execution time."].join("\n");
     $("perfUIState").textContent=uiChecks.map(x=>x.level+" · "+x.key+" — "+x.detail).join("\n");
     $("perfResources").textContent=["Tracked operations: "+tasks.size,...[...tasks.values()].map(x=>x.name+" · "+ms(performance.now()-x.start)+" / "+ms(x.deadline)),...Array.from(listeners,([k,v])=>"Listener registrations "+k+": "+v+(v>1?" (inspect duplicates)":"")),"Scope: selected application operations and listener registrations only; not a browser-wide inventory."].join("\n");
     const recentIncident=incidents[incidents.length-1];
@@ -333,7 +364,7 @@ const rlPerf=(()=>{
   $("perfStopStress")?.addEventListener("click",()=>{stressToken++;});
   $("perfStress")?.addEventListener("click",async()=>{
     if(!debugTest||!enabled){stressResult={message:"Open Test website, then expand the lab."};render();return;}
-    if(stressActive||benchmarking||isolation)return;
+    if(stressActive||benchmarking||isolation||suiteBusy||replayingActions)return;
     stressActive=true;const token=++stressToken,startDOM=document.querySelectorAll("main *").length,results=[];
     const details=$("rankAnimationExamples")?.closest("details");if(details)details.open=true;
     try{for(let i=0;i<3;i++)for(const key of ["tier","down","leagueDown"]){
@@ -344,6 +375,78 @@ const rlPerf=(()=>{
     }}finally{stressActive=false;stressResult={completed:results.length,initialDOM:startDOM,finalDOM:document.querySelectorAll("main *").length,results};if(enabled)render();}
   });
   window.addEventListener("pagehide",()=>{if(debugTest&&enabled){try{sessionStorage.setItem("rlLastStartupReport",JSON.stringify(report()));}catch(_){}}});
+
+  function renderControlled(){
+    $("perfInjectResult").textContent=injectResult?JSON.stringify(injectResult,null,2):"No injected failure.";
+    $("perfFunctionalResult").textContent=suiteBusy?"Running functional suite…":suiteResult?JSON.stringify(suiteResult,null,2):"No suite results.";
+    $("perfReplayResult").textContent=(recording?"Recording":replayingActions?"Replaying":"Idle")+" · "+actions.length+" recorded actions\n"+actionResult;
+    $("perfRecord").textContent=recording?"Stop recording":"Record";
+  }
+  $("perfSafe")?.addEventListener("click",()=>{if(enabled)location.assign("/debug/test?safe=1");});
+  $("perfNormal")?.addEventListener("click",()=>{if(enabled)location.assign("/debug/test");});
+  $("perfInject")?.addEventListener("click",async()=>{
+    if(!testAllowed()||$("refresh").disabled){injectResult={message:"Open Test website, wait for startup, then expand lab."};render();return;}
+    const mode=$("perfInjectMode").value;injected=mode;suiteBusy=true;
+    try{const result=await loadStats(false);injectResult={mode,expectedFailure:!result.success,refreshReleased:!$("refresh").disabled,errorShown:$("error").children.length>0,status:result.status};}
+    finally{injected="";suiteBusy=false;if(enabled)render();}
+  });
+  $("perfRestore")?.addEventListener("click",async()=>{
+    if(!testAllowed()||$("refresh").disabled)return;
+    suiteBusy=true;try{const result=await loadStats(false);injectResult={...injectResult,recovery:result.success,refreshReleased:!$("refresh").disabled};if(result.success)for(const k of [...issues.keys()])if(k.startsWith("Simulation / "))resolveIssue(k);}finally{suiteBusy=false;if(enabled)render();}
+  });
+  $("perfFunctionalRun")?.addEventListener("click",async()=>{
+    if(!testAllowed()||$("refresh").disabled){suiteResult={message:"Open Test website and wait for startup."};render();return;}
+    suiteBusy=true;const token=++actionToken,results=[];
+    const add=(name,ok,detail="")=>results.push({name,result:ok?"PASS":"FAIL",detail});
+    const activeRun=()=>enabled&&token===actionToken&&!document.hidden;
+    const click=selector=>{const b=document.querySelector(selector);if(!b||b.disabled)return false;b.click();return true;};
+    try{
+      const chart=$("mmrPreview"),details=chart?.closest("details");if(details)details.open=true;
+      const rankDetails=$("rankAnimationExamples")?.closest("details");if(rankDetails)rankDetails.open=true;
+      const range=document.querySelector('[data-history-range][aria-pressed="true"]');
+      const alternate=range?.dataset.historyRange==="1"?"7":"1";
+      const selected='[data-history-range="'+alternate+'"]';
+      if(!activeRun())return;
+      add("Chart range selection",click(selected)&&document.querySelector(selected)?.getAttribute("aria-pressed")==="true");await wait(650);
+      if(!activeRun())return;
+      click("#historyZoomReset");await wait(600);click("#historyZoomIn");await wait(650);
+      if(!activeRun())return;
+      add("Graph zoom",!!$("historySvg")?.querySelector("*")&&!$("historyZoomReset")?.disabled,"Structural check; not pixel comparison");
+      const toggle=$("historyCompare"),before=toggle?.getAttribute("aria-pressed");add("Compare toggle",click("#historyCompare")&&toggle?.getAttribute("aria-pressed")!==before);if(toggle)toggle.click();
+      click("#historyZoomReset");await wait(600);if(range)range.click();
+      if(!activeRun())return;
+      add("Theme dialog opens",click("#themeToggle")&&$("themeModal")?.classList.contains("open"));closeThemeModal();add("Theme dialog closes",!$("themeModal")?.classList.contains("open"));
+      add("Rank preview starts",click('[data-rank-example="tier"]'));await wait(1900);
+      if(!activeRun())return;
+      add("Rank preview rendered",!!$("rankAnimationSample")?.querySelector(".mode-rank"));
+      add("Refresh control ready",!$("refresh").disabled);
+      add("Loader released",$("loadingScreen")?.classList.contains("loader-hidden"));
+    }finally{suiteBusy=false;suiteResult={completed:activeRun(),results};if(enabled)render();}
+  });
+  $("perfRecord")?.addEventListener("click",()=>{
+    if(!enabled||!debugTest||replayingActions)return;
+    recording=!recording;if(recording){actions=[];actionStart=performance.now();actionResult="Use chart or rank preview controls; maximum 60 actions.";}
+    else {actionResult="Recording stopped.";try{sessionStorage.setItem("rlReplayActions",JSON.stringify(actions));}catch(_){}}
+    render();
+  });
+  document.addEventListener("click",e=>{
+    if(!recording||!enabled||!debugTest||suiteBusy||replayingActions)return;
+    const selector=allowedAction(e.target.closest("button"));if(!selector)return;
+    actions.push({selector,at:Math.round(performance.now()-actionStart)});if(actions.length>=60){recording=false;try{sessionStorage.setItem("rlReplayActions",JSON.stringify(actions));}catch(_){}}
+  },true);
+  $("perfReplay")?.addEventListener("click",async()=>{
+    if(!testAllowed()||recording)return;
+    if(!actions.length){const old=readLocal("rlReplayActions");if(Array.isArray(old))actions=old.slice(0,60);}
+    if(!actions.length){actionResult="No recorded controls.";render();return;}
+    replayingActions=true;const token=++actionToken;let prev=0,done=0;
+    try{for(const a of actions){
+      await wait(Math.min(5000,Math.max(100,Number(a.at)-prev||100)));if(!enabled||token!==actionToken||document.hidden)break;prev=Number(a.at)||0;
+      let button;try{button=document.querySelector(a.selector);}catch(_){continue;}
+      if(allowedAction(button)!==a.selector||button.disabled)continue;
+      const details=button.closest("details");if(details)details.open=true;button.click();done++;
+    }}finally{replayingActions=false;actionResult=done+"/"+actions.length+" actions replayed. Delays capped at 5 s.";if(enabled)render();}
+  });
+  $("perfStopReplay")?.addEventListener("click",()=>{actionToken++;});
   function reset(){recent.length=0;records.clear();active.clear();timeline.length=traces.length=memory.length=serverHistory.length=0;last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
   function open(){
     if(enabled)return;baseline=loadBaseline();const saved=readLocal("rlIncidents");if(Array.isArray(saved)&&!incidents.length)incidents.push(...saved.slice(-8));if(debugTest){testing=true;$("perfWorkspace").textContent="Back to debug";$("perfDashboard").classList.add("perf-compact");}$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
@@ -353,7 +456,7 @@ const rlPerf=(()=>{
     }
     mountHUD();if(hud)hud.hidden=true;if(!document.hidden){raf=requestAnimationFrame(tick);refresh();}timer=setInterval(refresh,15000);render();
   }
-  function close(){if(hud)hud.hidden=true;hudRecent.length=0;hudWasFX=false;stressToken++;benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
+  function close(){actionToken++;recording=false;injected="";cleanupPending.clear();if(hud)hud.hidden=true;hudRecent.length=0;hudWasFX=false;stressToken++;benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
   document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;active.clear();if(document.hidden){if(hud)hud.hidden=true;if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refresh();}});
   $("perfOpen")?.addEventListener("click",()=>enabled?close():checkSession());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
   $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(report(),null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
@@ -373,13 +476,13 @@ const rlPerf=(()=>{
   });
   $("perfLogout")?.addEventListener("click",async()=>{try{const r=await fetch("/debug/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("Logout failed");close();reset();server=null;serverRTT=null;previousCPU=null;cpuPercent=null;}catch(_){$("perfStatus").textContent="Logout failed; retry.";}});
   if(debugEntry){showLogin("Checking owner session…");checkSession();}else if(debugTest){open();event("Startup","Full intro test");}
-  return{begin,cost,wrap,fault,validateSkills,networkResult,taskStart,taskEnd,trackedTimeout,cancelTracked,listen,isolated:key=>enabled&&isolation===key};
+  return{begin,cost,wrap,fault,validateSkills,networkResult,taskStart,taskEnd,trackedTimeout,cancelTracked,listen,skillsFetch,simulationMode,isolated:key=>enabled&&isolation===key};
 })();
 
 window.rlBoot?.mark?.("Application initialized");
 const DASH = "\u2014";
 const LOADER_MS = 2800; /* keep in sync with the 2.8s loader animations in the CSS (cake / Sharingan loaders) */
-const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const reduceMotion = document.documentElement.classList.contains("debug-safe") || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 const rankNames = [
   "Unranked",
   "Bronze I","Bronze II","Bronze III",
@@ -1527,7 +1630,7 @@ function renderSkills(skills,data) {
 window.rlBoot?.mark?.("Theme loader initialization");
 const katana=(function() {
   const none={active:false,introDone:Promise.resolve(),finish(cb){if(cb)cb();return Promise.resolve();}};
-  if(document.documentElement.classList.contains("debug-entry")||currentTheme()!=="bw") return none;
+  if(document.documentElement.classList.contains("debug-safe")||document.documentElement.classList.contains("debug-entry")||currentTheme()!=="bw") return none;
   const $=id=>document.getElementById(id);
   const loader=$("loadingScreen"),wrap=$("kWrap");
   if(!loader||!wrap) return none;
@@ -1831,7 +1934,7 @@ const katana=(function() {
 /* Naruto loader: eyelids open, tomoe awaken, then the Mangekyou folds space. */
 const kamuiLoader=(function(){
   const none={active:false,introDone:Promise.resolve(),finish:async()=>{}};
-  if(document.documentElement.classList.contains("debug-entry")||currentTheme()!=="naruto")return none;
+  if(document.documentElement.classList.contains("debug-safe")||document.documentElement.classList.contains("debug-entry")||currentTheme()!=="naruto")return none;
   const loader=document.getElementById("loadingScreen"),variant=loader&&loader.querySelector(".v-naruto");
   if(!variant)return none;
   const ns="http://www.w3.org/2000/svg";
@@ -1978,7 +2081,7 @@ const kamuiLoader=(function(){
 
 /* Let the blade reveal and initial statistics load concurrently. */
 const loaderFinished=new Promise(resolve=>{
-  if(document.documentElement.classList.contains("debug-entry")){resolve();return;}
+  if(document.documentElement.classList.contains("debug-entry")||document.documentElement.classList.contains("debug-safe")){resolve();return;}
   if(katana.active) { katana.introDone.then(resolve); return; }
   if(kamuiLoader.active) { kamuiLoader.introDone.then(resolve); return; }
   const clock=document.getElementById("loaderClock");
@@ -2045,29 +2148,29 @@ async function loadStats(initial=false) {
   status.textContent="Fetching player statistics...";
   error.replaceChildren();
 
-  let success=false,stale=false;
+  let success=false,stale=false;const simulation=rlPerf.simulationMode();const diagnosticPath=simulation?"Simulation / "+simulation:"/get-skills";
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),35000);
   const apiStarted=performance.now();const diagnosticTask=rlPerf.taskStart("Skills request",37000);let diagnosticStatus=0;window.rlBoot?.mark?.("Skills request started");
   try {
-    const response=await fetch("/get-skills",{cache:"no-store",signal:controller.signal});diagnosticStatus=response.status;
+    const response=await rlPerf.skillsFetch(controller.signal);diagnosticStatus=response.status;
     if(!response.ok) {
       let message="API returned HTTP "+response.status;
       try { const body=await response.json(); if(body.error) message=body.error; } catch (_) {}
       throw new Error(message);
     }
     const data=await response.json();
-    rlPerf.validateSkills(data);
+    if(!simulation)rlPerf.validateSkills(data);
     if(!Array.isArray(data.Skills)) throw new Error("The API response did not contain a Skills list.");
     window.rlBoot?.mark?.("Skills decoded");renderSkills(data.Skills,data);window.rlBoot?.mark?.("Stats rendered");
-    success=true;rlPerf.networkResult("/get-skills",diagnosticStatus,"OK",performance.now()-apiStarted);
+    success=true;rlPerf.networkResult(diagnosticPath,diagnosticStatus,"OK",performance.now()-apiStarted);
     stale=Boolean(data.StatsStale);
     const fetched=new Date(data.StatsFetchedAt||Date.now());
     const time=Number.isNaN(fetched.getTime())?"unknown":fetched.toLocaleTimeString();
     status.textContent=(data.StatsStale?"Cached statistics (live update unavailable)":"Updated")+" "+time+" \u00b7 "+data.Skills.length+" playlists loaded";
   } catch(err) {
-    rlPerf.networkResult("/get-skills",diagnosticStatus,err.name==="AbortError"?"Timeout":diagnosticStatus>=400?"HTTP failure":"Response or render failure",performance.now()-apiStarted);
-    rlPerf.fault("Skills API failure",err);
+    rlPerf.networkResult(diagnosticPath,diagnosticStatus,err.name==="AbortError"?"Timeout":diagnosticStatus>=400?"HTTP failure":"Response or render failure",performance.now()-apiStarted);
+    if(!simulation)rlPerf.fault("Skills API failure",err);
     error.appendChild(createElement("div","error","Could not load statistics: "+(err.name==="AbortError"?"Request timed out.":err.message)));
     status.textContent="Statistics unavailable. Try refreshing.";
   } finally {
@@ -2076,6 +2179,7 @@ async function loadStats(initial=false) {
     button.disabled=false;
     if(initial) {try{await finishInitialLoading(success,stale);}catch(_){window.rlBoot?.recover("Loading animation failed");}}
   }
+  return {success,status:diagnosticStatus,simulation};
 }
 
 async function loadProfile() {
@@ -2294,7 +2398,7 @@ if(!document.documentElement.classList.contains("debug-entry")){loadProfile();lo
   function label(x,y,t,anchor="start"){const n=node("text",{x,y,fill:"var(--muted)","font-size":"11","text-anchor":anchor});n.textContent=t;return n;}
   let replayFrame=0,replayStart=0,replayDuration=1800,replaying=false,pausedAt=0,animationClip=null,miniStart=0,playbackProgress=0,lastReplayTime=0,clipRect=null,miniProgressEl=null,miniLineEl=null,miniDotsEl=null,animatedCounter=0,selectionFrame=0;
   const replayStatus=document.getElementById("historyReplayStatus"),playPause=document.getElementById("historyPlayPause"),speedControl=document.getElementById("historySpeed");
-  const motionReduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+  const motionReduced=document.documentElement.classList.contains("debug-safe")?{matches:true}:window.matchMedia("(prefers-reduced-motion: reduce)");
 
 
   const playGlyph=[[7,5,12.5,8.5,12.5,15.5,7,19],[12.5,8.5,18,12,18,12,12.5,15.5]];
