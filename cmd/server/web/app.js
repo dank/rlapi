@@ -1583,6 +1583,11 @@ loadStats(true);
   document.getElementById("historyReplay").addEventListener("click",replay);
   playPause.addEventListener("click",()=>{if(replaying){cancelAnimationFrame(replayFrame);pausedAt=Math.max(0,performance.now()-replayStart);replaying=false;setPlayState(false);replayStatus.textContent="Paused";}else if(pausedAt){pausedAt=0;replay();}else replay();});
   speedControl.addEventListener("change",()=>{if(replaying)replay();});
+  const speedToggle=document.getElementById("historySpeedToggle"),speedOptions=document.getElementById("historySpeedOptions");
+  speedToggle.addEventListener("click",()=>{const expanded=speedToggle.getAttribute("aria-expanded")==="true";speedToggle.setAttribute("aria-expanded",String(!expanded));speedToggle.classList.toggle("expanded",!expanded);});
+  speedOptions.querySelectorAll("[data-speed]").forEach(btn=>btn.addEventListener("click",()=>{speedControl.value=btn.dataset.speed;speedToggle.firstChild.textContent=btn.textContent+" ";speedOptions.querySelectorAll("[data-speed]").forEach(b=>{const on=b===btn;b.classList.toggle("selected",on);b.setAttribute("aria-pressed",String(on));});speedControl.dispatchEvent(new Event("change",{bubbles:true}));speedToggle.setAttribute("aria-expanded","false");speedToggle.classList.remove("expanded");}));
+  document.addEventListener("pointerdown",e=>{if(!e.target.closest(".history-speed-control")){speedToggle.setAttribute("aria-expanded","false");speedToggle.classList.remove("expanded");}});
+
   function makePoints(){
     const now=range==="custom"&&customWindow?customWindow.end:Date.now(),span=range==="custom"&&customWindow?Math.max(1/1440,(customWindow.end-customWindow.start)/day):range==="all"?60:Number(range),count=range==="1"?12:range==="7"?20:range==="30"?36:48;
     return seriesFor(mode,span,count,now).slice(-Math.max(3,Math.ceil(count/zoom)));
