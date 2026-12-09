@@ -1686,7 +1686,7 @@ loadStats(true);
     coords=points.map((p,i)=>({x:x(i),y:y(p.v)}));
     const path=coords.map((p,i)=>(i?"L":"M")+p.x+" "+p.y).join(" ");
     node("path",{"data-history-animated":"",d:path+" L"+x(points.length-1)+" "+b+" L"+l+" "+b+" Z",fill:"url(#historyArea)"});
-    if(colors&&!compare){
+    if(colors&&!compare&&!zoomAnim){
       for(let i=1;i<coords.length;i++){
         const a=coords[i-1],c=coords[i],delta=vals[i]-vals[i-1];
         const main="var(--history-line)";
@@ -1752,7 +1752,7 @@ loadStats(true);
   const resetZoom=document.getElementById("historyResetZoom");
   let zoomFrame=0,dragFrame=0,zoomTransition=null,zoomAnim=null;
   let lastZoomPaint=0;function renderViewport(){draw();updateNavigator();}
-  function setZoom(z,focus){const center=focus===undefined?(viewStart*(1-1/zoom)+1/(2*zoom)):focus,targetZoom=Math.max(1,Math.min(64,z));if(Math.abs(targetZoom-zoom)<.001)return;const targetStart=targetZoom===1?0:Math.max(0,Math.min(1,(center-1/(2*targetZoom))/(1-1/targetZoom)));cancelAnimationFrame(zoomFrame);zoomAnim=null;cancelAnimationFrame(dragFrame);if(zoomTransition){zoomTransition.remove();zoomTransition=null;}if(motionReduced.matches){zoom=targetZoom;viewStart=targetStart;resetZoom.hidden=zoom===1;renderViewport();return;}const fromZoom=zoom,fromStart=viewStart,duration=440;zoomAnim={started:performance.now(),elapsed:0,tick(now){zoomAnim.elapsed=Math.min(duration,now-zoomAnim.started);const p=zoomAnim.elapsed/duration,e=p*p*(3-2*p);zoom=fromZoom+(targetZoom-fromZoom)*e;viewStart=fromStart+(targetStart-fromStart)*e;resetZoom.hidden=zoom===1;const zoomWindow=document.getElementById("historyMiniWindow");if(zoomWindow){zoomWindow.style.left=(viewStart*(100-100/zoom))+"%";zoomWindow.style.width=(100/zoom)+"%";}if(now-lastZoomPaint>=24||p>=1){renderViewport();lastZoomPaint=now;}if(p<1)zoomFrame=requestAnimationFrame(zoomAnim.tick);else{zoom=targetZoom;viewStart=targetStart;zoomAnim=null;}}};zoomFrame=requestAnimationFrame(zoomAnim.tick);}
+  function setZoom(z,focus){const center=focus===undefined?(viewStart*(1-1/zoom)+1/(2*zoom)):focus,targetZoom=Math.max(1,Math.min(64,z));if(Math.abs(targetZoom-zoom)<.001)return;const targetStart=targetZoom===1?0:Math.max(0,Math.min(1,(center-1/(2*targetZoom))/(1-1/targetZoom)));cancelAnimationFrame(zoomFrame);zoomAnim=null;cancelAnimationFrame(dragFrame);if(zoomTransition){zoomTransition.remove();zoomTransition=null;}if(motionReduced.matches){zoom=targetZoom;viewStart=targetStart;resetZoom.hidden=zoom===1;renderViewport();return;}const fromZoom=zoom,fromStart=viewStart,duration=440;zoomAnim={started:performance.now(),elapsed:0,tick(now){zoomAnim.elapsed=Math.min(duration,now-zoomAnim.started);const p=zoomAnim.elapsed/duration,e=p*p*(3-2*p);zoom=fromZoom+(targetZoom-fromZoom)*e;viewStart=fromStart+(targetStart-fromStart)*e;resetZoom.hidden=zoom===1;const zoomWindow=document.getElementById("historyMiniWindow");if(zoomWindow){zoomWindow.style.left=(viewStart*(100-100/zoom))+"%";zoomWindow.style.width=(100/zoom)+"%";}if(now-lastZoomPaint>=24||p>=1){renderViewport();lastZoomPaint=now;}if(p<1)zoomFrame=requestAnimationFrame(zoomAnim.tick);else{zoom=targetZoom;viewStart=targetStart;zoomAnim=null;renderViewport();}}};zoomFrame=requestAnimationFrame(zoomAnim.tick);}
   resetZoom.addEventListener("click",()=>setZoom(1));
   svg.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();setZoom(zoom*(e.deltaY<0?1.25:.8));},{passive:false});
   let pinch=0,pinchZoom=1;
