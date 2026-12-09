@@ -770,10 +770,10 @@ function animateRankCard(card,previous,current,oldTier,newTier){
   if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate)return;
   const mmr=card.querySelector(".mode-mmr"),emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),rank=card.querySelector(".mode-rank"),division=card.querySelector(".mode-division");
   const kind=rankTransitionKind(oldTier,newTier),changed=kind!=="mmr"&&badge&&emblem;
-  const duration=kind==="ssl"?1700:kind==="league"?1050:kind==="league-down"?1800:kind==="down"?720:kind==="tier"?680:480;
+  const duration=kind==="ssl"?1700:kind==="league"?1050:kind==="league-down"?1800:kind==="down"?1050:kind==="tier"?680:480;
   if(mmr&&Number.isFinite(previous)&&Number.isFinite(current)&&previous!==current){
     const text=mmr.firstChild,started=performance.now();text.nodeValue=previous.toLocaleString()+" ";
-    function step(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-started)/duration)),q=kind==="league-down"?Math.max(0,Math.min(1,(p-.30)/.48)):p,e=q*q*(3-2*q);text.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)requestAnimationFrame(step);}
+    function step(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-started)/duration)),q=kind==="league-down"?Math.max(0,Math.min(1,(p-.30)/.48)):kind==="down"?Math.max(0,Math.min(1,(p-.29)/.43)):p,e=q*q*(3-2*q);text.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)requestAnimationFrame(step);}
     requestAnimationFrame(step);
   }
   if(!changed)return;
@@ -782,13 +782,13 @@ function animateRankCard(card,previous,current,oldTier,newTier){
   const label=createElement("div","rank-transition-label rank-transition-"+kind,kind==="ssl"?"SUPERSONIC LEGEND":kind==="league"?"LEAGUE PROMOTION":kind==="tier"?"RANK UP":kind==="league-down"?"LEAGUE DEMOTION":"RANK DOWN");
   label.setAttribute("aria-hidden","true");card.appendChild(label);
   const ease="cubic-bezier(.2,.75,.2,1)";
-  const oldFrames=kind==="ssl"?[{opacity:1,transform:"scale(1)"},{opacity:1,transform:"scale(.72) rotate(-16deg)",offset:.23},{opacity:0,transform:"scale(.12) rotate(-60deg)",offset:.43},{opacity:0,transform:"scale(.12)"}]:kind==="league"?[{opacity:1,transform:"scale(1)"},{opacity:.8,transform:"scale(.75) rotate(-12deg)",offset:.24},{opacity:0,transform:"scale(.35) rotate(-25deg)",offset:.46},{opacity:0,transform:"scale(.35)"}]:kind==="tier"?[{opacity:1,transform:"translateY(0)"},{opacity:0,transform:"translateY(-26%) scale(.85)",offset:.48},{opacity:0,transform:"translateY(-30%)"}]:kind==="league-down"?[{opacity:1},{opacity:1,offset:.18},{opacity:0,offset:.22},{opacity:0}]:[{opacity:1,transform:"scale(1)"},{opacity:.85,transform:"scale(.97) translateY(2px)",offset:.25},{opacity:0,transform:"scale(.88) translateY(4px)",offset:.48},{opacity:0}];
-  const newFrames=kind==="ssl"?[{opacity:0,transform:"scale(.15)",filter:"brightness(3)"},{opacity:0,transform:"scale(.15)",offset:.32},{opacity:1,transform:"scale(1.35)",filter:"brightness(1.9)",offset:.58},{opacity:1,transform:"scale(.97)",filter:"brightness(1.15)",offset:.82},{opacity:1,transform:"scale(1)",filter:"brightness(1)"}]:kind==="league"?[{opacity:0,transform:"scale(.55) rotate(15deg)"},{opacity:0,transform:"scale(.55)",offset:.32},{opacity:1,transform:"scale(1.18)",offset:.67},{opacity:1,transform:"scale(1) rotate(0)"}]:kind==="tier"?[{opacity:0,transform:"translateY(25%) scale(.85)"},{opacity:0,transform:"translateY(25%)",offset:.28},{opacity:1,transform:"translateY(-5%) scale(1.06)",offset:.75},{opacity:1,transform:"translateY(0) scale(1)"}]:kind==="league-down"?[{opacity:0},{opacity:0,offset:.83},{opacity:1,offset:.92},{opacity:1}]:[{opacity:0,transform:"scale(.93) translateY(-3px)"},{opacity:0,offset:.28},{opacity:1,transform:"scale(1.02)",offset:.76},{opacity:1,transform:"scale(1)"}];
+  const oldFrames=kind==="ssl"?[{opacity:1,transform:"scale(1)"},{opacity:1,transform:"scale(.72) rotate(-16deg)",offset:.23},{opacity:0,transform:"scale(.12) rotate(-60deg)",offset:.43},{opacity:0,transform:"scale(.12)"}]:kind==="league"?[{opacity:1,transform:"scale(1)"},{opacity:.8,transform:"scale(.75) rotate(-12deg)",offset:.24},{opacity:0,transform:"scale(.35) rotate(-25deg)",offset:.46},{opacity:0,transform:"scale(.35)"}]:kind==="tier"?[{opacity:1,transform:"translateY(0)"},{opacity:0,transform:"translateY(-26%) scale(.85)",offset:.48},{opacity:0,transform:"translateY(-30%)"}]:kind==="league-down"?[{opacity:1},{opacity:1,offset:.18},{opacity:0,offset:.22},{opacity:0}]:[{opacity:1},{opacity:0,offset:.09},{opacity:0}];
+  const newFrames=kind==="ssl"?[{opacity:0,transform:"scale(.15)",filter:"brightness(3)"},{opacity:0,transform:"scale(.15)",offset:.32},{opacity:1,transform:"scale(1.35)",filter:"brightness(1.9)",offset:.58},{opacity:1,transform:"scale(.97)",filter:"brightness(1.15)",offset:.82},{opacity:1,transform:"scale(1)",filter:"brightness(1)"}]:kind==="league"?[{opacity:0,transform:"scale(.55) rotate(15deg)"},{opacity:0,transform:"scale(.55)",offset:.32},{opacity:1,transform:"scale(1.18)",offset:.67},{opacity:1,transform:"scale(1) rotate(0)"}]:kind==="tier"?[{opacity:0,transform:"translateY(25%) scale(.85)"},{opacity:0,transform:"translateY(25%)",offset:.28},{opacity:1,transform:"translateY(-5%) scale(1.06)",offset:.75},{opacity:1,transform:"translateY(0) scale(1)"}]:kind==="league-down"?[{opacity:0},{opacity:0,offset:.83},{opacity:1,offset:.92},{opacity:1}]:[{opacity:0},{opacity:0,offset:.90},{opacity:1,offset:.97},{opacity:1}];
   const opts={duration,easing:ease,fill:"both"};
-  const badgeOpts=kind==="league-down"?{...opts,easing:"linear"}:opts;
+  const badgeOpts=kind==="league-down"||kind==="down"?{...opts,easing:"linear"}:opts;
   old.animate(oldFrames,badgeOpts);const incoming=badge.animate(newFrames,badgeOpts);
   if(rank)rank.animate(kind==="league-down"?[{opacity:0,transform:"none"},{opacity:0,offset:.5},{opacity:1,transform:"translateX(-3px) skewX(5deg)",offset:.6},{opacity:1,transform:"translateX(2px)",offset:.7},{opacity:1,transform:"none",offset:.82},{opacity:1}]:[{opacity:0,transform:"translateY(4px)"},{opacity:0,offset:.28},{opacity:1,transform:"translateY(0)"}],badgeOpts);
-  if(division)division.animate([{opacity:0},{opacity:0,offset:kind==="league-down"?.55:.28},{opacity:1}],badgeOpts);
+  if(division)division.animate([{opacity:0},{opacity:0,offset:kind==="league-down"?.55:kind==="down"?.48:.28},{opacity:1}],badgeOpts);
   label.animate([{opacity:0,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)",offset:.22},{opacity:1,offset:.76},{opacity:0}],{duration:duration+650,fill:"both"});
   if(kind==="league"){
     const ring=createElement("span","rank-transition-ring");emblem.appendChild(ring);
@@ -799,6 +799,34 @@ function animateRankCard(card,previous,current,oldTier,newTier){
     const halo=createElement("span","rank-ssl-halo");emblem.appendChild(halo);
     halo.animate([{opacity:0,transform:"scale(.3) rotate(0deg)"},{opacity:1,transform:"scale(.8) rotate(45deg)",offset:.4},{opacity:.85,transform:"scale(1.8) rotate(95deg)",offset:.67},{opacity:0,transform:"scale(2.2) rotate(150deg)"}],opts).finished.then(()=>halo.remove(),()=>halo.remove());
     for(let i=0;i<12;i++){const ray=createElement("span","rank-ssl-ray");ray.style.setProperty("--angle",i*30+"deg");emblem.appendChild(ray);ray.animate([{opacity:0,transform:"rotate("+i*30+"deg) translateY(-8px) scale(.3)"},{opacity:0,offset:.35},{opacity:1,transform:"rotate("+i*30+"deg) translateY(-34px) scale(1)",offset:.59},{opacity:0,transform:"rotate("+i*30+"deg) translateY(-65px) scale(.25)"}],opts).finished.then(()=>ray.remove(),()=>ray.remove());}
+  }else if(kind==="down"){
+    // Three complementary, irregular polygons tile the complete badge.
+    // Both rank images share the same fragment geometry throughout the swap.
+    const pieces=[
+      {clip:"polygon(0 0, 100% 0, 100% 34%, 68% 41%, 43% 25%, 0 46%)",dx:1,dy:-9,angle:-5},
+      {clip:"polygon(0 46%, 43% 25%, 68% 41%, 100% 34%, 100% 69%, 59% 60%, 31% 77%, 0 68%)",dx:-10,dy:1,angle:3},
+      {clip:"polygon(0 68%, 31% 77%, 59% 60%, 100% 69%, 100% 100%, 0 100%)",dx:8,dy:8,angle:5}
+    ];
+    const options={duration,easing:"linear",fill:"both"};
+    const activeAnimations=[];
+    pieces.forEach((part,i)=>{
+      const layer=createElement("span","rank-fragment");
+      layer.setAttribute("aria-hidden","true");emblem.appendChild(layer);
+      layer.style.clipPath=part.clip;
+      const from=rankBadgeImage(oldTier,"rank-fragment-image"),to=rankBadgeImage(newTier,"rank-fragment-image");
+      for(const image of [from,to]){image.loading="eager";image.alt="";layer.appendChild(image);}
+      const expanded="translate("+part.dx+"px,"+part.dy+"px) rotate("+part.angle+"deg)",relaxed="translate("+(part.dx*.85)+"px,"+(part.dy*.85)+"px) rotate("+(part.angle*.65)+"deg)",swap=.34+i*.055;
+      const move=layer.animate([
+        {transform:"none",opacity:0,offset:0},{transform:"none",opacity:1,offset:.07},
+        {transform:expanded,opacity:1,offset:.29},{transform:relaxed,opacity:1,offset:.60},
+        {transform:"translate("+(-part.dx*.07)+"px,"+(-part.dy*.07)+"px)",opacity:1,offset:.83},
+        {transform:"none",opacity:1,offset:.90},{transform:"none",opacity:0,offset:.97},{opacity:0,offset:1}
+      ],options);activeAnimations.push(move);
+      activeAnimations.push(from.animate([{opacity:1,offset:0},{opacity:1,offset:swap-.045},{opacity:0,offset:swap+.095},{opacity:0,offset:1}],options));
+      activeAnimations.push(to.animate([{opacity:0,offset:0},{opacity:0,offset:swap-.045},{opacity:1,offset:swap+.095},{opacity:1,offset:1}],options));
+      move.finished.then(()=>layer.remove(),()=>layer.remove());
+    });
+    incoming.finished.then(()=>activeAnimations.forEach(a=>a.cancel()),()=>activeAnimations.forEach(a=>a.cancel()));
   }else if(kind==="league-down"){
     // Spatial erasure: an actual SVG mask removes portions of the old emblem.
     // Irregular violet voids expand through space, then contract to expose the new emblem.
@@ -1608,9 +1636,13 @@ initSocials();
   const mock=(tier,mmr)=>({Playlist:11,Tier:tier,Division:0,MMR:(mmr-100)/20,MatchesPlayed:120,WinStreak:3});
   function render(tier,mmr){const card=makeModeCard(mock(tier,mmr),0,null,0,"");card.classList.add("no-enter");card.querySelector(".mode-peak")?.remove();host.replaceChildren(card);return card;}
   const examples={league:[18,19,1420,1445],tier:[19,20,1560,1585],down:[20,19,1585,1555],leagueDown:[22,21,1870,1845],ssl:[21,22,1860,1885]};
+  const chooser=document.getElementById("rankDemotionChoice"),playChoice=document.getElementById("rankDemotionPlay");
+  for(let oldTier=2;oldTier<=22;oldTier++){const newTier=oldTier-1,option=document.createElement("option");option.value=String(oldTier);option.textContent=rankNames[oldTier]+" → "+rankNames[newTier];chooser?.appendChild(option);}if(chooser)chooser.value="20";
   render(18,1420);
   let previewTimer=0;
-  buttons.addEventListener("click",e=>{const button=e.target.closest("[data-rank-example]");if(!button||!buttons.contains(button))return;const [oldTier,newTier,oldMMR,newMMR]=examples[button.dataset.rankExample];clearTimeout(previewTimer);render(oldTier,oldMMR);previewTimer=setTimeout(()=>{const card=render(newTier,newMMR);animateRankCard(card,oldMMR,newMMR,oldTier,newTier);},350);});
+  function playExample([oldTier,newTier,oldMMR,newMMR]){clearTimeout(previewTimer);render(oldTier,oldMMR);previewTimer=setTimeout(()=>{const card=render(newTier,newMMR);animateRankCard(card,oldMMR,newMMR,oldTier,newTier);},350);}
+  buttons.addEventListener("click",e=>{const button=e.target.closest("[data-rank-example]");if(!button||!buttons.contains(button))return;const example=examples[button.dataset.rankExample];if(example)playExample(example);});
+  playChoice?.addEventListener("click",()=>{const oldTier=Number(chooser?.value);if(!Number.isInteger(oldTier)||oldTier<2||oldTier>22)return;const thresholds=[0,0,155,215,275,335,395,455,515,575,635,695,755,815,875,935,995,1075,1195,1435,1575,1700,1875];const oldMMR=thresholds[oldTier]+5;playExample([oldTier,oldTier-1,oldMMR,oldMMR-12]);});
 })();
 
 loadProfile();
