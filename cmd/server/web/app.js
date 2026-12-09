@@ -1565,7 +1565,7 @@ loadStats(true);
   const demoRanks={10:[[1150,"GC I"],[1250,"GC II"],[1350,"GC III"]],11:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]],13:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]]};
   const compareColors={10:"#72b8f5",11:"#eebc62",13:"#a996fa"};
   const names={10:"1v1",11:"2v2",13:"3v3"};
-  function seriesFor(m,span,count,now){return offsets.slice(-count).map((v,i)=>({t:now-span*day+(i/(count-1))*span*day,v:base[m]+v+(m===10?Math.round(Math.sin(i*1.3)*17):m===13?Math.round(Math.cos(i*.8)*20):0)}));}
+  function seriesFor(m,span,count,now){return Array.from({length:count},(_,i)=>{const trend=170*Math.sin(i/Math.max(12,count/9)+m)+95*Math.sin(i/Math.max(5,count/33)+m*.6);const noise=22*Math.sin(i*1.73+m)+14*Math.cos(i*2.91+m*.4);const drift=135*i/Math.max(1,count-1);return {t:now-span*day+(i/Math.max(1,count-1))*span*day,v:Math.round(base[m]+trend+noise+drift)};});}
   function extraStats(){
     const now=Date.now(),today=seriesFor(mode,1,12,now),week=seriesFor(mode,7,20,now),session=today.slice(-5),vals=points.map(p=>p.v),changes=vals.slice(1).map((v,i)=>v-vals[i]);
     const data={historyToday:signed(today.at(-1).v-today[0].v),historyWeek:signed(week.at(-1).v-week[0].v),historySession:signed(session.at(-1).v-session[0].v),historyGain:signed(Math.max(0,...changes)),historyLoss:signed(Math.min(0,...changes)),historyLow:Math.min(...vals)};
@@ -1595,7 +1595,7 @@ loadStats(true);
   document.addEventListener("pointerdown",e=>{if(!e.target.closest(".history-speed-control")){speedToggle.setAttribute("aria-expanded","false");speedToggle.classList.remove("expanded");}});
 
   function makePoints(){
-    const now=range==="custom"&&customWindow?customWindow.end:Date.now(),span=range==="custom"&&customWindow?Math.max(1/1440,(customWindow.end-customWindow.start)/day):range==="all"?60:Number(range),count=range==="1"?12:range==="7"?20:range==="30"?36:48;
+    const now=range==="custom"&&customWindow?customWindow.end:Date.now(),span=range==="custom"&&customWindow?Math.max(1/1440,(customWindow.end-customWindow.start)/day):range==="all"?60:Number(range),count=range==="1"?24:range==="7"?140:range==="30"?480:range==="all"?1800:Math.min(1800,Math.max(24,Math.round(span*16)));
     return seriesFor(mode,span,count,now).slice(-Math.max(3,Math.ceil(count/zoom)));
   }
   function show(i,hover=false,fromReplay=false){
@@ -1629,7 +1629,7 @@ loadStats(true);
     document.getElementById("historyPeak").textContent=Math.max(...vals);
     segmentLines=[];svg.replaceChildren();svg.setAttribute("viewBox","0 0 "+width+" "+height);
     const l=44,r=13,t=13,b=height-29;
-    const span=range==="custom"&&customWindow?Math.max(1/1440,(customWindow.end-customWindow.start)/day):range==="all"?60:Number(range),count=range==="1"?12:range==="7"?20:range==="30"?36:48,now=points.at(-1).t;
+    const span=range==="custom"&&customWindow?Math.max(1/1440,(customWindow.end-customWindow.start)/day):range==="all"?60:Number(range),count=range==="1"?24:range==="7"?140:range==="30"?480:range==="all"?1800:Math.min(1800,Math.max(24,Math.round(span*16))),now=points.at(-1).t;
     const others=compare?[10,11,13].filter(m=>m!==mode).map(m=>({m,points:seriesFor(m,span,count,now).slice(-points.length)})):[];
     comparisonSeries=others;comparisonMarkers=[];
     const allVals=vals.concat(others.flatMap(s=>s.points.map(p=>p.v)));
@@ -1687,7 +1687,7 @@ loadStats(true);
     if(colors&&!compare){
       for(let i=1;i<coords.length;i++){
         const a=coords[i-1],c=coords[i],delta=vals[i]-vals[i-1];
-        const main=delta>0?"#2acb85":delta<0?"#f05c70":"var(--history-line)";
+        const main="var(--history-line)";
         const lineSeg=node("line",{"data-history-animated":"",x1:a.x,y1:a.y,x2:c.x,y2:c.y,stroke:main,"stroke-width":"3.5","stroke-linecap":"round","class":"history-mmr-segment"});
         segmentLines.push({index:i,line:lineSeg});
       }

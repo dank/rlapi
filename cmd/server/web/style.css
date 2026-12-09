@@ -750,3 +750,6 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 #historyPlayPause.is-playing{background:color-mix(in srgb,var(--history-line) 24%,var(--panel))}
 #historyMiniDots circle{pointer-events:none}
 @media(prefers-reduced-motion:reduce){#historyPlayPause,#historyPlayPause svg{transition:none!important}}
+
+/* Single theme-driven history line (no gain/loss coloring). */
+.history-mmr-segment{stroke:var(--history-line);filter:none;stroke-width:3}
