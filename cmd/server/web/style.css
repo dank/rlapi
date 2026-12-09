@@ -755,3 +755,9 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .history-mmr-segment{stroke:var(--history-line);filter:none;stroke-width:3}
 
 .history-navigator-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:9px 0}.history-navigator-controls button{min-width:38px;min-height:38px;padding:5px 11px;border:1px solid var(--border);border-radius:9px;background:var(--panel2);color:var(--text)}.history-navigator-controls button:disabled{opacity:.35}.history-navigator-controls strong{font-size:12px}.history-navigator-controls #historyNavDates{margin-left:auto;font-size:11px;color:var(--muted)}#historyMiniWindow{position:absolute;top:0;bottom:0;height:100%;box-sizing:border-box;background:color-mix(in srgb,var(--history-line) 12%,transparent);border:1px solid var(--history-line);pointer-events:none!important;transition:left .1s ease,width .2s ease}.history-minimap{cursor:grab;touch-action:pan-y}.history-minimap:active{cursor:grabbing}@media(max-width:520px){.history-navigator-controls #historyNavDates{width:100%;margin-left:0}}
+
+/* Navigator motion: synchronized zoom and immediate pointer tracking. */
+#historyMiniWindow{transition:none!important;will-change:left,width}
+.history-minimap.is-dragging #historyMiniWindow{transition:none!important}
+.history-minimap svg{transition:none!important}
+@media(prefers-reduced-motion:reduce){#historyMiniWindow{transition:none!important}}
