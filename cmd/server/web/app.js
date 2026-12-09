@@ -770,7 +770,7 @@ function animateRankCard(card,previous,current,oldTier,newTier){
   if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate)return;
   const mmr=card.querySelector(".mode-mmr"),emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),rank=card.querySelector(".mode-rank"),division=card.querySelector(".mode-division");
   const kind=rankTransitionKind(oldTier,newTier),changed=kind!=="mmr"&&badge&&emblem;
-  const duration=kind==="ssl"?1700:kind==="league"?1050:kind==="league-down"?1800:kind==="down"?1050:kind==="tier"?680:480;
+  const duration=kind==="ssl"?2150:kind==="league"?1050:kind==="league-down"?1800:kind==="down"?1050:kind==="tier"?680:480;
   if(mmr&&Number.isFinite(previous)&&Number.isFinite(current)&&previous!==current){
     const text=mmr.firstChild,started=performance.now();text.nodeValue=previous.toLocaleString()+" ";
     function step(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-started)/duration)),q=kind==="league-down"?Math.max(0,Math.min(1,(p-.30)/.48)):kind==="down"?Math.max(0,Math.min(1,(p-.29)/.43)):p,e=q*q*(3-2*q);text.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)requestAnimationFrame(step);}
@@ -783,9 +783,9 @@ function animateRankCard(card,previous,current,oldTier,newTier){
   label.setAttribute("aria-hidden","true");card.appendChild(label);
   const ease="cubic-bezier(.2,.75,.2,1)";
   const oldFrames=kind==="ssl"?[{opacity:1,transform:"scale(1)"},{opacity:1,transform:"scale(.72) rotate(-16deg)",offset:.23},{opacity:0,transform:"scale(.12) rotate(-60deg)",offset:.43},{opacity:0,transform:"scale(.12)"}]:kind==="league"?[{opacity:1,transform:"scale(1)"},{opacity:.8,transform:"scale(.75) rotate(-12deg)",offset:.24},{opacity:0,transform:"scale(.35) rotate(-25deg)",offset:.46},{opacity:0,transform:"scale(.35)"}]:kind==="tier"?[{opacity:1,transform:"translateY(0)"},{opacity:0,transform:"translateY(-26%) scale(.85)",offset:.48},{opacity:0,transform:"translateY(-30%)"}]:kind==="league-down"?[{opacity:1},{opacity:1,offset:.18},{opacity:0,offset:.22},{opacity:0}]:[{opacity:1},{opacity:0,offset:.09},{opacity:0}];
-  const newFrames=kind==="ssl"?[{opacity:0,transform:"scale(.15)",filter:"brightness(3)"},{opacity:0,transform:"scale(.15)",offset:.32},{opacity:1,transform:"scale(1.35)",filter:"brightness(1.9)",offset:.58},{opacity:1,transform:"scale(.97)",filter:"brightness(1.15)",offset:.82},{opacity:1,transform:"scale(1)",filter:"brightness(1)"}]:kind==="league"?[{opacity:0,transform:"scale(.55) rotate(15deg)"},{opacity:0,transform:"scale(.55)",offset:.32},{opacity:1,transform:"scale(1.18)",offset:.67},{opacity:1,transform:"scale(1) rotate(0)"}]:kind==="tier"?[{opacity:0,transform:"translateY(25%) scale(.85)"},{opacity:0,transform:"translateY(25%)",offset:.28},{opacity:1,transform:"translateY(-5%) scale(1.06)",offset:.75},{opacity:1,transform:"translateY(0) scale(1)"}]:kind==="league-down"?[{opacity:0},{opacity:0,offset:.83},{opacity:1,offset:.92},{opacity:1}]:[{opacity:0},{opacity:0,offset:.90},{opacity:1,offset:.97},{opacity:1}];
+  const newFrames=kind==="ssl"?[{opacity:0,transform:"scale(.5)",filter:"brightness(1.7)"},{opacity:0,transform:"scale(.5)",offset:.32},{opacity:1,transform:"scale(1.12)",filter:"brightness(1.25)",offset:.58},{opacity:1,transform:"scale(1.04)",filter:"brightness(1.08)",offset:.76},{opacity:1,transform:"scale(1)",filter:"brightness(1)"}]:kind==="league"?[{opacity:0,transform:"scale(.55) rotate(15deg)"},{opacity:0,transform:"scale(.55)",offset:.32},{opacity:1,transform:"scale(1.18)",offset:.67},{opacity:1,transform:"scale(1) rotate(0)"}]:kind==="tier"?[{opacity:0,transform:"translateY(25%) scale(.85)"},{opacity:0,transform:"translateY(25%)",offset:.28},{opacity:1,transform:"translateY(-5%) scale(1.06)",offset:.75},{opacity:1,transform:"translateY(0) scale(1)"}]:kind==="league-down"?[{opacity:0},{opacity:0,offset:.83},{opacity:1,offset:.92},{opacity:1}]:[{opacity:0},{opacity:0,offset:.90},{opacity:1,offset:.97},{opacity:1}];
   const opts={duration,easing:ease,fill:"both"};
-  const badgeOpts=kind==="league-down"||kind==="down"?{...opts,easing:"linear"}:opts;
+  const badgeOpts=kind==="ssl"||kind==="league-down"||kind==="down"?{...opts,easing:"linear"}:opts;
   old.animate(oldFrames,badgeOpts);const incoming=badge.animate(newFrames,badgeOpts);
   if(rank)rank.animate(kind==="league-down"?[{opacity:0,transform:"none"},{opacity:0,offset:.5},{opacity:1,transform:"translateX(-3px) skewX(5deg)",offset:.6},{opacity:1,transform:"translateX(2px)",offset:.7},{opacity:1,transform:"none",offset:.82},{opacity:1}]:[{opacity:0,transform:"translateY(4px)"},{opacity:0,offset:.28},{opacity:1,transform:"translateY(0)"}],badgeOpts);
   if(division)division.animate([{opacity:0},{opacity:0,offset:kind==="league-down"?.55:kind==="down"?.48:.28},{opacity:1}],badgeOpts);
@@ -796,9 +796,44 @@ function animateRankCard(card,previous,current,oldTier,newTier){
     wave.finished.then(()=>ring.remove(),()=>ring.remove());
   }
   if(kind==="ssl"){
-    const halo=createElement("span","rank-ssl-halo");emblem.appendChild(halo);
-    halo.animate([{opacity:0,transform:"scale(.3) rotate(0deg)"},{opacity:1,transform:"scale(.8) rotate(45deg)",offset:.4},{opacity:.85,transform:"scale(1.8) rotate(95deg)",offset:.67},{opacity:0,transform:"scale(2.2) rotate(150deg)"}],opts).finished.then(()=>halo.remove(),()=>halo.remove());
-    for(let i=0;i<12;i++){const ray=createElement("span","rank-ssl-ray");ray.style.setProperty("--angle",i*30+"deg");emblem.appendChild(ray);ray.animate([{opacity:0,transform:"rotate("+i*30+"deg) translateY(-8px) scale(.3)"},{opacity:0,offset:.35},{opacity:1,transform:"rotate("+i*30+"deg) translateY(-34px) scale(1)",offset:.59},{opacity:0,transform:"rotate("+i*30+"deg) translateY(-65px) scale(.25)"}],opts).finished.then(()=>ray.remove(),()=>ray.remove());}
+    // Silver wings grow from behind the emblem and fold back into its silhouette.
+    // Keep the effect local to the badge, with no burst of unrelated particles.
+    const ns="http://www.w3.org/2000/svg",uid="ssl-wing-"+(++spatialTransitionID);
+    const art=document.createElementNS(ns,"svg");
+    art.setAttribute("viewBox","-94 -48 188 96");art.setAttribute("aria-hidden","true");art.classList.add("rank-ssl-wings");emblem.insertBefore(art,badge);
+    function el(tag,attrs,parent=art){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));parent.appendChild(n);return n;}
+    const defs=el("defs",{}),gradient=el("linearGradient",{id:uid,x1:"0%",y1:"100%",x2:"70%",y2:"0%"},defs);
+    for(const [offset,color,opacity] of [["0%","#627895",.28],["38%","#c1d6eb",.9],["76%","#f5fbff",1],["100%","#d8edff",.82]])el("stop",{offset,"stop-color":color,"stop-opacity":opacity},gradient);
+    const pair=[];
+    // Tapered overlapping feathers, attached to a single curved shoulder.
+    const feathers=[
+      "M 9 8 Q 31 -6 47 -22 Q 66 -43 89 -40 Q 78 -19 58 -9 Q 35 3 9 8 Z",
+      "M 10 11 Q 38 -2 72 -24 Q 68 -5 47 5 Q 28 13 10 11 Z",
+      "M 10 13 Q 37 5 65 -9 Q 60 9 42 16 Q 23 20 10 13 Z",
+      "M 10 15 Q 36 12 52 4 Q 49 20 34 24 Q 19 24 10 15 Z",
+      "M 9 16 Q 27 18 38 16 Q 33 29 21 27 Q 13 24 9 16 Z"
+    ];
+    for(const side of [-1,1]){
+      const mirror=el("g",{transform:"scale("+side+" 1)"}),wing=el("g",{},mirror);
+      const paths=feathers.map((d,i)=>el("path",{d,fill:"url(#"+uid+")",stroke:"#e7f3ff","stroke-width":i===0?".65":".4","stroke-linejoin":"round"},wing));
+      const spine=el("path",{d:"M 10 14 Q 37 4 57 -15 Q 73 -31 88 -39",fill:"none",stroke:"#f4fbff","stroke-width":"1","stroke-linecap":"round"},wing);
+      pair.push({wing,paths,spine});
+    }
+    const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+    const start=performance.now();let frame=0;
+    function paint(now){
+      if(!card.isConnected){art.remove();return;}
+      const t=Math.max(0,Math.min(1,(now-start)/duration)),open=smooth((t-.29)/.29),fold=smooth((t-.72)/.28),spread=open*(1-fold),alpha=smooth((t-.28)/.14)*(1-fold);
+      for(const {wing,paths,spine} of pair){
+        wing.setAttribute("transform","translate(12 0) rotate("+(-20*(1-open)+17*fold)+") scale("+(.08+.92*spread)+" "+(.58+.42*open)+") translate(-12 0)");
+        wing.setAttribute("opacity",alpha);
+        paths.forEach((p,i)=>{const f=smooth((t-.29-i*.022)/.23);p.setAttribute("opacity",f);p.setAttribute("transform","rotate("+((1-f)*(-9+i*2))+" 12 12)");});
+        spine.setAttribute("opacity",.65*open);
+      }
+      if(t<1)frame=requestAnimationFrame(paint);else art.remove();
+    }
+    paint(start);frame=requestAnimationFrame(paint);
+    incoming.finished.then(()=>{cancelAnimationFrame(frame);art.remove();},()=>{cancelAnimationFrame(frame);art.remove();});
   }else if(kind==="down"){
     // Three large shards with shared Y-shaped seams crossing the badge center.
     const pieces=[
