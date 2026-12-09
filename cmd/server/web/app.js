@@ -1523,7 +1523,7 @@ loadStats(true);
   const base={10:1130,11:1430,13:1290};
   const demoLifetime={10:2180,11:2350,13:2480}; // PREVIEW only; later replace with persisted per-playlist peak
   let peakFull=false;
-  let mode=11,range="7",points=[],coords=[],active=0,width=0,height=0,marker,line,circle,comparisonSeries=[],comparisonMarkers=[],colors=false,ranks=true,compare=false,zoom=1;
+  let mode=11,range="7",points=[],coords=[],active=0,width=0,height=0,marker,line,circle,comparisonSeries=[],comparisonMarkers=[],segmentLines=[],colors=true,ranks=true,compare=false,zoom=1;
   const signed=n=>(n>0?"+":"")+n;
   const changeDirection=n=>n>0?"gain":n<0?"loss":"flat";
   const demoRanks={10:[[1150,"GC I"],[1250,"GC II"],[1350,"GC III"]],11:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]],13:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]]};
@@ -1548,6 +1548,7 @@ loadStats(true);
     const movement=active?p.v-points[active-1].v:0;
     circle.setAttribute("fill",colors&&!compare?(movement>0?"var(--history-gain)":movement<0?"var(--history-loss)":"var(--history-line)"):"var(--history-line)");
     marker.setAttribute("visibility","visible");scrub.value=active;
+    for(const seg of segmentLines){const selected=seg.index===active;seg.line.setAttribute("stroke-width",selected?"4.7":"3.15");seg.line.setAttribute("opacity",hover?(selected?"1":".48"):"1");seg.glow.setAttribute("opacity",hover?(selected?"1":".38"):"1");}
     const stamp=new Date(p.t).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
     detail.textContent=stamp+" · "+p.v+" MMR"+(active?" · "+(delta>0?"+":"")+delta:"");
     tip.replaceChildren();
@@ -1568,7 +1569,7 @@ loadStats(true);
     document.getElementById("historyCurrent").textContent=last;
     const d=document.getElementById("historyDelta");d.textContent=(delta>0?"+":"")+delta;d.dataset.direction=delta>0?"up":delta<0?"down":"flat";
     document.getElementById("historyPeak").textContent=Math.max(...vals);
-    svg.replaceChildren();svg.setAttribute("viewBox","0 0 "+width+" "+height);
+    segmentLines=[];svg.replaceChildren();svg.setAttribute("viewBox","0 0 "+width+" "+height);
     const l=44,r=13,t=13,b=height-29;
     const span=range==="all"?60:Number(range),count=range==="1"?12:range==="7"?20:range==="30"?36:48,now=points.at(-1).t;
     const others=compare?[10,11,13].filter(m=>m!==mode).map(m=>({m,points:seriesFor(m,span,count,now).slice(-points.length)})):[];
@@ -1582,6 +1583,16 @@ loadStats(true);
     const step=([1,2,2.5,5,10].find(n=>n*magnitude>=rawStep)||10)*magnitude;
     const min=Math.floor(low/step)*step,max=Math.ceil(high/step)*step;
     extraStats();
+    // Recovery from the latest significant local drawdown, using only visible preview points.
+    const peakSoFar=vals.reduce((acc,v,i)=>{acc.push(i?Math.max(acc[i-1],v):v);return acc;},[]);
+    let trough=-1,drawdown=0;
+    for(let i=1;i<vals.length;i++){const drop=peakSoFar[i]-vals[i];if(drop>=60&&drop>=drawdown){drawdown=drop;trough=i;}}
+    const recovery=document.getElementById("historyRecovery");
+    if(trough<0){recovery.textContent="Recovery: no major drop in this period · demo";}
+    else{let priorPeak=vals[0];for(let i=0;i<=trough;i++)priorPeak=Math.max(priorPeak,vals[i]);
+      const recovered=Math.max(0,Math.min(priorPeak-vals[trough],last-vals[trough])),total=priorPeak-vals[trough];
+      recovery.textContent="↗ Recovery: +"+recovered+" / "+total+" MMR ("+Math.round(100*recovered/total)+"%) · demo";
+    }
     const legend=document.getElementById("historyLegend");legend.hidden=!compare;legend.replaceChildren();
     if(compare)[mode,...others.map(s=>s.m)].forEach(m=>{const el=document.createElement("span");el.textContent="● "+names[m];el.style.color=m===mode?"var(--history-line)":compareColors[m];legend.appendChild(el);});
     const x=i=>l+(width-l-r)*i/(points.length-1),y=v=>b-(v-min)/(max-min)*(b-t);
@@ -1616,21 +1627,25 @@ loadStats(true);
     const path=coords.map((p,i)=>(i?"L":"M")+p.x+" "+p.y).join(" ");
     node("path",{d:path+" L"+x(points.length-1)+" "+b+" L"+l+" "+b+" Z",fill:"url(#historyArea)"});
     if(colors&&!compare){
-      // Gradient blends adjacent segment colors without smoothing or falsifying the data geometry.
       const segDefs=node("defs",{});
-      const segColors=vals.slice(1).map((v,i)=>v>vals[i]?"var(--history-gain)":v<vals[i]?"var(--history-loss)":"var(--history-line)");
+      const directions=vals.slice(1).map((v,i)=>Math.sign(v-vals[i]));
+      const palette=d=>d>0?"var(--history-gain)":d<0?"var(--history-loss)":"var(--history-line)";
       for(let i=1;i<coords.length;i++){
-        const a=coords[i-1],c=coords[i],color=segColors[i-1],prev=segColors[Math.max(0,i-2)],next=segColors[Math.min(segColors.length-1,i)];
+        const a=coords[i-1],c=coords[i],delta=vals[i]-vals[i-1],direction=directions[i-1];
+        const prev=palette(directions[Math.max(0,i-2)]),next=palette(directions[Math.min(directions.length-1,i)]),main=palette(direction);
         const grad=node("linearGradient",{id:"historySegment"+i,gradientUnits:"userSpaceOnUse",x1:a.x,y1:a.y,x2:c.x,y2:c.y},segDefs);
         node("stop",{offset:"0%","stop-color":prev},grad);
-        node("stop",{offset:"25%","stop-color":color},grad);
-        node("stop",{offset:"75%","stop-color":color},grad);
+        node("stop",{offset:"9%","stop-color":main},grad);
+        node("stop",{offset:"91%","stop-color":main},grad);
         node("stop",{offset:"100%","stop-color":next},grad);
-        node("line",{x1:a.x,y1:a.y,x2:c.x,y2:c.y,stroke:color,"stroke-width":"5","stroke-opacity":".12","stroke-linecap":"round",class:"history-line-glow"});
-        node("line",{x1:a.x,y1:a.y,x2:c.x,y2:c.y,stroke:"url(#historySegment"+i+")","stroke-width":"2.5","stroke-linecap":"round"});
+        const intensity=Math.abs(delta)>=36?1:Math.abs(delta)>=16?.72:.48;
+        const glow=node("line",{x1:a.x,y1:a.y,x2:c.x,y2:c.y,stroke:main,"stroke-width":direction>0?10:7,"stroke-opacity":direction>0?.30*intensity:.19*intensity,"stroke-linecap":"round",class:"history-line-glow"});
+        const lineSeg=node("line",{x1:a.x,y1:a.y,x2:c.x,y2:c.y,stroke:"url(#historySegment"+i+")","stroke-width":"3.15","stroke-linecap":"round"});
+        segmentLines.push({index:i,line:lineSeg,glow});
+        if(Math.abs(delta)>=60){const arrow=label(c.x,Math.max(t+12,Math.min(b-7,c.y+(delta>0?16:-11))),delta>0?"▲":"▼","middle");arrow.setAttribute("fill",main);arrow.setAttribute("font-size","12");}
       }
     }else node("path",{d:path,fill:"none",stroke:"var(--history-line)","stroke-width":"2.3","stroke-linejoin":"round","stroke-linecap":"round"});
-    for(const s of others)node("path",{d:s.points.map((p,i)=>(i?"L":"M")+x(i)+" "+y(p.v)).join(" "),fill:"none",stroke:compareColors[s.m],"stroke-width":"1.7","stroke-dasharray":"5 3","stroke-linejoin":"round"});
+        for(const s of others)node("path",{d:s.points.map((p,i)=>(i?"L":"M")+x(i)+" "+y(p.v)).join(" "),fill:"none",stroke:compareColors[s.m],"stroke-width":"1.7","stroke-dasharray":"5 3","stroke-linejoin":"round"});
     const peakIndex=vals.indexOf(Math.max(...vals)),peak=coords[peakIndex];
     node("circle",{cx:peak.x,cy:peak.y,r:5,fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"2"});
     label(Math.max(l+12,Math.min(width-r-12,peak.x)),Math.max(10,peak.y-10),"★","middle");
