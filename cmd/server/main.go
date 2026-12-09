@@ -976,6 +976,23 @@ func twitchLiveHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"live":live})
 }
 
+func historyBridge(method string, payload interface{}) ([]byte, error) {
+ base := strings.TrimSuffix(strings.TrimRight(os.Getenv("AUTH_BRIDGE_URL"), "/"), "/internal/auth")
+ secret := os.Getenv("AUTH_BRIDGE_SECRET")
+ if base == "" || secret == "" { return nil, fmt.Errorf("history bridge not configured") }
+ endpoint := base + "/internal/history"
+ var body io.Reader
+ if method == http.MethodGet { endpoint += "?player_id=" + url.QueryEscape(rankPlayerID) } else {
+  data, err := json.Marshal(payload); if err != nil { return nil, err }; body = strings.NewReader(string(data))
+ }
+ req, err := http.NewRequest(method, endpoint, body); if err != nil { return nil, err }
+ req.Header.Set("Authorization", "Bearer "+secret)
+ req.Header.Set("Content-Type", "application/json")
+ resp, err := bridgeClient.Do(req); if err != nil { return nil, err }; defer resp.Body.Close()
+ if resp.StatusCode != http.StatusOK { return nil, fmt.Errorf("history bridge HTTP %d", resp.StatusCode) }
+ return io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+}
+
 func main() {
 	app := &App{
 		egs:       rlapi.NewEGS(),
@@ -1117,6 +1134,33 @@ func main() {
 			"expires_at": app.expiresAt, "retry_at": app.authRetry,
 		})
 	}))
+
+ mux.HandleFunc("POST /internal/collect-mmr", func(w http.ResponseWriter,r *http.Request) {
+  secret := os.Getenv("AUTH_BRIDGE_SECRET")
+  if secret == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+secret)) != 1 {
+   writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"Unauthorized"}); return
+  }
+  snapshot, stale, err := app.sharedStats(r.Context())
+  if err != nil || stale || time.Since(snapshot.fetchedAt)>90*time.Second {
+   writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"Fresh stats unavailable"}); return
+  }
+  records := make([]map[string]interface{},0,3)
+  for _, skill := range snapshot.skills {
+   if skill.Playlist != 10 && skill.Playlist != 11 && skill.Playlist != 13 { continue }
+   mmr := math.Round(skill.MMR*20+100)
+   if skill.Tier<=0 || math.IsNaN(mmr) || math.IsInf(mmr,0) || mmr<0 || mmr>10000 { continue }
+   records=append(records,map[string]interface{}{"playlist_id":skill.Playlist,"mmr":int(mmr)})
+  }
+  if len(records)==0 { writeJSON(w,http.StatusOK,map[string]int{"changed":0}); return }
+  data,err := historyBridge(http.MethodPost,map[string]interface{}{"player_id":rankPlayerID,"records":records,"observed_at":snapshot.fetchedAt.Unix()})
+  if err != nil { log.Printf("MMR history collection: %v",err); writeJSON(w,http.StatusBadGateway,map[string]string{"error":"History write failed"}); return }
+  w.Header().Set("Content-Type","application/json"); w.Header().Set("Cache-Control","no-store"); _,_=w.Write(data)
+ })
+ mux.HandleFunc("GET /mmr-history",func(w http.ResponseWriter,r *http.Request){
+  data,err:=historyBridge(http.MethodGet,nil)
+  if err!=nil {writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"History unavailable"});return}
+  w.Header().Set("Content-Type","application/json");w.Header().Set("Cache-Control","no-store");_,_=w.Write(data)
+ })
 
 	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
 		snapshot, stale, err := app.sharedStats(r.Context())

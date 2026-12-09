@@ -115,6 +115,32 @@ export default {
       }
       return json({error:"Method not allowed"},405);
     }
+    if (url.pathname === "/internal/history") {
+      const expected = env.AUTH_BRIDGE_SECRET;
+      if (!expected || request.headers.get("Authorization") !== "Bearer " + expected) return json({error:"Unauthorized"},401);
+      try {
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS mmr_history (id INTEGER PRIMARY KEY, player_id TEXT NOT NULL, playlist_id INTEGER NOT NULL, mmr INTEGER NOT NULL, observed_at INTEGER NOT NULL)").run();
+        await env.DB.prepare("CREATE INDEX IF NOT EXISTS mmr_history_lookup ON mmr_history(player_id, playlist_id, observed_at DESC, id DESC)").run();
+        if (request.method === "GET") {
+          const player = url.searchParams.get("player_id");
+          if (!player || player.length > 200) return json({error:"Invalid player"},400);
+          const result = await env.DB.prepare("SELECT playlist_id, mmr, observed_at FROM mmr_history WHERE player_id = ? ORDER BY observed_at DESC, id DESC LIMIT 10000").bind(player).all();
+          return json({success:true,history:result.results.reverse()});
+        }
+        if (request.method !== "POST") return json({error:"Method not allowed"},405);
+        const {player_id, records, observed_at} = await request.json();
+        if (typeof player_id !== "string" || !player_id.length || player_id.length > 200 || !Number.isSafeInteger(observed_at) || Math.abs(Date.now()/1000-observed_at)>600 || !Array.isArray(records) || records.length<1 || records.length>3) return json({error:"Invalid snapshot"},400);
+        const seen = new Set();
+        const statements = [];
+        for (const {playlist_id,mmr} of records) {
+          if (![10,11,13].includes(playlist_id) || seen.has(playlist_id) || !Number.isInteger(mmr) || mmr<0 || mmr>10000) return json({error:"Invalid record"},400);
+          seen.add(playlist_id);
+          statements.push(env.DB.prepare("INSERT INTO mmr_history (player_id,playlist_id,mmr,observed_at) SELECT ?,?,?,? WHERE COALESCE((SELECT mmr FROM mmr_history WHERE player_id=? AND playlist_id=? ORDER BY observed_at DESC,id DESC LIMIT 1),-1) != ? AND COALESCE((SELECT observed_at FROM mmr_history WHERE player_id=? AND playlist_id=? ORDER BY observed_at DESC,id DESC LIMIT 1),0) < ?").bind(player_id,playlist_id,mmr,observed_at,player_id,playlist_id,mmr,player_id,playlist_id,observed_at));
+        }
+        const results = await env.DB.batch(statements);
+        return json({success:true,changed:results.reduce((n,r)=>n+(r.meta?.changes||0),0)});
+      } catch (error) {console.error("MMR history:",String(error));return json({error:"History unavailable"},500);}
+    }
     if (url.pathname === "/") return json({status:"online",service:"Rocket League API"});
     if (url.pathname === "/test-db") {
       try {
@@ -140,12 +166,11 @@ export default {
   },
   async scheduled(event,env,ctx) {
     try {
-      const result = await refreshEOS(env);
-      if (!result.success) {
-        console.error("Scheduled EOS refresh did not complete:",result.error);
-        return;
-      }
-      console.log("Scheduled EOS refresh completed successfully.");
-    } catch(error) {console.error("Scheduled EOS refresh failed:",String(error));}
+      const response = await fetch("https://rocket-league-api.onrender.com/internal/collect-mmr", {
+        method:"POST", headers:{Authorization:"Bearer "+env.AUTH_BRIDGE_SECRET}, signal:AbortSignal.timeout(55000)
+      });
+      if (!response.ok) throw new Error("Collector HTTP "+response.status);
+      console.log("MMR collection completed");
+    } catch(error) {console.error("MMR collection failed:",String(error));}
   }
 };
