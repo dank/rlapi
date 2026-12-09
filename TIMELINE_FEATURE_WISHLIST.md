@@ -16,3 +16,4 @@ The user requested implementing the following features for evaluation (from the 
 14. Adaptive rendering (undecided)
 
 User also specifically requested a morphing pause/resume button. Previously proposed #12 Session separators was not selected. Revisit this list when user asks to choose again. Do not claim all features are finished without verifying.
+\n## User feedback\n- Remove the Motion pause/resume button and Preview magnifier entirely (unnecessary). Keep normal smooth zoom animations.\n- Highest/lowest markers are better than circles but could be further polished later.\n
