@@ -664,3 +664,15 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .history-minimap{height:66px;margin:0 0 13px;border:1px solid color-mix(in srgb,var(--history-line) 22%,var(--border));border-radius:11px;background:var(--panel2);cursor:crosshair}
 #historyMiniWindow{position:absolute;top:5px;bottom:5px;width:2px!important;background:var(--history-line);box-shadow:0 0 0 3px color-mix(in srgb,var(--history-line) 13%,transparent);pointer-events:none}
 @media(max-width:390px){.history-overview-head small{font-size:9px}.history-playback-group{gap:2px}.history-speed-control{padding-left:7px}}
+
+.history-plot{position:relative}
+.history-side-controls{position:absolute;right:9px;top:10px;z-index:8;display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px;border:1px solid var(--border);border-radius:11px;background:var(--panel);box-shadow:0 4px 18px #0005}
+.history-side-controls button{display:grid;place-items:center;width:34px;height:34px;padding:7px;border:0;border-radius:7px;background:transparent;color:var(--text)}
+.history-side-controls button:first-child{background:color-mix(in srgb,var(--history-line) 14%,var(--panel2));color:var(--history-line)}
+.history-side-controls svg{width:18px;height:18px;fill:currentColor}.history-side-controls svg[hidden]{display:none!important}
+.history-side-controls .history-speed-control{display:block;border:0;padding:0}.history-side-controls select{width:46px;min-height:32px;padding:2px;border:1px solid var(--border);border-radius:6px;background:var(--panel2);color:var(--text);font-size:11px;text-align:center}
+.history-side-controls #historyReplayStatus{font-size:9px;max-width:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.history-minimap{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#historyMiniProgress{position:absolute;left:0;top:0;bottom:0;width:100%;background:color-mix(in srgb,var(--history-line) 10%,transparent);border-right:2px solid var(--history-line);pointer-events:none}
+#historyMiniWindow{z-index:2}
+@media(max-width:480px){.history-side-controls{right:5px;top:7px;padding:3px}.history-side-controls button{width:31px;height:31px}}
