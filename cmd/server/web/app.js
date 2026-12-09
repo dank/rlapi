@@ -1,4 +1,77 @@
 
+/* BETA: bounded, opt-in client profiling. Attribution is based on active effects,
+   not a claim that the browser exposes per-animation GPU cost. */
+const rlPerf=(()=>{
+  let enabled=false,raf=0,last=0,uiAt=0,timer=0,server=null,serverError="",serverRTT=null,fetchAbort=null,cpuPercent=null,previousCPU=null,observer=null,eventObserver=null,longTasks=0,longTaskMS=0,eventMax=0,overlapFrames=0;
+  const recent=[],records=new Map(),active=new Map(),limit=360;
+  const $=id=>document.getElementById(id);
+  const push=(a,v,max=limit)=>{a.push(v);if(a.length>max)a.shift();};
+  const stats=a=>{if(!a.length)return {avg:0,p95:0,max:0,count:0};const sorted=a.slice().sort((a,b)=>a-b);return{avg:a.reduce((x,y)=>x+y,0)/a.length,p95:sorted[Math.ceil(a.length*.95)-1],max:sorted[sorted.length-1],count:a.length};};
+  function record(name){let r=records.get(name);if(!r){r={name,runs:0,calls:0,js:[],frames:[],slow:0,totalFrames:0};records.set(name,r);}return r;}
+  function begin(name,ms){if(!enabled)return;record(name).runs++;active.set(name,Math.max(active.get(name)||0,performance.now()+ms));}
+  function cost(name,ms){if(!enabled)return;const r=record(name);r.calls++;push(r.js,ms);active.set(name,Math.max(active.get(name)||0,performance.now()+50));}
+  function wrap(name,fn){return function(...args){if(!enabled)return fn.apply(this,args);const start=performance.now();try{return fn.apply(this,args);}finally{cost(name,performance.now()-start);}};}
+  function tick(now){
+    if(!enabled||document.hidden){last=0;raf=0;return;}
+    if(last){const dt=now-last;push(recent,dt);const names=[];for(const [name,until] of active){if(until>=now)names.push(name);else active.delete(name);}if(names.length>1)overlapFrames++;for(const name of names){const r=record(name);push(r.frames,dt);r.totalFrames++;if(dt>25)r.slow++;}}
+    last=now;if(now-uiAt>1000){uiAt=now;render();}raf=requestAnimationFrame(tick);
+  }
+  function fmt(n,d=1){return typeof n==="number"&&Number.isFinite(n)?n.toFixed(d):"Unavailable";}
+  function mb(n){return typeof n==="number"?fmt(n/1048576)+" MiB":"Unavailable";}
+  function ms(n){return typeof n==="number"?fmt(n)+" ms":"Unavailable";}
+  function device(){
+    const n=navigator,connection=n.connection||n.mozConnection||n.webkitConnection;
+    return ["Browser: "+n.userAgent,"Platform: "+(n.userAgentData?.platform||n.platform||"Unavailable"),"CPU logical threads: "+(n.hardwareConcurrency||"Unavailable"),"Approx. device RAM: "+(n.deviceMemory?n.deviceMemory+" GiB":"Unavailable"),"Viewport: "+innerWidth+" × "+innerHeight+" CSS px","Screen: "+screen.width+" × "+screen.height+" CSS px · DPR "+devicePixelRatio,"Touch points: "+(n.maxTouchPoints||0),"Online: "+n.onLine+" | Visibility: "+document.visibilityState,"Reduced motion: "+matchMedia("(prefers-reduced-motion: reduce)").matches,"Network estimate: "+(connection?(connection.effectiveType||"—")+" / "+(connection.downlink??"—")+" Mbps / RTT "+(connection.rtt??"—")+" ms":"Unavailable"),"JS heap: "+(performance.memory?mb(performance.memory.usedJSHeapSize)+" / "+mb(performance.memory.jsHeapSizeLimit):"Unavailable (browser limitation)")].join("\n");
+  }
+  function serverText(){if(!server)return serverError||"No server sample yet.";const x=server,k=x.cache||{};return ["Uptime: "+fmt(x.uptime_seconds/60)+" min · "+x.go_version,"Go CPU capacity used: "+(cpuPercent===null?"Waiting for second sample":fmt(cpuPercent)+"% (interval estimate)"),"Logical CPUs: "+x.logical_cpus+" | GOMAXPROCS: "+x.gomaxprocs+" | Goroutines: "+x.goroutines,"Heap in use: "+mb(x.heap_bytes)+" | Heap reserved: "+mb(x.heap_reserved_bytes),"Go runtime memory obtained: "+mb(x.runtime_sys_bytes)+" (not RSS)","GC cycles: "+x.gc_cycles+" | Total GC pause: "+ms(x.gc_pause_total_ms),"Requests: "+x.requests+" | 5xx: "+x.server_errors+" | In flight: "+x.in_flight+" | Sent: "+mb(x.bytes),"Game connection: "+(x.game_connected===null?"Busy / unknown":x.game_connected?"Connected":"Disconnected"),"Stats cache: "+(k.busy?"Busy":k.available?"Age "+fmt(k.age_seconds)+" s / TTL "+k.ttl_seconds+" s":"Empty"),"Refreshing: "+(k.refreshing??"Unknown")+" | Last refresh failed: "+(k.last_refresh_failed??"Unknown"),"Peak sync: "+(k.peak_status||"Unknown"),"Debug RTT (browser round trip): "+ms(serverRTT),"Sample: "+x.sampled_at].join("\n");}
+  function networkText(){
+    const nav=performance.getEntriesByType("navigation")[0],resources=performance.getEntriesByType("resource"),boot=window.rlBoot?.state||{};
+    const measured=resources.filter(r=>r.transferSize>0),bytes=measured.reduce((a,b)=>a+b.transferSize,0);
+    const timings=resources.filter(r=>{try{return new URL(r.name).origin===location.origin&&!r.name.includes("/debug/performance");}catch(_){return false;}}).slice().sort((a,b)=>b.duration-a.duration).slice(0,5);
+    return ["Startup: "+ms(boot.bootMs)+" | Last skills API: "+ms(boot.apiMs)+" | JS errors: "+(boot.errors??"Unknown"),"Navigation TTFB: "+ms(nav?.responseStart)+" | DOM ready: "+ms(nav?.domContentLoadedEventEnd),"Window load: "+ms(nav?.loadEventEnd),"Resources observed: "+resources.length+" | Reported transfer: "+mb(bytes)+" (cache / cross-origin sizes may be hidden)","Long tasks: "+(observer?longTasks+" / "+ms(longTaskMS):"Unavailable")+" | Max event duration: "+(eventObserver?ms(eventMax):"Unavailable"),"Overlapping effect frames: "+overlapFrames,"Slowest measured same-origin resources:",...timings.map(x=>new URL(x.name).pathname.split("/").pop()+": "+ms(x.duration))].join("\n");
+  }
+  function rows(id,data){const body=$(id);if(!body)return;const frag=document.createDocumentFragment();for(const line of data){const tr=document.createElement("tr");for(const value of line){const td=document.createElement("td");td.textContent=String(value);tr.appendChild(td);}frag.appendChild(tr);}body.replaceChildren(frag);}
+  function render(){
+    if(!enabled)return;
+    const st=stats(recent),fps=st.avg?1000/st.avg:0;
+    const ranked=[...records.values()].map(r=>({...r,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>(b.f.p95||b.j.p95)-(a.f.p95||a.j.p95));
+    const top=ranked.find(r=>r.f.count>=3)||ranked[0],chart=$("historySvg");
+    const metrics=[["Observed FPS",st.count?fmt(fps,0):"—","Not hardware refresh rate"],["Frame p95",ms(st.p95),"Recent "+st.count+" frames"],["Worst frame",ms(st.max),recent.filter(x=>x>25).length+" >25 ms"],["Slowest observed effect",top?.name||"Run a preview",top?ms(top.f.p95)+" frame p95":"No samples"],["Server round trip",ms(serverRTT),serverError||"Manual / 15 s refresh"],["Server errors",server?server.server_errors+" / "+server.requests:"—","Since restart"],["DOM / SVG nodes",document.getElementsByTagName("*").length+" / "+(chart?.querySelectorAll("*").length||0),"Includes diagnostics panel"],["JS errors",String(window.rlBoot?.state.errors??0),"Since page load"]];
+    const container=$("perfCards");if(container){const frag=document.createDocumentFragment();for(const [label,value,sub] of metrics){const box=document.createElement("div");box.className="perf-metric";for(const [tag,text] of [["small",label],["strong",value],["em",sub]]){const n=document.createElement(tag);n.textContent=text;box.appendChild(n);}frag.appendChild(box);}container.replaceChildren(frag);}
+    rows("perfAnimations",ranked.length?ranked.map(r=>[r.name,r.runs+" / "+r.calls,r.j.count?ms(r.j.p95):"—",r.f.count?ms(r.f.p95):"—",r.slow+" / "+r.totalFrames]):[["No samples yet","—","—","—","—"]]);
+    rows("perfRoutes",server?.routes?.length?server.routes.map(r=>[r.route,r.requests,r.server_errors+" / "+r.client_errors,ms(r.avg_ms),ms(r.p95_ms),ms(r.max_ms)]):[["No server sample","—","—","—","—","—"]]);
+    $("perfDevice").textContent=device();$("perfServer").textContent=serverText();$("perfNetwork").textContent=networkText();
+    $("perfStatus").textContent=(serverError||"Sampling enabled · updates every second")+" · "+(document.hidden?"paused in background":"visible tab");
+    const canvas=$("perfFrameGraph"),ctx=canvas?.getContext("2d");if(ctx){const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle="#536174";ctx.beginPath();ctx.moveTo(0,h-25);ctx.lineTo(w,h-25);ctx.stroke();const scale=Math.max(50,Math.min(150,st.max));ctx.strokeStyle="#95c6e8";ctx.beginPath();recent.forEach((v,i)=>{const x=i*w/Math.max(1,recent.length-1),y=h-Math.min(h,v/scale*h);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();}
+  }
+  async function refresh(){
+    if(!enabled||document.hidden||fetchAbort)return;
+    const ctrl=new AbortController();fetchAbort=ctrl;const start=performance.now(),timeout=setTimeout(()=>ctrl.abort(),8000);
+    try{const resp=await fetch("/debug/performance",{cache:"no-store",signal:ctrl.signal});if(!resp.ok)throw Error("HTTP "+resp.status);const data=await resp.json();if(!enabled||fetchAbort!==ctrl)return;serverRTT=performance.now()-start;serverError="";
+      if(typeof data.go_cpu_seconds==="number"&&typeof data.go_capacity_seconds==="number"){
+        if(previousCPU&&data.go_capacity_seconds>previousCPU.cap&&data.go_cpu_seconds>=previousCPU.cpu)cpuPercent=Math.max(0,Math.min(100,100*(data.go_cpu_seconds-previousCPU.cpu)/(data.go_capacity_seconds-previousCPU.cap)));else cpuPercent=null;
+        previousCPU={cpu:data.go_cpu_seconds,cap:data.go_capacity_seconds};
+      }server=data;
+    }catch(e){if(enabled&&fetchAbort===ctrl)serverError="Server sample failed: "+e.message;}
+    finally{clearTimeout(timeout);if(fetchAbort===ctrl)fetchAbort=null;if(enabled&&!document.hidden)render();}
+  }
+  function reset(){recent.length=0;records.clear();active.clear();last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
+  function open(){
+    if(enabled)return;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
+    if(typeof PerformanceObserver==="function"){
+      try{observer=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskMS+=x.duration;}});observer.observe({type:"longtask"});}catch(_){observer=null;}
+      try{eventObserver=new PerformanceObserver(list=>{for(const x of list.getEntries())eventMax=Math.max(eventMax,x.duration);});eventObserver.observe({type:"event",durationThreshold:16});}catch(_){eventObserver=null;}
+    }
+    if(!document.hidden){raf=requestAnimationFrame(tick);refresh();}timer=setInterval(refresh,15000);render();
+  }
+  function close(){enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
+  document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;active.clear();if(document.hidden){if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refresh();}});
+  $("perfOpen")?.addEventListener("click",()=>enabled?close():open());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
+  $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify({device:device(),network:networkText(),frames:stats(recent),animations:[...records.values()].map(r=>({...r,js:stats(r.js),frames:stats(r.frames)})),server,serverRTT,cpuPercent},null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
+  if(new URLSearchParams(location.search).get("debug")==="1")open();
+  return{begin,cost,wrap};
+})();
+
 const DASH = "\u2014";
 const LOADER_MS = 2800; /* keep in sync with the 2.8s loader animations in the CSS (cake / Sharingan loaders) */
 const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -150,6 +223,7 @@ function emberFrame(ts) {
   embersCtx.globalAlpha=1;
   embersRAF=requestAnimationFrame(emberFrame);
 }
+emberFrame=rlPerf.wrap("Theme embers",emberFrame);
 function syncEmbers() {
   const on=currentTheme()==="naruto" && !reduceMotion && !document.hidden;
   clearTimeout(embersStop);
@@ -190,6 +264,8 @@ const easeInOut=u=>{u=clamp01(u);return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;};
 
 /* Generic runner: calls render(ctx,w,h,t,state) every frame, fires onPeak at SWAP ms. */
 function runFx(render,SWAP,DUR,onPeak) {
+  rlPerf.begin("Theme transition",DUR+400);
+  render=rlPerf.wrap("Theme transition",render);
   return new Promise(resolve=>{
     const {canvas,ctx,w,h}=fxSetup();
     const state={};
@@ -830,6 +906,7 @@ function animateRankCard(card,previous,current,oldTier,newTier,sslStyle="ultimat
   if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate)return;
   const mmr=card.querySelector(".mode-mmr"),emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),rank=card.querySelector(".mode-rank"),division=card.querySelector(".mode-division");
   const kind=rankTransitionKind(oldTier,newTier),changed=kind!=="mmr"&&badge&&emblem;
+  rlPerf.begin(kind==="ssl"?"SSL "+sslStyle:"Rank "+kind,kind==="ssl"?3500:kind==="league-down"?1800:kind==="down"?1050:kind==="league"?1050:kind==="tier"?680:480);
   if(kind==="ssl"){animateSSLPrestige(card,previous,current,oldTier,sslStyle);return;}
   const duration=kind==="league"?1050:kind==="league-down"?1800:kind==="down"?1050:kind==="tier"?680:480;
   if(mmr&&Number.isFinite(previous)&&Number.isFinite(current)&&previous!==current){
@@ -1604,6 +1681,7 @@ const loaderFinished=new Promise(resolve=>{
 });
 let initialLoadFinished=false;
 async function finishInitialLoading(success=true,stale=false) {
+  rlPerf.begin("Initial loading / reveal",LOADER_MS+1600);
   if(initialLoadFinished) return;
   initialLoadFinished=true;
   if(!katana.active&&!kamuiLoader.active&&success) await loaderFinished;
@@ -1933,6 +2011,7 @@ loadStats(true);
     if(!playbackMorphFrame&&playbackMorphProgress!==playbackMorphTarget){playbackMorphTime=performance.now();playbackMorphFrame=requestAnimationFrame(playbackMorphTick);}
   }
   const baseDuration=()=>range==="1"?2400:range==="7"?3000:range==="30"?3600:4400;
+  playbackMorphTick=rlPerf.wrap("Playback button morph",playbackMorphTick);
   function displayMMR(value){const el=document.getElementById("historyCurrent");const target=Math.round(value);if(motionReduced.matches){el.textContent=target;animatedCounter=target;return;}const from=Number(el.textContent.replace(/,/g,""));if(!Number.isFinite(from)){el.textContent=target;animatedCounter=target;return;}cancelAnimationFrame(animatedCounter);const started=performance.now();function tick(t){const p=Math.min(1,(t-started)/230);el.textContent=Math.round(from+(target-from)*(1-Math.pow(1-p,3)));if(p<1)animatedCounter=requestAnimationFrame(tick);}animatedCounter=requestAnimationFrame(tick);}
   function clearReplayVisuals(){svg.querySelectorAll("[data-history-animated]").forEach(n=>n.removeAttribute("clip-path"));if(animationClip){animationClip.remove();animationClip=null;}clipRect=null;if(miniLineEl)miniLineEl.style.clipPath="";if(miniDotsEl)miniDotsEl.style.clipPath="";if(miniProgressEl)miniProgressEl.style.width="100%";}
   function stopReplay(){cancelAnimationFrame(replayFrame);replaying=false;pausedAt=0;playbackProgress=0;clearReplayVisuals();setPlayState(false);replayStatus.textContent="Ready";}
@@ -1966,7 +2045,8 @@ loadStats(true);
     document.getElementById("historyCurrent").textContent=points[active].v;replayStatus.textContent=Math.round(p*100)+"%";
   }
   function replayTick(now){if(!replaying)return;const elapsed=Math.min(.08,Math.max(0,(now-lastReplayTime)/1000));lastReplayTime=now;playbackProgress=Math.min(1,playbackProgress+elapsed*1000*Number(speedControl.value)/baseDuration());applyReplayProgress();if(playbackProgress<1)replayFrame=requestAnimationFrame(replayTick);else{replaying=false;pausedAt=0;setPlayState(false);replayStatus.textContent="Finished";clearReplayVisuals();const dot=document.getElementById("historyMiniHalo");if(dot&&!motionReduced.matches){dot.classList.remove("history-finish-pulse");void dot.getBoundingClientRect();dot.classList.add("history-finish-pulse");}}}
-  function replay(){if(rangeAnimation){cancelRangeAnimation();renderViewport();}if(zoomAnim){const destination=zoomAnim;zoom=destination.targetZoom;viewStart=destination.targetStart;renderViewport();}stopReplay();if(!coords.length)return;if(motionReduced.matches){show(points.length-1);return;}playbackProgress=0;pausedAt=0;const defs=svg.querySelector("defs");animationClip=node("clipPath",{id:"historyReplayClip"},defs);clipRect=node("rect",{x:0,y:0,width:0,height:height},animationClip);miniProgressEl=document.getElementById("historyMiniProgress");miniLineEl=document.getElementById("historyMiniLine");miniDotsEl=document.getElementById("historyMiniDots");svg.querySelectorAll("[data-history-animated]").forEach(n=>n.setAttribute("clip-path","url(#historyReplayClip)"));replaying=true;setPlayState(true);lastReplayTime=performance.now();applyReplayProgress();replayFrame=requestAnimationFrame(replayTick);}
+  replayTick=rlPerf.wrap("History playback",replayTick);
+  function replay(){rlPerf.begin("History playback",baseDuration()/Math.max(.5,Number(speedControl.value))+200);if(rangeAnimation){cancelRangeAnimation();renderViewport();}if(zoomAnim){const destination=zoomAnim;zoom=destination.targetZoom;viewStart=destination.targetStart;renderViewport();}stopReplay();if(!coords.length)return;if(motionReduced.matches){show(points.length-1);return;}playbackProgress=0;pausedAt=0;const defs=svg.querySelector("defs");animationClip=node("clipPath",{id:"historyReplayClip"},defs);clipRect=node("rect",{x:0,y:0,width:0,height:height},animationClip);miniProgressEl=document.getElementById("historyMiniProgress");miniLineEl=document.getElementById("historyMiniLine");miniDotsEl=document.getElementById("historyMiniDots");svg.querySelectorAll("[data-history-animated]").forEach(n=>n.setAttribute("clip-path","url(#historyReplayClip)"));replaying=true;setPlayState(true);lastReplayTime=performance.now();applyReplayProgress();replayFrame=requestAnimationFrame(replayTick);}
   document.getElementById("historyReplay").addEventListener("click",replay);
   playPause.addEventListener("click",()=>{if(replaying){cancelAnimationFrame(replayFrame);replaying=false;pausedAt=1;setPlayState(false);replayStatus.textContent="Paused";}else if(pausedAt){pausedAt=0;replaying=true;lastReplayTime=performance.now();setPlayState(true);replayFrame=requestAnimationFrame(replayTick);}else replay();});
   speedControl.addEventListener("change",()=>{replayDuration=baseDuration()/Number(speedControl.value);});
@@ -2018,6 +2098,7 @@ loadStats(true);
   }
   function cancelRangeAnimation(){if(!rangeAnimation)return;cancelAnimationFrame(rangeAnimation.frame);if(rangeAnimation.mini&&rangeAnimation.miniTarget)rangeAnimation.mini.setAttribute("d",rangeAnimation.miniTarget);if(rangeAnimation.miniDots)rangeAnimation.miniDots.style.visibility="";rangeAnimation.layer.remove();rangeAnimation.originals.forEach(([el,v])=>{if(v===null)el.removeAttribute("visibility");else el.setAttribute("visibility",v);});rangeAnimation=null;}
   function animateRangeChange(before){
+    rlPerf.begin("History range morph",500);
     if(!before||motionReduced.matches||!coords.length)return;
     const after=rangeSnapshot();if(!after)return;
     const l=44,r=13,t=13,b=height-29,w=width-l-r;
@@ -2183,13 +2264,14 @@ loadStats(true);
   const resetZoom=document.getElementById("historyResetZoom");
   let zoomFrame=0,dragFrame=0,zoomTransition=null,zoomAnim=null;
   // Keep the live chart DOM intact during zoom; animate a clipped, persistent preview.
+  draw=rlPerf.wrap("History full draw",draw);
   function renderViewport(){draw();updateNavigator();}
   function zoomBounds(z,start){
     const n=Math.min(fullPoints.length,Math.max(3,Math.ceil(fullPoints.length/z)));
     const first=start*(fullPoints.length-n);
     return [first,first+n-1];
   }
-  function setZoom(z,focus,panTarget,gesture=false){if(rangeAnimation){cancelRangeAnimation();renderViewport();}
+  function setZoom(z,focus,panTarget,gesture=false){rlPerf.begin(gesture?"History gesture":"History zoom / pan",gesture?100:480);if(rangeAnimation){cancelRangeAnimation();renderViewport();}
     if(fullPoints.length<3||width<100||height<100)return;
     const targetZoom=Math.max(1,Math.min(64,z));
     const center=focus===undefined?viewStart*(1-1/zoom)+1/(2*zoom):focus;
@@ -2263,7 +2345,7 @@ loadStats(true);
       gridRows.forEach((row,i)=>{const yy=t+(b-t)*i/4;row.line.setAttribute("y1",yy);row.line.setAttribute("y2",yy);row.text.setAttribute("y",yy+4);row.text.textContent=Math.round(mix(hi,lo,i/4));});
       dates.forEach((el,i)=>{const idx=Math.round(mix(left,right,i/(dates.length-1)));el.textContent=formatDate.format(new Date(fullPoints[idx].t));});
       if(miniWindow){miniWindow.style.left=(viewStart*(100-100/zoom))+"%";miniWindow.style.width=(100/zoom)+"%";}
-      const cost=performance.now()-paintStart;historyLastPaint=cost;if(cost>7){historySlowFrames++;historyFastFrames=0;}else if(cost<3){historyFastFrames++;historySlowFrames=0;}else{historySlowFrames=0;historyFastFrames=0;}if(historySlowFrames>=4){historyQuality=Math.max(.35,historyQuality*.8);historySlowFrames=0;}if(historyFastFrames>=45){historyQuality=Math.min(1,historyQuality+.1);historyFastFrames=0;}
+      const cost=performance.now()-paintStart;rlPerf.cost("History zoom / pan",cost);historyLastPaint=cost;if(cost>7){historySlowFrames++;historyFastFrames=0;}else if(cost<3){historyFastFrames++;historySlowFrames=0;}else{historySlowFrames=0;historyFastFrames=0;}if(historySlowFrames>=4){historyQuality=Math.max(.35,historyQuality*.8);historySlowFrames=0;}if(historyFastFrames>=45){historyQuality=Math.min(1,historyQuality+.1);historyFastFrames=0;}
     }
     const started=performance.now();
     zoomAnim={layer,bounds:from,scale:fromScale,originals:originalVisibility,gridRows,fill,strokes,dates,zoomZones,zoomExtrema,zoomPeak,key:`${mode}|${range}|${width}|${height}|${compare}|${colors}`,targetZoom,targetStart};

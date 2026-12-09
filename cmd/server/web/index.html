@@ -87,33 +87,6 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
     else if(e instanceof ErrorEvent)state.errors++;
   },true);
   window.addEventListener("unhandledrejection",function(){state.errors++;});
-  if(!debug)return;
-  function tick(now){
-    if(document.hidden){last=0;raf=0;return;}
-    if(last){frames.push(now-last);if(frames.length>240)frames.shift();}last=now;
-    if(now-reportAt>=1000&&panel){
-      reportAt=now;
-      var sorted=frames.slice().sort(function(a,b){return a-b;});
-      var sum=frames.reduce(function(a,b){return a+b;},0);
-      var fps=sum?Math.round(frames.length*1000/sum):0;
-      var p95=sorted.length?sorted[Math.floor((sorted.length-1)*.95)].toFixed(1):"—";
-      var max=sorted.length?sorted[sorted.length-1].toFixed(1):"—";
-      var slow=frames.filter(function(v){return v>25;}).length;
-      var chart=document.getElementById("historySvg");
-      panel.querySelector("pre").textContent="FPS ~"+fps+" | p95 "+p95+" ms | max "+max+" ms\nFrames >25 ms: "+slow+"/"+frames.length+"\nChart SVG nodes: "+(chart?chart.querySelectorAll("*").length:0)+"\nAPI: "+(state.apiMs===null?"—":state.apiMs+" ms")+" | Startup: "+(state.bootMs===null?"—":state.bootMs+" ms")+"\nErrors: "+state.errors+" | "+(state.recovered?"Recovered: "+state.reason:state.ready?"Ready":"Loading")+(performance.memory?"\nJS heap: "+(performance.memory.usedJSHeapSize/1048576).toFixed(1)+" MiB":"");
-    }
-    raf=requestAnimationFrame(tick);
-  }
-  function mount(){
-    panel=document.createElement("aside");panel.id="rlDiagnostics";
-    panel.setAttribute("aria-label","Performance diagnostics");
-    var title=document.createElement("strong");title.textContent="Performance diagnostics";panel.appendChild(title);
-    var close=document.createElement("button");close.textContent="×";close.type="button";close.setAttribute("aria-label","Close diagnostics");close.onclick=function(){cancelAnimationFrame(raf);raf=0;panel.remove();panel=null;};panel.appendChild(close);
-    panel.appendChild(document.createElement("pre"));document.body.appendChild(panel);
-    if(!document.hidden)raf=requestAnimationFrame(tick);
-  }
-  document.addEventListener("visibilitychange",function(){cancelAnimationFrame(raf);raf=0;last=0;frames=[];if(!document.hidden&&panel)raf=requestAnimationFrame(tick);});
-  document.addEventListener("DOMContentLoaded",mount,{once:true});
 })();</script>
 </head>
 <body>
@@ -305,7 +278,7 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
   </div>
 
   <div class="header-actions">
-    <button class="primary-btn" id="refresh" type="button">&#8635; Refresh stats</button>
+    <button class="primary-btn" id="refresh" type="button">&#8635; Refresh stats</button><button class="secondary-btn perf-open" id="perfOpen" type="button" aria-controls="perfDashboard" aria-expanded="false">Performance <small>BETA</small></button>
     <a class="twitch-live" id="twitchLive" href="https://www.twitch.tv/il3mrr" target="_blank" rel="noopener noreferrer" aria-label="il3mrr is live on Twitch — watch stream" hidden><span class="twitch-live-dot" aria-hidden="true"></span> LIVE <span aria-hidden="true">&#8599;</span></a>
   </div>
 </header>
@@ -478,6 +451,21 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
   </div>
 </div>
 
+<aside id="perfDashboard" class="perf-dashboard" aria-label="Performance dashboard" hidden>
+<div class="perf-heading"><div><strong>Performance lab</strong> <span class="perf-beta">BETA</span><small>Live diagnostics · local device + server</small></div><button id="perfClose" type="button" aria-label="Close performance dashboard">×</button></div>
+<div class="perf-actions"><button id="perfRefresh" type="button">Refresh server</button><button id="perfReset" type="button">Reset local samples</button><button id="perfCopy" type="button">Copy report</button></div>
+<p id="perfStatus" role="status">Collecting samples…</p>
+<div id="perfCards" class="perf-cards"></div>
+<canvas id="perfFrameGraph" width="320" height="78" aria-label="Recent frame times in milliseconds"></canvas>
+<h3>Animation profiling <small>Measured JS + observed frame timing</small></h3>
+<p class="perf-note">Run animation previews or use the chart. Shared frames are marked by overlapping effects; frame delays are correlation, not proof of causation.</p>
+<div class="perf-scroll"><table><thead><tr><th>Effect</th><th>Runs / calls</th><th>JS p95</th><th>Frame p95</th><th>Slow frames</th></tr></thead><tbody id="perfAnimations"></tbody></table></div>
+<h3>Server routes <small>Since process start · p95 last 128</small></h3><div class="perf-scroll"><table><thead><tr><th>Route</th><th>Requests</th><th>5xx / 4xx</th><th>Mean</th><th>p95</th><th>Max</th></tr></thead><tbody id="perfRoutes"></tbody></table></div>
+<h3>Device &amp; browser</h3><pre id="perfDevice"></pre>
+<h3>Server &amp; cache</h3><pre id="perfServer"></pre>
+<h3>Page load &amp; network</h3><pre id="perfNetwork"></pre>
+<p class="perf-note">Beta: browser hardware reporting is limited; CPU/GPU temperature, exact VRAM, Render host utilization and Cloudflare billing are not exposed. Server CPU is Go-runtime capacity, not host CPU. No diagnostics are uploaded from your device.</p>
+</aside>
 <script src="/static/app.js"></script>
 </body>
 </html>

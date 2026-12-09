@@ -10,6 +10,9 @@ import (
 	"fmt"
 	"html"
 	"regexp"
+	"runtime"
+	"runtime/metrics"
+	"sort"
 	"io"
 	"io/fs"
 	"log"
@@ -994,6 +997,103 @@ func historyBridge(method string, payload interface{}) ([]byte, error) {
  return io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 }
 
+
+// Beta telemetry: bounded route aggregates, no request URLs, credentials,
+// account identifiers, client IPs or bodies. All counters reset on restart.
+var perfStarted = time.Now()
+type perfRoute struct {
+ Count uint64
+ Failures uint64
+ ClientErrors uint64
+ Bytes uint64
+ TotalMS float64
+ MaxMS float64
+ Recent [128]float64
+}
+var perfState = struct {
+ sync.Mutex
+ active int
+ routes map[string]*perfRoute
+}{routes:make(map[string]*perfRoute)}
+type perfWriter struct { http.ResponseWriter; status int; bytes uint64; started time.Time }
+func (w *perfWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *perfWriter) WriteHeader(status int) {
+ if w.status!=0 {return}
+ w.status=status
+ w.Header().Set("Server-Timing",fmt.Sprintf("app;dur=%.2f",float64(time.Since(w.started))/float64(time.Millisecond)))
+ w.ResponseWriter.WriteHeader(status)
+}
+func (w *perfWriter) Write(p []byte)(int,error) {
+ if w.status==0 {w.WriteHeader(http.StatusOK)}
+ n,err:=w.ResponseWriter.Write(p);w.bytes+=uint64(n);return n,err
+}
+func perfRouteName(path string) string {
+ switch path {
+ case "/", "/stats": return "Dashboard HTML"
+ case "/get-skills": return "Skills API"
+ case "/get-rank": return "Rank API"
+ case "/mmr-history": return "History API"
+ case "/internal/collect-mmr": return "History collector"
+ case "/player-profile": return "Profile API"
+ case "/twitch-live": return "Twitch status"
+ case "/health": return "Health"
+ case "/unlock-theme": return "Theme unlock"
+ }
+ if strings.HasPrefix(path,"/static/"){return "Frontend files"}
+ if strings.HasPrefix(path,"/assets/"){return "Artwork"}
+ if strings.HasPrefix(path,"/badges/"){return "Badges"}
+ if strings.HasPrefix(path,"/auth/"){return "Authentication"}
+ return "Other"
+}
+func perfMiddleware(next http.Handler) http.Handler {
+ return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if r.URL.Path=="/debug/performance" {next.ServeHTTP(w,r);return}
+  start:=time.Now();pw:=&perfWriter{ResponseWriter:w,started:start}
+  perfState.Lock();perfState.active++;perfState.Unlock()
+  defer func(){
+   elapsed:=float64(time.Since(start))/float64(time.Millisecond)
+   perfState.Lock();defer perfState.Unlock();perfState.active--
+   key:=perfRouteName(r.URL.Path);m:=perfState.routes[key];if m==nil {m=&perfRoute{};perfState.routes[key]=m}
+   m.Recent[m.Count%128]=elapsed;m.Count++;m.TotalMS+=elapsed;m.Bytes+=pw.bytes
+   if elapsed>m.MaxMS {m.MaxMS=elapsed}
+   if pw.status>=500 {m.Failures++} else if pw.status>=400 {m.ClientErrors++}
+  }()
+  next.ServeHTTP(pw,r)
+ })
+}
+func perfSnapshot(a *App) map[string]interface{} {
+ var memory runtime.MemStats
+ runtime.ReadMemStats(&memory)
+ sample:=[]metrics.Sample{{Name:"/cpu/classes/total:cpu-seconds"},{Name:"/cpu/classes/idle:cpu-seconds"}}
+ metrics.Read(sample)
+ var cpu,capacity interface{}
+ if sample[0].Value.Kind()==metrics.KindFloat64 && sample[1].Value.Kind()==metrics.KindFloat64 {
+  total:=sample[0].Value.Float64();idle:=sample[1].Value.Float64();cpu=total-idle;capacity=total
+ }
+ routes:=make([]map[string]interface{},0)
+ perfState.Lock();active:=perfState.active
+ var count,failures,bytes uint64
+ for name,m:=range perfState.routes {
+  n:=int(m.Count);if n>len(m.Recent){n=len(m.Recent)}
+  values:=append([]float64(nil),m.Recent[:n]...);sort.Float64s(values)
+  p95:=0.0;if n>0 {p95=values[int(math.Ceil(float64(n)*.95))-1]}
+  routes=append(routes,map[string]interface{}{"route":name,"requests":m.Count,"server_errors":m.Failures,"client_errors":m.ClientErrors,"bytes":m.Bytes,"avg_ms":m.TotalMS/float64(m.Count),"p95_ms":p95,"max_ms":m.MaxMS,"window_samples":n})
+  count+=m.Count;failures+=m.Failures;bytes+=m.Bytes
+ }
+ perfState.Unlock()
+ sort.Slice(routes,func(i,j int)bool{return routes[i]["route"].(string)<routes[j]["route"].(string)})
+ cache:=map[string]interface{}{"ttl_seconds":statsTTL().Seconds(),"available":false}
+ if a.stats.mu.TryLock(){
+  if a.stats.snapshot!=nil {cache["available"]=true;cache["age_seconds"]=time.Since(a.stats.snapshot.fetchedAt).Seconds()}
+  cache["refreshing"]=a.stats.inFlight!=nil;cache["last_refresh_failed"]=a.stats.lastErr!=nil
+  cache["peak_syncing"]=a.stats.peakBusy;cache["peak_status"]=a.stats.peakStatus
+  a.stats.mu.Unlock()
+ }else{cache["busy"]=true}
+ var connected interface{}
+ if a.mu.TryLock(){connected=a.rpc!=nil && a.rpc.IsConnected() && time.Now().Before(a.expiresAt);a.mu.Unlock()}
+ return map[string]interface{}{"beta":true,"sampled_at":time.Now().UTC(),"uptime_seconds":time.Since(perfStarted).Seconds(),"requests":count,"server_errors":failures,"bytes":bytes,"in_flight":active,"routes":routes,"go_version":runtime.Version(),"logical_cpus":runtime.NumCPU(),"gomaxprocs":runtime.GOMAXPROCS(0),"goroutines":runtime.NumGoroutine(),"heap_bytes":memory.HeapAlloc,"heap_reserved_bytes":memory.HeapSys,"runtime_sys_bytes":memory.Sys,"gc_cycles":memory.NumGC,"gc_pause_total_ms":float64(memory.PauseTotalNs)/1e6,"go_cpu_seconds":cpu,"go_capacity_seconds":capacity,"game_connected":connected,"cache":cache}
+}
+
 func main() {
 	app := &App{
 		egs:       rlapi.NewEGS(),
@@ -1053,6 +1153,10 @@ func main() {
 	// Secret-key check for the hidden themes (keys live in THEME_SECRET_CODE and THEME_SECRET_CODE_NARUTO).
 	mux.HandleFunc("POST /unlock-theme", themeUnlockHandler(limiter))
 
+	// Opt-in debug endpoint. Only aggregate, non-secret process measurements.
+	mux.HandleFunc("GET /debug/performance",func(w http.ResponseWriter,r *http.Request){
+	 writeJSON(w,http.StatusOK,perfSnapshot(app))
+	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		if !app.mu.TryLock() {
 			writeJSON(w, http.StatusOK, map[string]interface{}{"online": true, "authenticated": nil, "busy": true})
@@ -1220,5 +1324,5 @@ func main() {
 		port = "8080"
 	}
 	log.Printf("Rocket League API listening on port %s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	log.Fatal(http.ListenAndServe(":"+port, perfMiddleware(mux)))
 }
