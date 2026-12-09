@@ -724,3 +724,17 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 @media(hover:hover){.history-playback-pill .history-speed-options button:hover{background:color-mix(in srgb,var(--history-line) 12%,transparent)}}
 @media(max-width:480px){.history-playback-pill .history-speed-toggle.expanded+.history-speed-options{width:144px}}
 @media(prefers-reduced-motion:reduce){.history-playback-pill .history-speed-options{transition:none!important;transform:none!important}}
+
+/* History selection and replay polish */
+.history-marker circle{transition:cx .17s ease-out,cy .17s ease-out,r .17s ease-out}
+.history-selected-pulse{animation:historyPointPulse .34s ease-out}
+@keyframes historyPointPulse{0%{stroke-width:5;r:7}100%{stroke-width:2;r:4.5}}
+#historyMiniHalo{transition:cx .19s ease-out,cy .19s ease-out}
+.history-finish-pulse{animation:historyFinishPulse .65s ease-out}
+@keyframes historyFinishPulse{0%,100%{stroke-width:2;opacity:1}45%{stroke-width:7;opacity:.7}}
+.history-rank-guide{animation:historyRankIn .65s ease-out both}
+@keyframes historyRankIn{from{stroke-opacity:0;stroke-dashoffset:22}to{stroke-dashoffset:0}}
+.history-mmr-segment{transition:stroke-width .16s ease;filter:drop-shadow(0 0 1px currentColor)}
+#historyMiniWindow{border-radius:5px;transition:left .24s ease,width .24s ease;pointer-events:none}
+#historyMiniWindow.history-mini-zoomed{background:color-mix(in srgb,var(--history-line) 14%,transparent);border:1px solid var(--history-line);box-sizing:border-box}
+@media(prefers-reduced-motion:reduce){.history-marker circle,#historyMiniHalo,#historyMiniWindow{transition:none!important}.history-selected-pulse,.history-finish-pulse,.history-rank-guide{animation:none!important}}
