@@ -594,3 +594,8 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 :root[data-theme="naruto"] .history-card{--history-gain:#ff4a58;--history-loss:#78213c}
 .history-recovery{font-size:12px;color:var(--muted);padding:5px 2px 7px;font-variant-numeric:tabular-nums}
 .history-options #historyColors[aria-pressed="true"]{border-color:var(--history-gain);color:var(--history-gain);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--history-gain) 15%,transparent)}
+
+/* Clean monochromatic MMR direction line. */
+.history-card{--history-gain:var(--history-line);--history-loss:color-mix(in srgb,var(--history-line) 48%,transparent)}
+:root[data-theme="kaoruko"] .history-card{--history-gain:var(--history-line);--history-loss:color-mix(in srgb,var(--history-line) 48%,transparent)}
+:root[data-theme="naruto"] .history-card{--history-gain:var(--history-line);--history-loss:color-mix(in srgb,var(--history-line) 48%,transparent)}
