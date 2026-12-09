@@ -601,3 +601,25 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 :root[data-theme="naruto"] .history-card{--history-gain:var(--history-line);--history-loss:color-mix(in srgb,var(--history-line) 48%,transparent)}
 
 .history-custom-panel{margin-top:12px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--panel2)}.history-custom-panel[hidden]{display:none}.history-custom-row{display:flex;align-items:end;gap:9px;flex-wrap:wrap}.history-custom-row label{display:flex;flex:1 1 125px;min-width:0;flex-direction:column;gap:5px;font-size:11px;color:var(--muted)}.history-custom-row input,.history-custom-row select{width:100%;min-width:0;min-height:40px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);font:inherit;font-size:14px}.history-custom-row button{min-height:40px;padding:8px 14px;background:var(--panel);border:1px solid var(--history-line);color:var(--text)}.history-custom-divider{font-size:11px;color:var(--muted);margin:13px 0 10px}.history-custom-hint{font-size:11px;color:var(--muted);margin-top:11px}@media(max-width:460px){.history-custom-row button{flex:1 1 100%}}
+
+/* Floating custom interval picker */
+.history-card{position:relative}
+.history-custom-panel{position:absolute;z-index:35;top:75px;right:14px;width:min(380px,calc(100% - 28px));padding:17px;border:1px solid color-mix(in srgb,var(--history-line) 38%,var(--border));border-radius:17px;background:var(--panel);box-shadow:0 16px 48px #0009;backdrop-filter:blur(20px)}
+.history-custom-panel[hidden],.history-custom-panel [hidden]{display:none!important}
+.history-custom-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:15px}
+.history-custom-head strong{display:block;font-size:16px;color:var(--text)}
+.history-custom-head small{display:block;font-size:11px;color:var(--muted);margin-top:3px}
+.history-custom-head button{border:1px solid var(--border);border-radius:9px;background:var(--panel2);color:var(--text);width:32px;height:32px;font-size:21px}
+.history-custom-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--panel2);border-radius:11px;margin-bottom:17px}
+.history-custom-tabs button{padding:9px 6px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:12px;font-weight:650}
+.history-custom-tabs button[aria-selected="true"]{background:var(--panel);color:var(--history-line);box-shadow:0 1px 7px #0004}
+.history-custom-panel .history-custom-row{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.history-custom-panel .history-custom-row label{font-size:11px;min-width:0}
+.history-custom-panel .history-custom-row input,.history-custom-panel .history-custom-row select{min-height:44px;font-size:16px}
+.history-custom-presets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:14px}
+.history-custom-presets button{min-width:0;padding:9px 2px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);color:var(--muted);font-size:11px}
+.history-custom-presets button[aria-pressed="true"]{border-color:var(--history-line);color:var(--history-line)}
+.history-custom-submit{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;margin-top:14px;padding:10px 14px;border:1px solid var(--history-line);border-radius:10px;background:color-mix(in srgb,var(--history-line) 15%,var(--panel2));color:var(--text);font-weight:700}
+.history-custom-submit span{font-size:18px;color:var(--history-line)}
+.history-custom-hint{margin-top:13px}
+@media(max-width:600px){.history-custom-panel{top:104px;right:10px;width:calc(100% - 20px)}.history-custom-panel .history-custom-row button{flex:initial}}

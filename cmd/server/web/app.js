@@ -1522,31 +1522,41 @@ loadStats(true);
   const offsets=[0,55,112,76,-35,-92,25,145,218,130,65,190,275,160,35,-65,95,230,320,185,70,155,285,390,250,105,-45,90,210,345,190,50,160,315,420,255,115,20,180,340,465,280,145,60,220,395,260,335];
   const base={10:1130,11:1430,13:1290};
   const demoLifetime={10:2180,11:2350,13:2480}; // PREVIEW only; later replace with persisted per-playlist peak
-  let peakFull=false,customWindow=null;
+  let peakFull=false,customWindow=null,customTab="duration";
   const customLimits={minutes:1440,hours:720,days:3650,months:120,years:10};
   const customCount=document.getElementById("historyCustomCount"),customUnit=document.getElementById("historyCustomUnit"),customPanel=document.getElementById("historyCustomPanel"),customButton=document.getElementById("historyCustomButton"),customHint=document.getElementById("historyCustomHint");
+  const customFrom=document.getElementById("historyCustomFrom"),customTo=document.getElementById("historyCustomTo");
+  const dateText=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+  const today=new Date(),oldest=new Date(today);oldest.setFullYear(oldest.getFullYear()-10);
+  customFrom.min=customTo.min=dateText(oldest);customFrom.max=customTo.max=dateText(today);
+  customTo.value=dateText(today);const initialFrom=new Date(today);initialFrom.setMonth(initialFrom.getMonth()-3);customFrom.value=dateText(initialFrom);
   function setLimit(){customCount.max=customLimits[customUnit.value];customCount.value=Math.min(customLimits[customUnit.value],Math.max(1,Math.floor(Number(customCount.value)||1)));customHint.textContent="Maximum "+customLimits[customUnit.value]+" "+customUnit.value+" · preview data only.";}
   customUnit.addEventListener("change",setLimit);
+  const closeCustom=()=>{customPanel.hidden=true;customButton.setAttribute("aria-expanded","false");};
   customButton.addEventListener("click",()=>{customPanel.hidden=!customPanel.hidden;customButton.setAttribute("aria-expanded",String(!customPanel.hidden));});
-  function activateCustom(){range="custom";root.querySelectorAll("[data-history-range]").forEach(b=>b.setAttribute("aria-pressed","false"));customButton.setAttribute("aria-pressed","true");zoom=1;document.getElementById("historyResetZoom").hidden=true;draw(true);}
+  document.getElementById("historyCustomClose").addEventListener("click",closeCustom);
+  document.addEventListener("pointerdown",e=>{if(!customPanel.hidden&&!customPanel.contains(e.target)&&!customButton.contains(e.target))closeCustom();});
+  customPanel.addEventListener("keydown",e=>{if(e.key==="Escape"){closeCustom();customButton.focus();}});
+  function switchCustomTab(tab){customTab=tab;document.getElementById("historyCustomDurationPane").hidden=tab!=="duration";document.getElementById("historyCustomDatesPane").hidden=tab!=="dates";document.getElementById("historyCustomDurationTab").setAttribute("aria-selected",String(tab==="duration"));document.getElementById("historyCustomDatesTab").setAttribute("aria-selected",String(tab==="dates"));customHint.textContent=tab==="duration"?"Maximum "+customLimits[customUnit.value]+" "+customUnit.value+" · preview data only.":"Select any dates within the last 10 years · preview data.";}
+  document.getElementById("historyCustomDurationTab").addEventListener("click",()=>switchCustomTab("duration"));
+  document.getElementById("historyCustomDatesTab").addEventListener("click",()=>switchCustomTab("dates"));
+  customPanel.querySelectorAll("[data-custom-preset]").forEach(btn=>btn.addEventListener("click",()=>{const months=Number(btn.dataset.customPreset);customUnit.value=months>=12?"years":"months";customCount.value=months>=12?months/12:months;setLimit();customPanel.querySelectorAll("[data-custom-preset]").forEach(b=>b.setAttribute("aria-pressed",String(b===btn)));}));
+  function activateCustom(label){range="custom";root.querySelectorAll("[data-history-range]").forEach(b=>b.setAttribute("aria-pressed","false"));customButton.setAttribute("aria-pressed","true");customButton.textContent="Custom · "+label;zoom=1;document.getElementById("historyResetZoom").hidden=true;closeCustom();draw(true);}
   document.getElementById("historyCustomApply").addEventListener("click",()=>{
-    const unit=customUnit.value,n=Number(customCount.value);
-    if(!Number.isInteger(n)||n<1||n>customLimits[unit]){customHint.textContent="Enter a whole number between 1 and "+customLimits[unit];return;}
-    const end=Date.now(),start=new Date(end);
-    if(unit==="minutes")start.setTime(end-n*60000);
-    else if(unit==="hours")start.setTime(end-n*3600000);
-    else if(unit==="days")start.setTime(end-n*86400000);
-    else if(unit==="months")start.setMonth(start.getMonth()-n);
-    else start.setFullYear(start.getFullYear()-n);
-    customWindow={start:start.getTime(),end};setLimit();activateCustom();
-  });
-  document.getElementById("historyCustomBetween").addEventListener("click",()=>{
-    const fromText=document.getElementById("historyCustomFrom").value,toText=document.getElementById("historyCustomTo").value;
-    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(fromText)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(toText)){customHint.textContent="Select valid start and end months.";return;}
-    const [fy,fm]=fromText.split("-").map(Number),[ty,tm]=toText.split("-").map(Number);
-    const start=Date.UTC(fy,fm-1,1),end=Date.UTC(ty,tm,1)-1,now=Date.now(),limit=new Date(now);limit.setFullYear(limit.getFullYear()-10);
-    if(start>end||start<limit.getTime()||start>now||end-start>10*366*86400000){customHint.textContent="Choose a period within the last 10 years.";return;}
-    customWindow={start,end:Math.min(now,end)};customHint.textContent="Selected period · preview data only.";activateCustom();
+    if(customTab==="duration"){
+      const unit=customUnit.value,n=Number(customCount.value);
+      if(!Number.isInteger(n)||n<1||n>customLimits[unit]){customHint.textContent="Enter a whole number between 1 and "+customLimits[unit];return;}
+      const end=Date.now(),start=new Date(end);
+      if(unit==="minutes")start.setTime(end-n*60000);
+      else if(unit==="hours")start.setTime(end-n*3600000);
+      else if(unit==="days")start.setTime(end-n*86400000);
+      else if(unit==="months")start.setMonth(start.getMonth()-n);
+      else start.setFullYear(start.getFullYear()-n);
+      customWindow={start:start.getTime(),end};activateCustom(n+({minutes:"min",hours:"h",days:"d",months:"mo",years:"y"}[unit]));return;
+    }
+    const start=new Date(customFrom.value+"T00:00:00"),finish=new Date(customTo.value+"T23:59:59.999"),now=Date.now(),limit=new Date(now);limit.setFullYear(limit.getFullYear()-10);
+    if(!Number.isFinite(start.getTime())||!Number.isFinite(finish.getTime())||start>finish||start.getTime()<new Date(dateText(limit)+"T00:00:00").getTime()||start.getTime()>now||finish.getTime()-start.getTime()>10*366*86400000){customHint.textContent="Choose valid dates within the last 10 years.";return;}
+    customWindow={start:start.getTime(),end:Math.min(now,finish.getTime())};activateCustom(customFrom.value.slice(0,7)+" – "+customTo.value.slice(0,7));
   });
   setLimit();
   let mode=11,range="7",points=[],coords=[],active=0,width=0,height=0,marker,line,circle,comparisonSeries=[],comparisonMarkers=[],segmentLines=[],colors=true,ranks=true,compare=false,zoom=1;
