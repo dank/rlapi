@@ -791,3 +791,5 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 
 
 .rank-spatial-art{position:absolute;left:-22%;top:-22%;width:144%;height:144%;overflow:visible;pointer-events:none;z-index:5;filter:drop-shadow(0 0 3px #9561d54d)}
+
+.rank-transition-league-down{color:#d9b7ff;border-color:#a77ad366;background:color-mix(in srgb,#4e286a 35%,var(--panel))}.rank-spatial-art{filter:drop-shadow(0 0 2px #9561d544)}
