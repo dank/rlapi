@@ -645,3 +645,6 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 }
 .history-custom-tabs{background:var(--panel2)}
 .history-custom-tabs button[aria-selected="true"]{outline:1px solid color-mix(in srgb,var(--history-line) 38%,transparent)}
+
+/* History playback, navigation and milestones */
+.history-replay-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 0;color:var(--muted);font-size:12px}.history-replay-bar button,.history-replay-bar select,.history-bookmarks button{border:1px solid var(--border);background:var(--panel2);color:var(--text);border-radius:8px;padding:7px 11px}.history-replay-bar label{display:flex;align-items:center;gap:6px}.history-replay-bar #historyReplayStatus{margin-left:auto;font-variant-numeric:tabular-nums}.history-minimap{position:relative;height:56px;margin:7px 0 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);overflow:hidden;cursor:crosshair}.history-minimap svg{display:block;width:100%;height:100%}.history-mini-window{pointer-events:none}.history-bookmarks,.history-milestones{display:flex;flex-wrap:wrap;gap:7px;margin:7px 0}.history-milestones span{font-size:11px;border:1px solid var(--border);border-radius:8px;padding:6px 9px;color:var(--muted)}.history-bookmarks button{font-size:11px}@media(prefers-reduced-motion:reduce){.history-replay-bar{transition:none}}

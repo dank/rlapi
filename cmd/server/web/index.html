@@ -302,7 +302,7 @@ window.cakeFallback=function(img){
     <button type="button" id="historyRanks" aria-pressed="true">Rank guides</button>
     <button type="button" id="historyCompare" aria-pressed="false">Compare</button>
     <button type="button" id="historyPeakScale" aria-pressed="false" title="Expand the graph to include the lifetime peak">Peak: Smart</button>
-    <button type="button" id="historyResetZoom" hidden>Reset zoom</button>
+    <button type="button" id="historyResetZoom" hidden>Reset zoom</button><button type="button" id="historyReplay">↻ Replay</button><button type="button" id="historyBookmark">☆ Bookmark</button>
   </div>
   <div class="history-summary">
     <div><div class="stat-label">Current MMR</div><div class="history-number" id="historyCurrent">—</div></div>
@@ -315,6 +315,7 @@ window.cakeFallback=function(img){
     <svg id="historySvg" role="img" aria-label="Illustrative MMR progression"></svg>
     <div id="historyTooltip" class="history-tooltip" hidden></div>
   </div>
+  <div class="history-replay-bar"><button type="button" id="historyPlayPause">▶ Play</button><label>Speed <select id="historySpeed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><span id="historyReplayStatus">Ready</span></div><div class="history-minimap" id="historyMinimap" title="Drag to navigate the history"><svg id="historyMiniSvg" aria-label="History overview"></svg><div id="historyMiniWindow"></div></div><div class="history-bookmarks" id="historyBookmarks"></div><div class="history-milestones" id="historyMilestones"></div>
   <input id="historyScrubber" class="history-scrubber" type="range" min="0" max="1" value="0" aria-label="Explore example history points">
   <div class="history-caption"><span id="historyDetail">Explore the graph</span><span>Example data only · not your actual MMR</span></div>
   <div id="historyLegend" class="history-legend" hidden></div>
