@@ -10,8 +10,8 @@ function fixture(debug=false){
  function element(){return {classList:{add(){}},setAttribute(){},appendChild(){},prepend(){},style:{},disabled:true};}
  for(const key of ['loadingScreen','status','refresh'])ids[key]=element();
  const body=element(),window={addEventListener:(k,fn)=>listeners[k]=fn};
- const document={body,documentElement:{classList:{add:k=>classes.add(k),contains:k=>classes.has(k)}},getElementById:k=>ids[k],querySelector:()=>body,createElement:element,createTextNode:x=>x,addEventListener(){}};
- vm.runInNewContext(guard,{window,document,location:{search:''},URLSearchParams,performance:{now:()=>100},setTimeout:fn=>{timers.set(++n,fn);return n;},clearTimeout:id=>timers.delete(id),ErrorEvent:class{}});
+ const document={body,documentElement:{classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k)}},getElementById:k=>ids[k],querySelector:()=>body,createElement:element,createTextNode:x=>x,dispatchEvent(){},addEventListener(){}};
+ vm.runInNewContext(guard,{window,document,location:{search:''},URLSearchParams,performance:{now:()=>100},setTimeout:fn=>{timers.set(++n,fn);return n;},clearTimeout:id=>timers.delete(id),Event:class{},ErrorEvent:class{}});
  return {window,timers,classes,ids,listeners};
 }
 test('application and inline scripts parse',()=>{new vm.Script(js);for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);});
@@ -28,3 +28,10 @@ test('failure diagnostics controls exist',()=>{for(const id of ['perfStartup','p
 test('functional diagnostic fields exist',()=>{for(const id of ['perfCritical','perfHealthScore','perfAPIHealth','perfDependencies','perfUIState','perfResources','perfAnalysis'])assert.ok(html.includes('id="'+id+'"'),id);});
 
 test('controlled debugging tools are present',()=>{for(const id of ['perfInject','perfRestore','perfFunctionalRun','perfRecord','perfReplay','perfStopReplay','perfSafe','perfNormal','perfCleanup'])assert.ok(html.includes('id="'+id+'"'),id);assert.ok(js.includes('function skillsFetch'));assert.ok(js.includes('debug-safe'));});
+
+test('an owner entry script failure leaves the protected page unrevealed',()=>{
+ const f=fixture(true);
+ f.listeners.error({filename:'https://example.test/static/app.js?v=abc'});
+ assert.equal(f.window.rlBoot.state.recovered,false);
+ assert.equal(f.classes.has('boot-recovered'),false);
+});

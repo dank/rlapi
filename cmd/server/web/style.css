@@ -70,12 +70,17 @@ body {
   background-repeat:no-repeat; transition:opacity 800ms ease;
 }
 .bg-bw {
-  background-image:linear-gradient(rgba(0,0,0,.10),rgba(0,0,0,.10)),url("/assets/bg-blackwhite.jpg");
   background-size:auto,auto 100%; background-position:0 0,right bottom;
 }
 .bg-kaoruko {
-  background-image:linear-gradient(180deg,rgba(30,15,24,.72),rgba(30,15,24,.60)),url("/assets/bg-kaoruko.jpg");
   background-size:auto,cover; background-position:0 0,15% 100%;
+}
+/* Load the active artwork on first paint and retain visited layers for crossfades. */
+:root[data-theme="bw"] .bg-bw,.bg-bw.art-requested {
+  background-image:linear-gradient(rgba(0,0,0,.10),rgba(0,0,0,.10)),url("/assets/bg-blackwhite.jpeg");
+}
+:root[data-theme="kaoruko"] .bg-kaoruko,.bg-kaoruko.art-requested {
+  background-image:linear-gradient(180deg,rgba(30,15,24,.72),rgba(30,15,24,.60)),url("/assets/bg-kaoruko.jpeg");
 }
 @media(max-aspect-ratio:1/1) {
   .bg-bw { background-size:auto,cover; background-position:0 0,center bottom; }
@@ -95,11 +100,12 @@ body {
 :root[data-theme="naruto"] .bg-clouds { display:block; }
 .cloud {
   position:absolute; left:0; top:var(--y); width:var(--w); opacity:var(--o);
-  aspect-ratio:240/140; filter:blur(var(--b,0px)); will-change:transform;
+  aspect-ratio:240/140;
   transform:translate3d(-100vw,0,0);
   animation:cloudDrift var(--d) linear var(--dl) infinite;
 }
-.cloud svg { display:block; width:100%; height:100%; }
+.cloud svg { display:block; width:100%; height:100%; filter:blur(var(--b,0px)); }
+:root.naruto-intro-covered .cloud { animation-play-state:paused; }
 @keyframes cloudDrift {
   from { transform:translate3d(-100vw,0,0); }
   to { transform:translate3d(105vw,0,0); }
@@ -114,6 +120,7 @@ body {
 }
 #embers.on { opacity:1; }
 
+body:not(.revealed) main { visibility:hidden; }
 main { position:relative; z-index:1; width:min(1050px,100%); margin:auto; padding:35px 20px 60px; }
 header { text-align:center; margin-bottom:18px; position:relative; }
 h1 { font-size:clamp(24px,5vw,36px); letter-spacing:.13em; margin:0; font-weight:850; }
@@ -383,6 +390,16 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
   transition:opacity .6s ease,visibility .6s ease;
 }
 #loadingScreen.loader-hidden { opacity:0; visibility:hidden; pointer-events:none; }
+#loadingScreen[hidden] { display:none; }
+:root[data-theme="naruto"] #loadingScreen.kamui-loading { background:transparent; }
+.kamui-loading .loader-text { display:none; }
+.kamui-stage,.kamui-veil { position:absolute; inset:0; }
+.kamui-veil { background:radial-gradient(ellipse at 50% 43%,#210507 0%,#080102 48%,#000 75%); }
+.kamui-eye { position:absolute; width:52vmax; height:28vmax; top:calc(50% - 6.5vmax); left:50%; transform:translate(-50%,-50%); }
+.kamui-eye svg { display:block; }
+.kamui-caption { position:absolute; top:calc(43.5% + min(24vw,138px)); left:0; right:0; text-align:center; color:#f2d9d9; pointer-events:none; contain:layout; }
+.kamui-caption [data-kamui-progress] { font-size:23px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:.08em; }
+.kamui-caption div+div { font-size:10px; letter-spacing:.32em; margin-top:9px; color:#a9686e; }
 
 /* ---- Katana awakening loader (Black & White theme) ----
    Layers, bottom to top: two black halves (they part along the cut line to reveal the site),
@@ -831,7 +848,7 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 
 .perf-login{max-width:360px}.perf-login form{display:grid;gap:8px;margin-top:12px}.perf-login input{background:#171e27;color:#e8edf5;border:1px solid #455262;border-radius:6px;padding:9px;font:inherit;min-width:0}
 
-/* First-paint owner workspace: keep theme overlays above both login and lab. */
+/* Keep owner sign-in and diagnostics above decorative transitions. */
 html.debug-entry body{min-height:100dvh}
 html.debug-entry #perfLogin{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(360px,calc(100vw - 32px));max-height:90dvh}
 html.debug-entry #perfLoginClose,html.debug-entry #perfClose{display:none}
@@ -840,6 +857,15 @@ html.debug-entry #perfCompact{display:none}
 #perfLogin,#perfDashboard{background:var(--panel,#101419);color:var(--text,#e8edf5);border-color:var(--border,#46505e)}
 #perfLogin button,#perfLogin input,#perfDashboard button,#perfIsolation{background:var(--panel2,#212934);color:var(--text,#e8edf5);border:1px solid var(--border,#455262)}
 #perfLoginTheme{margin-top:12px}#themeModal{z-index:10010}#fxCanvas,#scrollFx{z-index:10011}
+#perfLogin,#perfDashboard{z-index:10012}
+body.theme-picker-open:has(#perfDashboard:not([hidden]),#perfLogin:not([hidden])) #themeModal{
+  align-items:flex-start;padding:12px 10px;
+}
+body.theme-picker-open:has(#perfDashboard:not([hidden]),#perfLogin:not([hidden])) #themeModal .modal-box{max-height:calc(55dvh - 24px);overflow:auto}
+body.theme-picker-open #perfDashboard{max-height:43dvh}
+html.debug-entry body.theme-picker-open #perfDashboard,
+html.debug-entry body.theme-picker-open #perfLogin{position:fixed;top:auto;bottom:10px;left:50%;transform:translateX(-50%);margin:0;max-height:43dvh;overflow:auto}
+body.theme-picker-open #perfLogin{max-height:43dvh}
 .perf-timeline{max-height:220px;overflow:auto}#perfTools label{display:flex;align-items:center;gap:8px;margin:10px 0}#perfIsolation{padding:7px;border-radius:6px}#perfTools pre{margin:7px 0}
 .perf-dashboard.perf-compact{width:min(310px,calc(100vw - 20px));max-height:175px}.perf-dashboard.perf-compact>:not(.perf-heading):not(.perf-actions):not(#perfStatus){display:none}.perf-dashboard.perf-compact .perf-actions button{font-size:10px;padding:4px}
 html.perf-isolate-css main *,html.perf-isolate-css .bg-layer{animation-play-state:paused!important;transition-duration:0s!important}
@@ -857,7 +883,7 @@ html.debug-entry #perfDashboard.perf-lab{width:min(1180px,calc(100% - 32px));mar
 .perf-lab pre{background:var(--lab-surface);border:1px solid var(--lab-line);color:var(--text);padding:13px;font-size:11px;line-height:1.7}.perf-module pre{padding:10px;margin-top:10px}.perf-lab .perf-scroll{border:1px solid var(--lab-line);border-radius:9px}.perf-lab table{font-size:12px}.perf-lab th,.perf-lab td{padding:10px 12px;border-bottom:1px solid var(--lab-line)}.perf-lab th{background:var(--lab-surface);color:var(--lab-muted);text-transform:uppercase;font-size:9px;letter-spacing:.05em}.perf-lab tr:first-child td{color:var(--text)}.perf-lab tr:last-child td{border-bottom:0}.perf-lab .perf-timeline{max-height:520px}.perf-timeline th{position:sticky;top:0;z-index:1}.perf-filter{display:flex;align-items:center;gap:6px;color:var(--lab-muted);font-size:11px}.perf-lab select{max-width:100%;font:inherit;border:1px solid var(--lab-line);background:var(--lab-surface);color:var(--text);padding:8px;border-radius:6px}.perf-tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.perf-tool-grid .perf-module{margin:0}.perf-lab .perf-footer{padding:12px 24px;margin:0;border-top:1px solid var(--lab-line);font-size:10px}.perf-lab.perf-compact{padding:0}.perf-lab.perf-compact .perf-heading{padding:9px 12px 0}.perf-lab.perf-compact .perf-heading strong{font-size:15px}.perf-lab.perf-compact .perf-eyebrow,.perf-lab.perf-compact .perf-heading small,.perf-lab.perf-compact .perf-tabs,.perf-lab.perf-compact .perf-content,.perf-lab.perf-compact .perf-footer{display:none}.perf-lab.perf-compact .perf-primary-actions{padding:0 12px 5px;margin-top:6px}.perf-lab.perf-compact .perf-primary-actions button{min-height:26px;padding:4px 7px}.perf-lab.perf-compact>.perf-statusbar{display:flex;padding:6px 12px}.perf-lab.perf-compact #perfUpdated{display:none}
 @media(max-width:700px){html.debug-entry #perfDashboard.perf-lab{width:calc(100% - 18px);margin:10px auto 24px}.perf-lab-heading{padding:16px 14px 4px}.perf-lab .perf-primary-actions{padding:0 14px 12px}.perf-statusbar{padding:8px 14px}.perf-tabs{padding:6px 10px 0}.perf-content{padding:15px 12px}.perf-lab .perf-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.perf-lab .perf-metric{padding:10px;min-height:86px}.perf-tool-grid{grid-template-columns:1fr}.perf-module{padding:12px}.perf-lab .perf-footer{padding:10px 14px}.perf-section-head{flex-wrap:wrap}.perf-lab #perfUpdated{max-width:110px;overflow:hidden;text-overflow:ellipsis}.perf-lab .perf-scroll table{font-size:11px}}
 
-html.debug-test #perfDashboard{z-index:9998}html.debug-test body.revealed #perfDashboard{z-index:10001}
+
 
 .perf-lab [data-perf-page="failures"] pre{max-height:300px;overflow:auto}.perf-lab [data-perf-page="failures"] .perf-module>button{margin-top:8px}
 

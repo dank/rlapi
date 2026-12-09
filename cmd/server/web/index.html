@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#050505">
 <title>Rocket League Stats</title>
-<style>html.debug-entry main,html.debug-entry #loadingScreen{display:none!important}html.debug-entry #perfLogin:not([hidden]){display:block}</style>
+<style>
+html.debug-entry main,html.debug-entry #loadingScreen{display:none!important}
+html.debug-entry #perfLogin:not([hidden]){display:block}
+</style>
 <script>
 window.cakeFallback=function(img){
   var list=["/assets/loader-cake.webp","/assets/loader-cake.jpeg","/assets/loader-cake.jpg","/assets/loader-cake.JPG","/assets/loader-cake.JPEG"];
@@ -37,11 +40,13 @@ window.cakeFallback=function(img){
     var want=pref("rlTheme");
     if((want==="kaoruko"||want==="naruto") && list.indexOf(want)>=0) t=want;
   }catch(e){}
-  document.documentElement.setAttribute("data-theme",t);
+  var root=document.documentElement;
+  root.setAttribute("data-theme",t);
+  if(t==="naruto"&&!root.matches(".debug-entry,.debug-safe"))root.classList.add("naruto-intro-covered");
 })();
 </script>
 <link rel="stylesheet" href="/static/style.css">
-<noscript><style>.reveal-item{opacity:1 !important}#loadingScreen{display:none}</style></noscript>
+<noscript><style>main{visibility:visible!important}.reveal-item{opacity:1!important}#loadingScreen{display:none}</style></noscript>
 <style>
 html.boot-recovered #loadingScreen{display:none!important}
 html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;visibility:visible!important;animation:none!important;transform:none!important}
@@ -54,29 +59,56 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
 <script id="rlBootGuard">
 (function(){
   "use strict";
-  var debug=new URLSearchParams(location.search).get("debug")==="1";
   var state={ready:false,recovered:false,errors:0,reason:"",apiMs:null,bootMs:null};
-  var start=performance.now(),timer=0,raf=0,frames=[],last=0,reportAt=0,panel=null;
-  var testMode=document.documentElement.classList.contains("debug-test"),milestones=[],startupFrames=[],prevFrame=0;
-  function mark(name){if(testMode&&!state.ready&&milestones.length<100)milestones.push({name:name,at:Math.round(performance.now())});}
-  function sample(now){if(state.ready||state.recovered)return;if(!document.hidden&&prevFrame){startupFrames.push(now-prevFrame);if(startupFrames.length>3000)startupFrames.shift();}prevFrame=document.hidden?0:now;requestAnimationFrame(sample);}
-  function profile(){return {milestones:milestones.slice(),frames:startupFrames.slice(),state:Object.assign({},state)};}
-  function persist(){if(testMode){try{sessionStorage.setItem("rlBootProfile",JSON.stringify(profile()));}catch(_){}}}
-  if(testMode&&typeof requestAnimationFrame==="function"){mark("Early boot guard");requestAnimationFrame(sample);}
-  function recover(reason){
+  var start=performance.now(),timer=0,delegated=false,frameID=0,signingIn=false;
+  var root=document.documentElement;
+  var authMode=root.classList.contains("login-required"),testMode=root.classList.contains("debug-test");
+  var profiling=authMode||testMode,milestones=[],startupFrames=[],prevFrame=0;
+  function mark(name){if(profiling&&!state.ready&&milestones.length<100)milestones.push({name:name,at:Math.round(performance.now())});}
+  function collectFrame(now){
     if(state.ready||state.recovered)return;
+    if(!document.hidden&&prevFrame&&now>prevFrame){
+      startupFrames.push(now-prevFrame);
+      if(startupFrames.length>(authMode?360:3000))startupFrames.shift();
+    }
+    prevFrame=document.hidden?0:now;
+  }
+  function sample(now){
+    frameID=0;
+    if(state.ready||state.recovered||delegated||document.hidden)return;
+    if(authMode&&!signingIn&&now-start>5000){prevFrame=0;return;}
+    collectFrame(now);
+    scheduleFrame();
+  }
+  function scheduleFrame(){if(!frameID&&typeof requestAnimationFrame==="function")frameID=requestAnimationFrame(sample);}
+  function stopFrames(){
+    if(frameID)cancelAnimationFrame(frameID);
+    frameID=0;
+    prevFrame=0;
+  }
+  function profile(){return {milestones:milestones.slice(),frames:startupFrames.slice(),state:Object.assign({},state)};}
+  function persist(){if(profiling){try{sessionStorage.setItem(authMode?"rlLoginProfile":"rlBootProfile",JSON.stringify(profile()));}catch(_){}}}
+  if(profiling){mark(authMode?"Owner sign-in page":"Early boot guard");scheduleFrame();}
+  if(profiling)document.addEventListener("visibilitychange",function(){
+    stopFrames();
+    if(!document.hidden&&!delegated&&!state.ready&&!state.recovered)scheduleFrame();
+  });
+  function recover(reason){
+    if(state.ready||state.recovered||document.documentElement.classList.contains("debug-entry"))return;
     mark("Recovery: "+reason);state.recovered=true;state.reason=reason;persist();
     clearTimeout(timer);
     document.documentElement.classList.add("boot-recovered");
     function reveal(){
       if(!document.body)return;
       document.body.classList.add("revealed");
+      document.documentElement.classList.remove("naruto-intro-covered");
       var loader=document.getElementById("loadingScreen");
-      if(loader){loader.classList.add("loader-hidden");loader.setAttribute("aria-hidden","true");}
+      if(loader){loader.hidden=true;loader.classList.add("loader-hidden");loader.setAttribute("aria-hidden","true");}
       var status=document.getElementById("status");
       if(status)status.textContent="Startup interrupted. Reload to retry; available data remains visible.";
       var button=document.getElementById("refresh");
       if(button)button.disabled=false;
+      document.dispatchEvent(new Event("rl:boot-recovered"));
       var notice=document.createElement("div");
       notice.id="startupRecovery";notice.setAttribute("role","alert");
       notice.appendChild(document.createTextNode("The loading animation was stopped. Some features may be unavailable. "));
@@ -85,8 +117,13 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
     }
     if(document.body)reveal();else document.addEventListener("DOMContentLoaded",reveal,{once:true});
   }
-  function markReady(){mark("Reveal complete");state.ready=true;state.bootMs=Math.round(performance.now()-start);clearTimeout(timer);persist();}
-  window.rlBoot={ready:markReady,recover:recover,api:function(ms){state.apiMs=Math.round(ms);},state:state,mark:mark,profile:profile};
+  function markReady(){mark("Reveal complete");state.ready=true;state.bootMs=Math.round(performance.now()-start);clearTimeout(timer);stopFrames();persist();document.dispatchEvent(new Event("rl:boot-ready"));}
+  window.rlBoot={ready:markReady,recover:recover,api:function(ms){state.apiMs=Math.round(ms);},state:state,mark:mark,profile:profile,
+    delegateFrames:function(on){if(!testMode||delegated===on)return;delegated=on;stopFrames();if(!on&&!state.ready&&!state.recovered)scheduleFrame();},
+    signIn:function(pending){if(authMode){signingIn=pending;if(pending&&!document.hidden){stopFrames();scheduleFrame();}}},
+    collectFrame:function(now){if(testMode&&delegated)collectFrame(now);},
+    resetFrame:function(){prevFrame=0;}
+  };
   if(!document.documentElement.classList.contains("debug-entry"))timer=setTimeout(function(){recover("Startup timeout");},45000);
   window.addEventListener("error",function(e){
     var target=e.target,src=e.filename||(target&&target.tagName==="SCRIPT"?target.src:"");
@@ -192,7 +229,7 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
     <div class="cake-stage">
       <svg class="cake-ring" viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="47"/><circle class="ring-fg" cx="50" cy="50" r="47" transform="rotate(-90 50 50)"/></svg>
       <!-- Uses the cut-out loader-cake.png; falls back to webp / jpeg / jpg photo, then to the drawn cake below. -->
-      <img class="cake-img" src="/assets/loader-cake.png" alt="" decoding="async" onerror="cakeFallback(this)">
+      <img class="cake-img" data-src="/assets/loader-cake.png" alt="" decoding="async" onerror="cakeFallback(this)">
       <svg class="cake-fallback" viewBox="0 0 100 100" aria-hidden="true">
         <circle cx="50" cy="50" r="50" fill="#f6dbe3"/>
         <ellipse cx="50" cy="80" rx="35" ry="5" fill="#d9a3b3"/>
@@ -271,7 +308,7 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
   <div class="profile-wrap">
     <a class="card profile-card reveal-item" style="--i:1" href="https://steamcommunity.com/profiles/76561198841328944" target="_blank" rel="noopener noreferrer" title="Open Steam profile">
       <div class="avatar" id="avatar">
-        <img id="avatarImg" src="https://avatars.fastly.steamstatic.com/0ff7d5dfc5c1241a2ba30e49a36cfcc87426a366_full.jpg" alt="Player avatar" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        <img id="avatarImg" data-src="https://avatars.fastly.steamstatic.com/0ff7d5dfc5c1241a2ba30e49a36cfcc87426a366_full.jpg" alt="Player avatar" referrerpolicy="no-referrer" onerror="this.style.display='none'">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="12" cy="8" r="4" fill="currentColor" opacity=".9"/>
           <path d="M4 21c0-4.2 3.4-7 8-7s8 2.8 8 7" fill="currentColor" opacity=".65"/>
@@ -302,9 +339,9 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
 
 <div class="section-heading"><h2>Historical highest rank</h2><span></span></div>
 <section class="card featured reveal-item" id="featured" style="--i:4">
-  <img class="peak-art peak-art-bw" src="/assets/peak-blackwhite.png" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
-  <img class="peak-art peak-art-kaoruko" src="/assets/peak-kaoruko.png" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
-  <img class="peak-art peak-art-naruto" src="/assets/sharingan.svg" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
+  <img class="peak-art peak-art-bw" data-src="/assets/peak-blackwhite.png" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
+  <img class="peak-art peak-art-kaoruko" data-src="/assets/peak-kaoruko.png" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
+  <img class="peak-art peak-art-naruto" data-src="/assets/sharingan.svg" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'">
   <div class="featured-label">Highest recorded competitive peak</div>
   <div class="featured-content">
     <div class="rank-emblem" id="peakEmblem"></div>
@@ -458,7 +495,7 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
   </div>
 </div>
 
-<aside id="perfLogin" class="perf-dashboard perf-login" aria-label="Owner debug login" hidden><div class="perf-heading"><div><strong>Owner debug login</strong><small>Private performance lab · BETA</small></div><button id="perfLoginClose" type="button" aria-label="Close login">×</button></div><button id="perfLoginTheme" type="button">Change Theme</button><form id="perfLoginForm"><label for="perfUser">Username</label><input id="perfUser" name="username" autocomplete="username" required maxlength="128"><label for="perfPassword">Password</label><input id="perfPassword" name="password" type="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Sign in</button><p id="perfLoginStatus" role="status"></p></form></aside>
+<aside id="perfLogin" class="perf-dashboard perf-login" aria-label="Owner debug login" hidden><div class="perf-heading"><div><strong>Owner debug login</strong><small>Private performance lab · BETA</small></div><button id="perfLoginClose" type="button" aria-label="Close login">×</button></div><button id="perfLoginTheme" type="button">Change Theme</button><form id="perfLoginForm" action="/debug/login" method="post"><label for="perfUser">Username</label><input id="perfUser" name="username" autocomplete="username" required maxlength="128"><label for="perfPassword">Password</label><input id="perfPassword" name="password" type="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Sign in</button><p id="perfLoginStatus" role="status"></p></form></aside>
 <aside id="perfDashboard" class="perf-dashboard perf-lab" aria-label="Performance dashboard" hidden>
 <div class="perf-heading perf-lab-heading"><div><div class="perf-eyebrow">OWNER WORKSPACE / DIAGNOSTICS</div><strong>Performance Lab</strong> <span class="perf-beta">BETA</span><small>Browser performance · service telemetry · controlled tests</small></div><button id="perfClose" type="button" aria-label="Close performance dashboard">×</button></div>
 <div class="perf-actions perf-primary-actions"><button id="perfWorkspace" class="perf-primary" type="button">Test website</button><button id="perfTheme" type="button">Change Theme</button><button id="perfCompact" type="button">Compact</button><button id="perfLogout" type="button">Log out</button></div>
@@ -476,7 +513,8 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
 <section data-perf-page="rendering" hidden>
 <div class="perf-section-head"><div><h3>Animation profiler</h3><small>Ranked by observed frame delay, with measured JS time</small></div><button type="button" data-perf-go="tools">Isolation tools</button></div>
 <p class="perf-note">Shared frames can be associated with several effects. Timing correlation does not establish the cause of a slow frame.</p>
-<div class="perf-scroll"><table><thead><tr><th>Effect</th><th>Runs / calls</th><th>JS p95</th><th>Frame p95</th><th>Slow frames</th></tr></thead><tbody id="perfAnimations"></tbody></table></div>
+<div class="perf-scroll"><table><thead><tr><th>Effect</th><th>Runs / calls</th><th>JS p95</th><th>Frame p95</th><th>Average / min FPS</th><th>Slow frames</th></tr></thead><tbody id="perfAnimations"></tbody></table></div>
+<div class="perf-module"><h3>Browser rendering observations</h3><pre id="perfRendering"></pre></div>
 <div class="perf-module"><h3>Runtime growth</h3><pre id="perfTrend"></pre></div>
 </section>
 <section data-perf-page="server" hidden>
@@ -498,7 +536,7 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
 </section>
 <section data-perf-page="failures" hidden>
 <div class="perf-section-head"><div><h3>Failure diagnostics</h3><small>Local exceptions, startup stages and component integrity</small></div><button id="perfSelfTest" type="button">Run self-test</button></div>
-<div class="perf-module"><h3>Functional health score</h3><pre id="perfHealthScore"></pre></div><div class="perf-module"><h3>API validation &amp; network failures</h3><pre id="perfAPIHealth"></pre></div><div class="perf-module"><h3>Dependency health</h3><pre id="perfDependencies"></pre></div><div class="perf-module"><h3>UI state &amp; cleanup</h3><pre id="perfUIState"></pre></div><div class="perf-module"><h3>Tracked timers &amp; listeners</h3><pre id="perfResources"></pre></div><div class="perf-module"><h3>Incident analysis &amp; recovery</h3><pre id="perfAnalysis"></pre></div><div class="perf-module"><h3>Full startup profile</h3><pre id="perfStartup"></pre><button id="perfRetest" type="button">Restart full intro test</button></div>
+<div class="perf-module"><h3>Functional health score</h3><pre id="perfHealthScore"></pre></div><div class="perf-module"><h3>API validation &amp; network failures</h3><pre id="perfAPIHealth"></pre></div><div class="perf-module"><h3>Dependency health</h3><pre id="perfDependencies"></pre></div><div class="perf-module"><h3>UI state &amp; cleanup</h3><pre id="perfUIState"></pre></div><div class="perf-module"><h3>Tracked timers &amp; listeners</h3><pre id="perfResources"></pre></div><div class="perf-module"><h3>Incident analysis &amp; recovery</h3><pre id="perfAnalysis"></pre></div><div class="perf-module"><h3>Full startup profile</h3><pre id="perfStartup"></pre><h3>Sign-in profile</h3><pre id="perfLoginTrace"></pre><button id="perfRetest" type="button">Restart full intro test</button></div>
 <div class="perf-module"><h3>Component health</h3><pre id="perfHealth"></pre></div>
 <div class="perf-module"><h3>Animation cleanup comparisons</h3><pre id="perfCleanup"></pre></div><div class="perf-module"><h3>Animation and resource lifecycle</h3><pre id="perfLifecycle"></pre></div>
 <div class="perf-module"><h3>Exceptions &amp; incident recorder</h3><p class="perf-note">Error categories and local source coordinates only. Arbitrary exception messages and credentials are excluded.</p><pre id="perfFaults"></pre><div class="perf-actions"><button id="perfIncident" type="button">Capture incident</button><button id="perfClearIncidents" type="button">Clear incidents</button></div></div>
@@ -507,6 +545,6 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
 </div>
 <p class="perf-note perf-footer">BETA · Local device diagnostics are not uploaded. Hardware temperatures, exact GPU/VRAM usage and Render host utilization are not exposed. Server CPU is Go runtime capacity.</p>
 </aside>
-<script src="/static/app.js"></script>
+<script defer src="/static/app.js"></script>
 </body>
 </html>

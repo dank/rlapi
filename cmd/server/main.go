@@ -943,7 +943,7 @@ func playerProfileHandler(w http.ResponseWriter, r *http.Request) {
 			profileFetched = time.Now().Add(-25 * time.Minute) // retry in ~5 minutes
 		}
 	}
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(profileCache)
 }
@@ -1037,6 +1037,17 @@ func debugAuthorized(r *http.Request) bool {
  expiry,ok:=debugSessions.tokens[hash]
  return ok && time.Now().Before(expiry)
 }
+func ownerDashboardOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !debugAuthorized(r) {
+			w.Header().Set("Cache-Control", "no-store")
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Owner sign-in required"})
+			return
+		}
+		next(w, r)
+	}
+}
+
 func debugSameOrigin(r *http.Request) bool {
  u,err:=url.Parse(r.Header.Get("Origin"))
  return err==nil && u.Scheme=="https" && strings.EqualFold(u.Host,r.Host)
@@ -1200,25 +1211,52 @@ func main() {
 		path := "/static/" + name
 		versionedHTML = strings.ReplaceAll(versionedHTML, path, fmt.Sprintf("%s?v=%x", path, sum[:12]))
 	}
+	// The sign-in response omits the dashboard markup and its asset references.
+	beforeMain, mainAndAfter, foundMain := strings.Cut(versionedHTML, "<main>")
+	_, afterMain, foundEnd := strings.Cut(mainAndAfter, "</main>")
+	if !foundMain || !foundEnd {
+		log.Fatal("dashboard template is missing <main>")
+	}
+	loginHTML := beforeMain + afterMain
 	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 		w.Header().Set("Cache-Control", "no-store, max-age=0")
-		page := strings.ReplaceAll(versionedHTML, "{{TRACKER_URL}}", trackerURL())
-		if r.URL.Path=="/debug/test" && debugAuthorized(r) {
-			className:="debug-test"
-			if r.URL.Query().Get("safe")=="1" {className+=" debug-safe"}
-			page=strings.Replace(page,"<html lang=\"en\">","<html lang=\"en\" class=\""+className+"\">",1)
-		} else if r.URL.Path=="/debug" || r.URL.Path=="/debug/test" || r.URL.Query().Get("debug")=="1" {
-			page=strings.Replace(page,"<html lang=\"en\">","<html lang=\"en\" class=\"debug-entry\">",1)
+		debugTest := r.URL.Path == "/debug/test"
+		debugEntry := r.URL.Path == "/debug" || r.URL.Query().Get("debug") == "1"
+		authorized := debugAuthorized(r)
+		page := versionedHTML
+		var className string
+		switch {
+		case !authorized:
+			className = "debug-entry login-required"
+			if !debugTest && !debugEntry {
+				className += " site-entry"
+			}
+			page = strings.Replace(loginHTML, `aria-label="Owner debug login" hidden`, `aria-label="Owner debug login"`, 1)
+			message := "Sign in with your owner credentials."
+			if !debugConfigured() {
+				message = "Owner sign-in is unavailable. Configure DEBUG_USERNAME and DEBUG_PASSWORD."
+			}
+			page = strings.Replace(page, `<p id="perfLoginStatus" role="status"></p>`, `<p id="perfLoginStatus" role="status">`+message+`</p>`, 1)
+		case debugTest:
+			className = "debug-test"
+			if r.URL.Query().Get("safe") == "1" {
+				className += " debug-safe"
+			}
+		case debugEntry:
+			className = "debug-entry debug-authorized"
 		}
-		_, _ = io.WriteString(w,page)
+		if className != "" {
+			page = strings.Replace(page, `<html lang="en">`, `<html lang="en" class="`+className+`">`, 1)
+		}
+		_, _ = io.WriteString(w, strings.ReplaceAll(page, "{{TRACKER_URL}}", trackerURL()))
 	}
 
 	mux.HandleFunc("GET /", dashboardHandler)
 	mux.HandleFunc("GET /stats", dashboardHandler)
 	mux.HandleFunc("GET /debug", dashboardHandler)
 	mux.HandleFunc("GET /debug/test", dashboardHandler)
-	mux.HandleFunc("GET /player-profile", playerProfileHandler)
+	mux.HandleFunc("GET /player-profile", ownerDashboardOnly(playerProfileHandler))
 	mux.HandleFunc("GET /twitch-live", twitchLiveHandler)
 
 	mux.Handle("GET /badges/", http.StripPrefix(
@@ -1353,13 +1391,13 @@ func main() {
   if err != nil { log.Printf("MMR history collection: %v",err); writeJSON(w,http.StatusBadGateway,map[string]string{"error":"History write failed"}); return }
   w.Header().Set("Content-Type","application/json"); w.Header().Set("Cache-Control","no-store"); _,_=w.Write(data)
  })
- mux.HandleFunc("GET /mmr-history",func(w http.ResponseWriter,r *http.Request){
+ mux.HandleFunc("GET /mmr-history",ownerDashboardOnly(func(w http.ResponseWriter,r *http.Request){
   data,err:=historyBridge(http.MethodGet,nil)
   if err!=nil {writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"History unavailable"});return}
   w.Header().Set("Content-Type","application/json");w.Header().Set("Cache-Control","no-store");_,_=w.Write(data)
- })
+ }))
 
-	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /get-skills", ownerDashboardOnly(func(w http.ResponseWriter, r *http.Request) {
 		phaseStart:=time.Now()
 		snapshot, stale, err := app.sharedStats(r.Context())
 		w.Header().Set("Server-Timing",fmt.Sprintf("stats;dur=%.2f",float64(time.Since(phaseStart))/float64(time.Millisecond)))
@@ -1376,9 +1414,9 @@ func main() {
 		response["StatsFetchedAt"], _ = json.Marshal(snapshot.fetchedAt)
 		response["StatsStale"], _ = json.Marshal(stale)
 		writeJSON(w, http.StatusOK, response)
-	})
+	}))
 
-	mux.HandleFunc("GET /get-rank", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /get-rank", ownerDashboardOnly(func(w http.ResponseWriter, r *http.Request) {
 		snapshot, stale, err := app.sharedStats(r.Context())
 		if err != nil {
 			writeText(w, http.StatusServiceUnavailable, "Rank unavailable: statistics temporarily unavailable")
@@ -1404,7 +1442,7 @@ func main() {
 		message := fmt.Sprintf("1s: %s | 2s: %s", onesText, twosText)
 		if stale { message += " (cached; live update unavailable)" }
 		writeText(w, http.StatusOK, message)
-	})
+	}))
 
 	port := os.Getenv("PORT")
 	if port == "" {

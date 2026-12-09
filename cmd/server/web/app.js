@@ -3,9 +3,13 @@
    not a claim that the browser exposes per-animation GPU cost. */
 const rlPerf=(()=>{
   let enabled=false,raf=0,last=0,uiAt=0,timer=0,server=null,serverError="",serverRTT=null,fetchAbort=null,cpuPercent=null,previousCPU=null,observer=null,eventObserver=null,longTasks=0,longTaskMS=0,eventMax=0,overlapFrames=0;
+  let currentPhase="",loafObserver=null,loafCount=0,loafMax=0,longestRender=null;
+  let shiftObserver=null,shiftCount=0,worstShift=null;
   const recent=[],records=new Map(),active=new Map(),limit=360,timeline=[],traces=[],memory=[],serverHistory=[];
   let isolation="",baseline=null,bench=null,benchRun=0,benchmarking=false,lastMem=0,lastTrace=0,workspaceStarted=false,testing=false;
   const debugEntry=document.documentElement.classList.contains("debug-entry"),debugTest=document.documentElement.classList.contains("debug-test");
+  const siteEntry=document.documentElement.classList.contains("site-entry");
+  const loginRequired=document.documentElement.classList.contains("login-required");
   const version=()=>document.querySelector('script[src*="/static/app.js"]')?.src.split("?v=")[1]||"unknown";
   function event(kind,detail=""){if(!enabled)return;timeline.push({at:Math.round(performance.now()),kind,detail:String(detail).slice(0,160)});if(timeline.length>240)timeline.shift();}
   function loadBaseline(){try{return JSON.parse(localStorage.getItem("rlPerfBaseline")||"null");}catch(_){return null;}}
@@ -135,6 +139,7 @@ const rlPerf=(()=>{
   }
   let stressActive=false,stressToken=0,stressResult=null,selfResult=null;
   function readLocal(key){try{return JSON.parse(sessionStorage.getItem(key)||"null");}catch(_){return null;}}
+  function loginProfile(){return readLocal("rlLoginProfile");}
   function startupProfile(){return debugTest?window.rlBoot?.profile?.():readLocal("rlBootProfile");}
   function persistIncidents(){try{sessionStorage.setItem("rlIncidents",JSON.stringify(incidents));}catch(_){}}
   function captureIncident(reason){
@@ -175,24 +180,53 @@ const rlPerf=(()=>{
     hud.hidden=!busy;
     if(!busy||now-hudAt<200)return;
     hudAt=now;
-    const f=stats(hudRecent),fps=f.avg?1000/f.avg:0;
-    hudText.textContent=(intro?"STARTUP INTRO":"THEME TRANSITION")+"\n"+(f.count?fmt(fps,0)+" FPS  ·  "+ms(f.p95)+" p95":"Sampling…")+"\nWorst "+ms(hudPeak)+"  ·  "+hudSlow+"/"+hudFrames+" >25 ms";
+    const f=stats(hudRecent);
+    hudText.textContent=(intro?"STARTUP INTRO":"THEME TRANSITION")+"\n"+(f.count?fmt(f.fps,0)+" FPS avg · "+fmt(f.minFPS,0)+" min · "+ms(f.p95)+" p95":"Sampling…")+"\nWorst "+ms(hudPeak)+"  ·  "+hudSlow+"/"+hudFrames+" >25 ms";
   }
   function chooseTab(name){if(!["overview","rendering","server","timeline","tools","failures","device"].includes(name))return;labTab=name;document.querySelectorAll("[data-perf-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.perfTab===name)));document.querySelectorAll("[data-perf-page]").forEach(p=>p.hidden=p.dataset.perfPage!==name);if(enabled)render();}
   document.querySelectorAll("[data-perf-tab],[data-perf-go]").forEach(b=>b.addEventListener("click",()=>chooseTab(b.dataset.perfTab||b.dataset.perfGo)));
   document.querySelectorAll("[data-perf-refresh]").forEach(b=>b.addEventListener("click",()=>refresh()));
   $("perfFilter")?.addEventListener("change",()=>{if(enabled)render();});
   const push=(a,v,max=limit)=>{a.push(v);if(a.length>max)a.shift();};
-  const stats=a=>{if(!a.length)return {avg:0,p95:0,max:0,count:0};const sorted=a.slice().sort((a,b)=>a-b);return{avg:a.reduce((x,y)=>x+y,0)/a.length,p95:sorted[Math.ceil(a.length*.95)-1],max:sorted[sorted.length-1],count:a.length};};
+  const stats=a=>{
+    if(!a.length)return {avg:null,p95:null,max:null,fps:null,minFPS:null,count:0};
+    const sorted=a.slice().sort((a,b)=>a-b);
+    const avg=a.reduce((x,y)=>x+y,0)/a.length,max=sorted[sorted.length-1];
+    return {avg,p95:sorted[Math.ceil(a.length*.95)-1],max,fps:1000/avg,minFPS:1000/max,count:a.length};
+  };
   function record(name){let r=records.get(name);if(!r){r={name,runs:0,calls:0,js:[],frames:[],slow:0,totalFrames:0};records.set(name,r);}return r;}
   function begin(name,ms){if(!enabled)return;cleanupStart(name,ms);record(name).runs++;event("Effect started",name);active.set(name,Math.max(active.get(name)||0,performance.now()+ms));}
   function cost(name,ms){if(!enabled)return;const r=record(name);r.calls++;push(r.js,ms);active.set(name,Math.max(active.get(name)||0,performance.now()+50));}
   function wrap(name,fn){return function(...args){if(!enabled)return fn.apply(this,args);const start=performance.now();try{return fn.apply(this,args);}finally{cost(name,performance.now()-start);}};}
+  function setPhase(name){
+    if(!enabled||name===currentPhase)return;
+    currentPhase=name;
+    if(name){record(name).runs++;event("Effect phase",name);}
+  }
   function tick(now){
     if(!enabled||document.hidden){last=0;raf=0;return;}
-    updateHUD(now,last?now-last:0);
-    if(last){const dt=now-last;push(recent,dt);const names=[];for(const [name,until] of active){if(until>=now)names.push(name);else {active.delete(name);event("Effect window ended",name);}}if(names.length>1)overlapFrames++;if(dt>35)event("Frame spike",dt.toFixed(1)+" ms · "+(names.join(", ")||"unattributed"));for(const name of names){const r=record(name);push(r.frames,dt);r.totalFrames++;if(dt>25)r.slow++;}}
-    last=now;if(now-uiAt>1000){uiAt=now;render();}raf=requestAnimationFrame(tick);
+    window.rlBoot?.collectFrame?.(now);
+    const dt=last?now-last:0;
+    updateHUD(now,dt);
+    if(dt>0){
+      push(recent,dt);
+      const names=currentPhase?[currentPhase]:[];
+      for(const [name,until] of active){
+        if(until>=now)names.push(name);
+        else {active.delete(name);event("Effect window ended",name);}
+      }
+      if(names.length>1)overlapFrames++;
+      if(dt>35)event("Frame spike",dt.toFixed(1)+" ms · "+(names.join(", ")||"unattributed"));
+      for(const name of names){
+        const r=record(name);
+        push(r.frames,dt);
+        r.totalFrames++;
+        if(dt>25)r.slow++;
+      }
+    }
+    last=now;
+    if(now-uiAt>1000){uiAt=now;render();}
+    raf=requestAnimationFrame(tick);
   }
   function fmt(n,d=1){return typeof n==="number"&&Number.isFinite(n)?n.toFixed(d):"Unavailable";}
   function mb(n){return typeof n==="number"?fmt(n/1048576)+" MiB":"Unavailable";}
@@ -211,20 +245,25 @@ const rlPerf=(()=>{
   function rows(id,data){const body=$(id);if(!body)return;const frag=document.createDocumentFragment();for(const line of data){const tr=document.createElement("tr");for(const value of line){const td=document.createElement("td");td.textContent=String(value);tr.appendChild(td);}frag.appendChild(tr);}body.replaceChildren(frag);}
   function render(){
     if(!enabled)return;
-    collectExtra();inspectHealth();checkCleanup(performance.now());renderCritical();
-    const st=stats(recent),fps=st.avg?1000/st.avg:0;
+    collectExtra();
+    const compact=$("perfDashboard").classList.contains("perf-compact");
+    if(!compact||window.rlBoot?.state.ready){
+      inspectHealth();
+      checkCleanup(performance.now());
+      renderCritical();
+    }
+    $("perfDashboard").classList.toggle("perf-server-warning",!!serverError);
+    const st=stats(recent);
+    if(compact){$("perfStatus").textContent=(st.count?fmt(st.fps,0)+" FPS avg · "+fmt(st.minFPS,0)+" min · "+ms(st.p95)+" p95":"Collecting frames")+(serverError?" · Server error":"");return;}
     const ranked=[...records.values()].map(r=>({...r,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>(b.f.p95||b.j.p95)-(a.f.p95||a.j.p95));
     const top=ranked.find(r=>r.f.count>=3)||ranked[0],chart=$("historySvg");
-    const metrics=[["Observed FPS",st.count?fmt(fps,0):"—","Not hardware refresh rate"],["Frame p95",ms(st.p95),"Recent "+st.count+" frames"],["Worst frame",ms(st.max),recent.filter(x=>x>25).length+" >25 ms"],["Slowest observed effect",top?.name||"Run a preview",top?ms(top.f.p95)+" frame p95":"No samples"],["Server round trip",ms(serverRTT),serverError||"Manual / 15 s refresh"],["Server errors",server?server.server_errors+" / "+server.requests:"—","Since restart"],["DOM / SVG nodes",document.getElementsByTagName("*").length+" / "+(chart?.querySelectorAll("*").length||0),"Includes diagnostics panel"],["JS errors",String(window.rlBoot?.state.errors??0),"Since page load"]];
-    const compact=$("perfDashboard").classList.contains("perf-compact");
+    const metrics=[["Rolling FPS",fmt(st.fps,0),"Minimum "+fmt(st.minFPS,0)+" · "+st.count+" frame intervals"],["Frame p95",ms(st.p95),"Recent "+st.count+" frames"],["Worst frame",ms(st.max),recent.filter(x=>x>25).length+" >25 ms"],["Slowest observed effect",top?.name||"Run a preview",top?ms(top.f.p95)+" frame p95":"No samples"],["Server round trip",ms(serverRTT),serverError||"Manual / 15 s refresh"],["Server errors",server?server.server_errors+" / "+server.requests:"—","Since restart"],["DOM / SVG nodes",document.getElementsByTagName("*").length+" / "+(chart?.querySelectorAll("*").length||0),"Includes diagnostics panel"],["JS errors",String(window.rlBoot?.state.errors??0),"Since page load"]];
     const container=$("perfCards");if(container&&labTab==="overview"&&!compact){const frag=document.createDocumentFragment();for(const [label,value,sub] of metrics){const box=document.createElement("div");box.className="perf-metric";for(const [tag,text] of [["small",label],["strong",value],["em",sub]]){const n=document.createElement(tag);n.textContent=text;box.appendChild(n);}frag.appendChild(box);}container.replaceChildren(frag);}
-    if(labTab==="rendering"&&!compact)rows("perfAnimations",ranked.length?ranked.map(r=>[r.name,r.runs+" / "+r.calls,r.j.count?ms(r.j.p95):"—",r.f.count?ms(r.f.p95):"—",r.slow+" / "+r.totalFrames]):[["No samples yet","—","—","—","—"]]);
+    if(labTab==="rendering"&&!compact)rows("perfAnimations",ranked.length?ranked.map(r=>[r.name,r.runs+" / "+r.calls,r.j.count?ms(r.j.p95):"—",r.f.count?ms(r.f.p95):"—",r.f.count?fmt(r.f.fps,0)+" / "+fmt(r.f.minFPS,0):"—",r.slow+" / "+r.totalFrames]):[["No samples yet","—","—","—","—","—"]]);
     if(labTab==="server"&&!compact)rows("perfRoutes",server?.routes?.length?server.routes.map(r=>[r.route,r.requests,r.server_errors+" / "+r.client_errors,ms(r.avg_ms),ms(r.p95_ms),ms(r.max_ms)]):[["No server sample","—","—","—","—","—"]]);
     if(labTab==="device"&&!compact){$("perfDevice").textContent=device();$("perfNetwork").textContent=networkText();}if(labTab==="server"&&!compact)$("perfServer").textContent=serverText();
     $("perfStatus").textContent=(serverError||"Sampling enabled · updates every second")+" · "+(document.hidden?"paused in background":"visible tab");
     $("perfUpdated").textContent=server?"Server · "+new Date(server.sampled_at).toLocaleTimeString():"Awaiting server";
-    $("perfDashboard").classList.toggle("perf-server-warning",!!serverError);
-    if(compact){$("perfStatus").textContent=(st.count?fmt(fps,0)+" FPS · "+ms(st.p95)+" p95":"Collecting frames")+(serverError?" · Server error":"");return;}
     renderExtra();
     if(labTab!=="overview")return;
     const canvas=$("perfFrameGraph"),ctx=canvas?.getContext("2d");if(ctx){
@@ -244,12 +283,12 @@ const rlPerf=(()=>{
   async function refresh(){
     if(!enabled||document.hidden||fetchAbort)return;
     const ctrl=new AbortController();fetchAbort=ctrl;const start=performance.now(),timeout=setTimeout(()=>ctrl.abort(),8000);
-    try{const resp=await fetch("/debug/performance",{cache:"no-store",signal:ctrl.signal});if(resp.status===401){close();showLogin("Session expired. Sign in again.");return;}if(!resp.ok)throw Error("HTTP "+resp.status);const data=await resp.json();if(!enabled||fetchAbort!==ctrl)return;serverRTT=performance.now()-start;serverError="";
+    try{const resp=await fetch("/debug/performance",{cache:"no-store",signal:ctrl.signal});if(resp.status===401){close();location.reload();return;}if(!resp.ok)throw Error("HTTP "+resp.status);const data=await resp.json();if(!enabled||fetchAbort!==ctrl)return;serverRTT=performance.now()-start;serverError="";
       if(typeof data.go_cpu_seconds==="number"&&typeof data.go_capacity_seconds==="number"){
         if(previousCPU&&data.go_capacity_seconds>previousCPU.cap&&data.go_cpu_seconds>=previousCPU.cpu)cpuPercent=Math.max(0,Math.min(100,100*(data.go_cpu_seconds-previousCPU.cpu)/(data.go_capacity_seconds-previousCPU.cap)));else cpuPercent=null;
         previousCPU={cpu:data.go_cpu_seconds,cap:data.go_capacity_seconds};
       }server=data;serverHistory.push({at:Date.now(),cpu:cpuPercent,heap:data.heap_bytes,rtt:serverRTT,requests:data.requests});if(serverHistory.length>120)serverHistory.shift();event("Server sample",ms(serverRTT));
-    }catch(e){if(enabled&&fetchAbort===ctrl)serverError="Server sample failed: "+e.message;}
+    }catch(e){if(enabled&&fetchAbort===ctrl&&!document.hidden)serverError="Server sample failed: "+e.message;}
     finally{clearTimeout(timeout);if(fetchAbort===ctrl)fetchAbort=null;if(enabled&&!document.hidden)render();}
   }
 
@@ -266,8 +305,8 @@ const rlPerf=(()=>{
       event("Request completed",name+" · "+ms(r.duration));
     }lastTrace=now;
   }
-  function summary(){return {version:version(),date:new Date().toISOString(),frame:stats(recent),effects:[...records.values()].map(r=>({name:r.name,js:stats(r.js),frames:stats(r.frames),slow:r.slow,total:r.totalFrames})),benchmark:bench};}
-  function report(){return {...summary(),device:device(),network:networkText(),server,serverRTT,cpuPercent,timeline:timeline.slice(),traces:traces.slice(),memory:memory.slice(),serverHistory:serverHistory.slice(),baseline,isolation,startup:startupProfile(),faults:faults.slice(),incidents:incidents.slice(),selfTest:selfResult,stress:stressResult,controlledTests:{injection:injectResult,suite:suiteResult,actions:actions.slice(),cleanup:cleanupResults.slice(),safeMode:document.documentElement.classList.contains("debug-safe")},functional:{health:healthSummary(),issues:[...issues.values()],requests:requests.slice(),validation,recovery:recovery.slice(),tasks:[...tasks.values()],listeners:[...listeners.entries()]}};}
+  function summary(){return {version:version(),date:new Date().toISOString(),frame:stats(recent),browserRendering:{longTasks:observer?longTasks:null,longTaskMS:observer?longTaskMS:null,longAnimationFrames:loafObserver?loafCount:null,longestAnimationFrameMS:loafObserver&&loafCount?loafMax:null,longestRenderToFrameEndMS:longestRender,layoutShifts:shiftObserver?shiftCount:null,worstLayoutShift:worstShift},effects:[...records.values()].map(r=>({name:r.name,js:stats(r.js),frames:stats(r.frames),slow:r.slow,total:r.totalFrames})),benchmark:bench};}
+  function report(){return {...summary(),device:device(),network:networkText(),server,serverRTT,cpuPercent,timeline:timeline.slice(),traces:traces.slice(),memory:memory.slice(),serverHistory:serverHistory.slice(),baseline,isolation,startup:startupProfile(),login:loginProfile(),faults:faults.slice(),incidents:incidents.slice(),selfTest:selfResult,stress:stressResult,controlledTests:{injection:injectResult,suite:suiteResult,actions:actions.slice(),cleanup:cleanupResults.slice(),safeMode:document.documentElement.classList.contains("debug-safe")},functional:{health:healthSummary(),issues:[...issues.values()],requests:requests.slice(),validation,recovery:recovery.slice(),tasks:[...tasks.values()],listeners:[...listeners.entries()]}};}
   function renderExtra(){
     const f=stats(recent),ranked=[...records.values()].map(r=>({name:r.name,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>b.f.p95-a.f.p95),notes=[];
     const sorted=recent.slice().sort((a,b)=>a-b),budget=sorted.length>=30?sorted[Math.floor(sorted.length*.15)]:null;
@@ -286,6 +325,13 @@ const rlPerf=(()=>{
     if(labTab==="timeline"){const filter=$("perfFilter").value;const visible=timeline.filter(x=>!filter||x.kind.startsWith(filter)).slice().reverse();rows("perfTimeline",visible.length?visible.map(x=>[fmt(x.at/1000,2)+"s",x.kind,x.detail]):[["—","No matching events",""]]);}
     if(labTab==="server")rows("perfTrace",traces.slice(-12).reverse().map(x=>[x.name,ms(x.ms),ms(x.ttfb),x.phase||"Unavailable"]));
     const m=memory[memory.length-1],a=memory[0],q=serverHistory[serverHistory.length-1];
+    if(labTab==="rendering")$("perfRendering").textContent=[
+      "Long tasks (50 ms or more): "+(observer?longTasks+" · "+ms(longTaskMS)+" total":"Unavailable"),
+      "Long animation frames (50 ms or more): "+(loafObserver?loafCount+(loafCount?" · worst "+ms(loafMax):""):"Unavailable"),
+      "Longest render start to frame end among long frames: "+ms(longestRender),
+      "Layout shifts without recent input: "+(shiftObserver?shiftCount+(shiftCount?" · largest "+fmt(worstShift,3):""):"Unavailable"),
+      "Frame intervals come from requestAnimationFrame. GPU time and presentation timestamps are unavailable."
+    ].join("\n");
     if(labTab==="rendering")$("perfTrend").textContent=["Local samples: "+memory.length+" · server samples: "+serverHistory.length,m?"DOM "+m.dom+" (change "+(m.dom-a.dom)+") · SVG "+m.svg+" · active animations "+(m.animations??"Unavailable"):"No memory samples",m?"JS heap "+mb(m.heap):"",q?"Latest server heap "+mb(q.heap)+" · CPU "+fmt(q.cpu)+"% · RTT "+ms(q.rtt):"No server samples"].filter(Boolean).join("\n");
   }
   function workspace(){
@@ -325,7 +371,9 @@ const rlPerf=(()=>{
 
   function componentChecks(){
     const out=[],add=(name,state,detail)=>out.push({name,state,detail});
-    for(const id of ["refresh","status","error","historySvg","historyMiniSvg","themeModal","loadingScreen","perfDashboard","rankAnimationSample"])add("DOM "+id,$(id)?"PASS":"FAIL",$(id)?"Present":"Missing");
+    const dashboardIDs=["refresh","status","error","historySvg","historyMiniSvg","rankAnimationSample"];
+    const expected=debugEntry?[]:dashboardIDs;
+    for(const id of [...expected,"themeModal","loadingScreen","perfDashboard"])add("DOM "+id,$(id)?"PASS":"FAIL",$(id)?"Present":"Missing");
     const ids=[...document.querySelectorAll("[id]")].map(x=>x.id),unique=new Set(ids);
     add("Unique DOM IDs",ids.length===unique.size?"PASS":"FAIL",ids.length+" elements / "+unique.size+" unique");
     const boot=window.rlBoot?.state;
@@ -348,6 +396,12 @@ const rlPerf=(()=>{
     $("perfAnalysis").textContent=[...Array.from(issues.values(),x=>x.level+" · "+x.key+" — "+x.detail),lastOutcome||"No request outcome yet",...recovery.slice(-8).map(x=>"CLEARED · "+x.key+" at "+x.at+" ms"),recentIncident?"Latest incident: "+recentIncident.reason+" · "+recentIncident.events.length+" preceding events":"No incident","Correlation only; cleared checks do not prove a root cause."].join("\n");
     const profile=startupProfile(),f=stats(profile?.frames||[]),previous=readLocal("rlLastStartupReport");
     $("perfStartup").textContent=[debugTest?"Current startup":"Last recorded startup",...(profile?.milestones||[]).map(x=>x.at+" ms · "+x.name),f.count?"Intro frames "+f.count+" · p95 "+ms(f.p95)+" · max "+ms(f.max):"No intro samples yet",profile?.state?.bootMs!=null?"Boot duration "+ms(profile.state.bootMs):"Boot duration pending",profile?.state?.recovered?"Recovery: "+profile.state.reason:""].filter(Boolean).join("\n");
+    const login=loginProfile();
+    const authFrames=stats(login?.frames||[]);
+    $("perfLoginTrace").textContent=login?[
+      ...(login.milestones||[]).map(x=>x.at+" ms · "+x.name),
+      authFrames.count?"Sampled "+authFrames.count+" frame intervals · p95 "+ms(authFrames.p95):"No sign-in frame samples"
+    ].join("\n"):"No recent sign-in profile available in this tab.";
     $("perfHealth").textContent=componentChecks().map(x=>x.state+" · "+x.name+" — "+x.detail).join("\n")+(selfResult?"\n"+selfResult.summary:"");
     const anim=document.getAnimations?.()||[];
     const overdue=anim.filter(a=>{const timing=a.effect?.getComputedTiming?.();return a.playState==="running"&&a.playbackRate>0&&Number.isFinite(timing?.endTime)&&Number(a.currentTime)>timing.endTime+2000;});
@@ -447,17 +501,52 @@ const rlPerf=(()=>{
     }}finally{replayingActions=false;actionResult=done+"/"+actions.length+" actions replayed. Delays capped at 5 s.";if(enabled)render();}
   });
   $("perfStopReplay")?.addEventListener("click",()=>{actionToken++;});
-  function reset(){recent.length=0;records.clear();active.clear();timeline.length=traces.length=memory.length=serverHistory.length=0;last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
+  function reset(){recent.length=0;records.clear();active.clear();loafCount=loafMax=shiftCount=0;longestRender=worstShift=null;timeline.length=traces.length=memory.length=serverHistory.length=0;last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
   function open(){
     if(enabled)return;baseline=loadBaseline();const saved=readLocal("rlIncidents");if(Array.isArray(saved)&&!incidents.length)incidents.push(...saved.slice(-8));if(debugTest){testing=true;$("perfWorkspace").textContent="Back to debug";$("perfDashboard").classList.add("perf-compact");}$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
     if(typeof PerformanceObserver==="function"){
-      try{observer=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskMS+=x.duration;}});observer.observe({type:"longtask"});}catch(_){observer=null;}
+      if(PerformanceObserver.supportedEntryTypes?.includes("longtask")){
+        observer=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskMS+=x.duration;}});
+        observer.observe({type:"longtask",buffered:debugTest||loginRequired});
+      }
+      if(PerformanceObserver.supportedEntryTypes?.includes("long-animation-frame")){
+        loafObserver=new PerformanceObserver(list=>{
+          for(const frame of list.getEntries()){
+            loafCount++;
+            loafMax=Math.max(loafMax,frame.duration);
+            if(frame.renderStart>0)
+              longestRender=Math.max(longestRender??0,frame.startTime+frame.duration-frame.renderStart);
+          }
+        });
+        loafObserver.observe({type:"long-animation-frame",buffered:debugTest||loginRequired});
+      }
+      if(PerformanceObserver.supportedEntryTypes?.includes("layout-shift")){
+        shiftObserver=new PerformanceObserver(list=>{
+          for(const shift of list.getEntries()){
+            if(shift.hadRecentInput)continue;
+            shiftCount++;
+            worstShift=Math.max(worstShift??0,shift.value);
+          }
+        });
+        shiftObserver.observe({type:"layout-shift",buffered:debugTest||loginRequired});
+      }
       try{eventObserver=new PerformanceObserver(list=>{for(const x of list.getEntries())eventMax=Math.max(eventMax,x.duration);});eventObserver.observe({type:"event",durationThreshold:16});}catch(_){eventObserver=null;}
     }
-    mountHUD();if(hud)hud.hidden=true;if(!document.hidden){raf=requestAnimationFrame(tick);refresh();}timer=setInterval(refresh,15000);render();
+    mountHUD();if(hud)hud.hidden=true;
+    window.rlBoot?.delegateFrames?.(true);
+    uiAt=performance.now();
+    if(!document.hidden){raf=requestAnimationFrame(tick);refreshWhenReady();}
+    timer=setInterval(refresh,15000);
+    render();
   }
-  function close(){actionToken++;recording=false;injected="";cleanupPending.clear();if(hud)hud.hidden=true;hudRecent.length=0;hudWasFX=false;stressToken++;benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
-  document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;active.clear();if(document.hidden){if(hud)hud.hidden=true;if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refresh();}});
+  function refreshWhenReady(){
+    const boot=window.rlBoot?.state;
+    if(!debugTest||boot?.ready||boot?.recovered)void refresh();
+  }
+  document.addEventListener("rl:boot-ready",()=>{if(debugTest)void refresh();});
+  document.addEventListener("rl:boot-recovered",()=>{if(debugTest)void refresh();});
+  function close(){window.rlBoot?.delegateFrames?.(false);currentPhase="";actionToken++;recording=false;injected="";cleanupPending.clear();if(hud)hud.hidden=true;hudRecent.length=0;hudWasFX=false;stressToken++;benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();loafObserver?.disconnect();shiftObserver?.disconnect();observer=eventObserver=loafObserver=shiftObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
+  document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;window.rlBoot?.resetFrame?.();active.clear();if(document.hidden){if(hud)hud.hidden=true;if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refreshWhenReady();}});
   $("perfOpen")?.addEventListener("click",()=>enabled?close():checkSession());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
   $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(report(),null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
   let authBusy=false;
@@ -472,16 +561,40 @@ const rlPerf=(()=>{
     e.preventDefault();if(authBusy)return;authBusy=true;
     const field=$("perfPassword"),username=$("perfUser").value,password=field.value;field.value="";
     $("perfLoginStatus").textContent="Signing in…";
-    try{const r=await fetch("/debug/login",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username,password})});const data=await r.json();if(!r.ok)throw Error(data.error||"Login failed");open();}catch(err){$("perfLoginStatus").textContent=err.message;}finally{authBusy=false;}
+    window.rlBoot?.mark?.("Sign-in request");
+    window.rlBoot?.signIn?.(true);
+    try{
+      const r=await fetch("/debug/login",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username,password})});
+      const data=await r.json();
+      if(!r.ok)throw Error(data.error||"Login failed");
+      window.rlBoot?.mark?.("Sign-in accepted");
+      window.rlBoot?.ready();
+      if(siteEntry||location.pathname==="/debug/test"){location.reload();return;}
+      open();
+    }catch(err){
+      window.rlBoot?.mark?.("Sign-in failed");
+      $("perfLoginStatus").textContent=err.message;
+    }finally{
+      window.rlBoot?.signIn?.(false);
+      authBusy=false;
+    }
   });
-  $("perfLogout")?.addEventListener("click",async()=>{try{const r=await fetch("/debug/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("Logout failed");close();reset();server=null;serverRTT=null;previousCPU=null;cpuPercent=null;}catch(_){$("perfStatus").textContent="Logout failed; retry.";}});
-  if(debugEntry){showLogin("Checking owner session…");checkSession();}else if(debugTest){open();event("Startup","Full intro test");}
-  return{begin,cost,wrap,fault,validateSkills,networkResult,taskStart,taskEnd,trackedTimeout,cancelTracked,listen,skillsFetch,simulationMode,isolated:key=>enabled&&isolation===key};
+  $("perfLogout")?.addEventListener("click",async()=>{
+    try{
+      const r=await fetch("/debug/logout",{method:"POST",credentials:"same-origin"});
+      if(!r.ok)throw Error("Logout failed");
+      close();
+      location.reload();
+    }catch(_){$("perfStatus").textContent="Logout failed; retry.";}
+  });
+  if(document.documentElement.classList.contains("debug-authorized"))open();
+  else if(debugTest){open();event("Startup","Full intro test");}
+  return{begin,cost,wrap,setPhase,fault,validateSkills,networkResult,taskStart,taskEnd,trackedTimeout,cancelTracked,listen,skillsFetch,simulationMode,isolated:key=>enabled&&isolation===key};
 })();
 
 window.rlBoot?.mark?.("Application initialized");
 const DASH = "\u2014";
-const LOADER_MS = 2800; /* keep in sync with the 2.8s loader animations in the CSS (cake / Sharingan loaders) */
+const LOADER_MS = 2800; // Matches the cake loader clock.
 const reduceMotion = document.documentElement.classList.contains("debug-safe") || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 const rankNames = [
   "Unranked",
@@ -559,8 +672,18 @@ function updatePicker() {
   const more=document.getElementById("pickMore");
   if(more) more.hidden=allUnlocked();
 }
+function prepareThemeArtwork(name) {
+  const background=document.querySelector(".bg-"+name);
+  if(background)background.classList.add("art-requested");
+  if(document.documentElement.classList.contains("debug-entry"))return;
+  const peak=document.querySelector(".peak-art-"+name);
+  if(!peak || peak.hasAttribute("src"))return;
+  peak.src=peak.dataset.src;
+  return peak.decode?.().catch(()=>{});
+}
 function applyTheme(name) {
   const next=SECRET_THEMES.indexOf(name)>=0 && isUnlocked(name) ? name : "bw";
+  prepareThemeArtwork(next);
   document.documentElement.setAttribute("data-theme",next);
   preferenceSet(PREF_THEME_KEY,next);
   const meta=document.querySelector('meta[name="theme-color"]');
@@ -571,8 +694,13 @@ function applyTheme(name) {
 
 /* ---------- Chakra particles (hidden dark theme only) ---------- */
 const embersCanvas=document.getElementById("embers");
-const embersCtx=embersCanvas.getContext("2d");
-let chakra=[],embersRAF=0,embersLast=0,embersStop=null,ew=0,eh=0;
+let embersCtx, chakra=[], embersRAF=0, embersLast=0, embersStop=0, ew=0, eh=0;
+let narutoIntroCovered=currentTheme()==="naruto" && !document.documentElement.matches(".debug-entry,.debug-safe");
+function uncoverNarutoBackground() {
+  narutoIntroCovered=false;
+  document.documentElement.classList.remove("naruto-intro-covered");
+  syncEmbers();
+}
 const chakraSprites={};
 /* Glow is pre-rendered once per colour, so no per-frame shadowBlur. */
 function chakraSprite(rgb) {
@@ -634,25 +762,34 @@ function emberFrame(ts) {
 }
 emberFrame=rlPerf.wrap("Theme embers",emberFrame);
 function syncEmbers() {
-  const on=currentTheme()==="naruto" && !reduceMotion && !document.hidden;
-  clearTimeout(embersStop);
+  const on=currentTheme()==="naruto" && !narutoIntroCovered && !reduceMotion && !document.hidden;
   if(on) {
-    embersCanvas.classList.add("on");
+    clearTimeout(embersStop);
+    embersStop=0;
     if(!embersRAF) {
+      embersCtx ||= embersCanvas.getContext("2d");
+      if(!embersCtx)return;
       sizeEmbers();
-      chakra=[];
-      const count=Math.round(Math.min(44,Math.max(22,ew/32)));
-      for(let i=0;i<count;i++) chakra.push(newChakra());
+      chakra=Array.from({length:Math.round(Math.min(44,Math.max(22,ew/32)))},newChakra);
       embersLast=performance.now();
       embersRAF=requestAnimationFrame(emberFrame);
+      embersCanvas.classList.add("on");
     }
   } else if(embersRAF) {
+    cancelAnimationFrame(embersRAF);
+    embersRAF=0;
+    chakra=[];
+    // Keep the last frame during the opacity transition, then release the backing store.
     embersCanvas.classList.remove("on");
-    embersStop=setTimeout(()=>{ cancelAnimationFrame(embersRAF); embersRAF=0; },900);
+    embersStop=setTimeout(()=>{
+      embersStop=0;
+      embersCanvas.width=0;
+      embersCanvas.height=0;
+    },850);
   }
 }
 document.addEventListener("visibilitychange",syncEmbers);
-window.addEventListener("resize",()=>{ if(embersRAF) sizeEmbers(); });
+window.addEventListener("resize",()=>{if(embersRAF)sizeEmbers();});
 
 /* ---------- Theme-switch effects: ninja scroll (Naruto) / pink ribbon (Kaoruko) ---------- */
 function fxSetup() {
@@ -673,31 +810,38 @@ const easeInOut=u=>{u=clamp01(u);return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;};
 
 /* Generic runner: calls render(ctx,w,h,t,state) every frame, fires onPeak at SWAP ms. */
 function runFx(render,SWAP,DUR,onPeak) {
-  rlPerf.begin("Theme transition",DUR+400);
+  rlPerf.begin("Theme transition",DUR);
   render=rlPerf.wrap("Theme transition",render);
-  return new Promise(resolve=>{
+  return new Promise((resolve,reject)=>{
     const {canvas,ctx,w,h}=fxSetup();
     const state={};
-    let start=null,fired=false,finished=false;
-    const finish=()=>{
-      if(finished) return;
-      finished=true;
-      if(!fired) { fired=true; onPeak(); }
-      canvas.style.display="none";
-      ctx.clearRect(0,0,w,h);
-      resolve();
-    };
-    setTimeout(finish,DUR+1500);
-    function frame(ts) {
-      if(finished) return;
-      if(start===null) start=ts;
-      const t=ts-start;
-      ctx.clearRect(0,0,w,h);
-      render(ctx,w,h,Math.min(t,DUR),state);
-      if(!fired&&t>=SWAP) { fired=true; onPeak(); }
-      if(t<DUR) requestAnimationFrame(frame); else finish();
+    let start=null,fired=false,finished=false,raf=0,watchdog=0;
+    function swap(){
+      if(fired)return;
+      fired=true;
+      onPeak();
     }
-    requestAnimationFrame(frame);
+    function finish(error){
+      if(finished)return;
+      finished=true;
+      cancelAnimationFrame(raf);
+      clearTimeout(watchdog);
+      canvas.style.display="none";
+      canvas.width=canvas.height=0;
+      if(error){reject(error);return;}
+      try{swap();resolve();}catch(err){reject(err);}
+    }
+    function frame(ts) {
+      if(start===null)start=ts;
+      const t=ts-start;
+      try{
+        render(ctx,w,h,Math.min(t,DUR),state);
+        if(t>=SWAP)swap();
+        if(t<DUR)raf=requestAnimationFrame(frame);else finish();
+      }catch(err){finish(err);}
+    }
+    watchdog=setTimeout(finish,DUR+1500);
+    raf=requestAnimationFrame(frame);
   });
 }
 
@@ -795,57 +939,70 @@ function buildScrollFx() {
 
 /* p = 0 closed, 1 fully open. The scroll opens outward from the centre; the ink stays put on the paper. */
 function renderScroll(fx,p,now) {
-  const half=((1-p)*50).toFixed(3)+"%";
-  fx.paper.style.clipPath="inset("+half+" 0 "+half+" 0)";
-  const off=(1-p)*fx.paperH/2;
-  fx.top.style.transform="translate3d(0,"+off.toFixed(2)+"px,0)";
-  fx.bot.style.transform="translate3d(0,"+(-off).toFixed(2)+"px,0)";
-  fx.glow.style.opacity=(.2+.8*p).toFixed(3);
-  for(let i=0;i<fx.marks.length;i++) {
-    const m=fx.marks[i],r=Math.round(clamp01((p-m.d)/.14)*200)/200;
-    if(r===m.r) continue;
-    m.r=r;
-    if(m.stroke) { m.el.style.strokeDashoffset=String(1-r); m.el.style.opacity=String(Math.min(1,r*4)); }
-    else m.el.style.opacity=String(r);
+  if(p!==fx.lastOpen){
+    fx.lastOpen=p;
+    const half=((1-p)*50).toFixed(3)+"%";
+    fx.paper.style.clipPath="inset("+half+" 0 "+half+" 0)";
+    const off=(1-p)*fx.paperH/2;
+    fx.top.style.transform="translate3d(0,"+off.toFixed(2)+"px,0)";
+    fx.bot.style.transform="translate3d(0,"+(-off).toFixed(2)+"px,0)";
+    fx.glow.style.opacity=(.2+.8*p).toFixed(3);
+    for(let i=0;i<fx.marks.length;i++) {
+      const m=fx.marks[i],r=Math.round(clamp01((p-m.d)/.14)*200)/200;
+      if(r===m.r) continue;
+      m.r=r;
+      if(m.stroke) { m.el.style.strokeDashoffset=String(1-r); m.el.style.opacity=String(Math.min(1,r*4)); }
+      else m.el.style.opacity=String(r);
+    }
   }
   const s=fx.stampT===null?0:clamp01((now-fx.stampT)/380);
-  fx.hanko.style.opacity=String(s);
-  fx.hanko.style.transform="scale("+(1.3-.3*easeOut(s,3)).toFixed(3)+")";
+  if(s!==fx.lastStamp){
+    fx.lastStamp=s;
+    fx.hanko.style.opacity=String(s);
+    fx.hanko.style.transform="scale("+(1.3-.3*easeOut(s,3)).toFixed(3)+")";
+  }
 }
 function tween(ms,fn) {
-  return new Promise(resolve=>{
+  return new Promise((resolve,reject)=>{
     let start=null;
     function step(ts) {
       if(start===null) start=ts;
       const u=clamp01((ts-start)/ms);
-      fn(u,ts);
-      if(u<1) requestAnimationFrame(step); else resolve();
+      try{fn(u,ts);}catch(err){reject(err);return;}
+      if(u<1)requestAnimationFrame(step);else resolve();
     }
     requestAnimationFrame(step);
   });
 }
 /* Resolves once the freshly applied theme has really finished: two frames, all CSS transitions
    (the palette animates for 800 ms), artwork decoded, fonts ready. 3 s safety cap. */
-function themeSettled() {
+function themeSettled(artwork) {
   return new Promise(resolve=>{
-    let done=false;
-    const fin=()=>{ if(!done) { done=true; resolve(); } };
-    setTimeout(fin,3000);
-    requestAnimationFrame(()=>requestAnimationFrame(async()=>{
-      try {
-        const waits=[];
-        document.querySelectorAll(".peak-art-naruto").forEach(img=>{ if(img.decode) waits.push(img.decode().catch(()=>{})); });
+    let first=0,second=0,padding=0,done=false;
+    function finish(){
+      if(done)return;
+      done=true;
+      clearTimeout(watchdog);
+      clearTimeout(padding);
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+      resolve();
+    }
+    const watchdog=setTimeout(finish,3000);
+    first=requestAnimationFrame(()=>{
+      second=requestAnimationFrame(async()=>{
+        const waits=[artwork];
         if(document.getAnimations && typeof CSSTransition!=="undefined") {
-          document.getAnimations().forEach(a=>{ if(a instanceof CSSTransition) waits.push(a.finished.catch(()=>{})); });
+          document.getAnimations().forEach(a=>{if(a instanceof CSSTransition)waits.push(a.finished);});
         }
-        if(document.fonts && document.fonts.ready) waits.push(document.fonts.ready);
-        await Promise.all(waits);
-      } catch (_) {}
-      setTimeout(fin,120);
-    }));
+        if(document.fonts)waits.push(document.fonts.ready);
+        await Promise.allSettled(waits);
+        if(!done)padding=setTimeout(finish,120);
+      });
+    });
   });
 }
-async function playScroll(onPeak) {
+async function playScroll(onPeak,artwork) {
   const fx=buildScrollFx();
   let applied=false;
   const apply=()=>{ if(!applied) { applied=true; onPeak(); } };
@@ -866,7 +1023,7 @@ async function playScroll(onPeak) {
     await tween(SC_UNROLL,(u,ts)=>renderScroll(fx,easeInOut(u),ts));
     fx.stampT=performance.now();
     apply(); /* theme is applied underneath the fully open scroll */
-    await Promise.all([tween(SC_HOLD,(u,ts)=>renderScroll(fx,1,ts)),themeSettled()]);
+    await Promise.all([tween(SC_HOLD,(u,ts)=>renderScroll(fx,1,ts)),themeSettled(artwork)]);
     await tween(SC_ROLLUP,(u,ts)=>renderScroll(fx,1-easeInOut(u),ts));
     await tween(SC_FADE_OUT,u=>{ fx.root.style.opacity=String(1-u); });
   } finally {
@@ -878,8 +1035,7 @@ async function playScroll(onPeak) {
 }
 
 /* ===== Kaoruko: pink ribbon circles the cake, then wipes into the site ===== */
-const fxCake=new Image();
-fxCake.src="/assets/loader-cake.png";
+let fxCake;
 const RB_HEAD=1600,RB_RETRACT=2050,RB_EXPAND=2700,RB_HOLD=1100,RB_DUR=4600,RB_SPLIT=.6;
 function ribbonGeom(w,h) {
   const m=Math.min(w,h);
@@ -936,18 +1092,27 @@ function drawCakeIcon(ctx,g,t,a,scale) {
   const bg=ctx.createRadialGradient(0,-r*.2,r*.1,0,0,r);
   bg.addColorStop(0,"#fff1f5"); bg.addColorStop(1,"#f6c9d7");
   ctx.fillStyle=bg; ctx.beginPath(); ctx.arc(0,0,r,0,6.2832); ctx.fill();
-  if(fxCake.complete&&fxCake.naturalWidth) {
+  if(fxCake?.complete&&fxCake.naturalWidth) {
     const iw=r*1.45,ih=iw*fxCake.naturalHeight/fxCake.naturalWidth;
     ctx.drawImage(fxCake,-iw/2,-ih/2,iw,ih);
   }
   ctx.restore();
 }
 function renderRibbon(ctx,w,h,t,st) {
-  const g=ribbonGeom(w,h);
+  const revealStart=RB_EXPAND+RB_HOLD;
+  if(t>=RB_EXPAND&&t<=revealStart){
+    if(!st.covered){
+      st.covered=true;
+      ctx.fillStyle="#f2bccd";
+      ctx.fillRect(0,0,w,h);
+    }
+    return;
+  }
+  ctx.clearRect(0,0,w,h);
+  const g=st.geometry ||= ribbonGeom(w,h);
   const head=easeOut(t/RB_HEAD,2.2);
   const tail=RB_SPLIT*easeInOut((t-RB_HEAD)/(RB_RETRACT-RB_HEAD));
   const exp=t<RB_EXPAND?easeIn((t-RB_RETRACT)/(RB_EXPAND-RB_RETRACT),2.6):1;
-  const revealStart=RB_EXPAND+RB_HOLD;
   const rev=easeInOut((t-revealStart)/(RB_DUR-revealStart));
   const ringR=g.R+(g.maxR-g.R)*exp;
   const wash=.5*easeOut(t/900,2)*(1-easeIn((t-RB_RETRACT)/300,1));
@@ -966,8 +1131,6 @@ function renderRibbon(ctx,w,h,t,st) {
   if(t>=RB_EXPAND) {
     /* full pink screen with a growing hole that reveals the new theme */
     ctx.fillStyle="#f2bccd"; ctx.fillRect(0,0,w,h);
-    // Keep every pixel covered while the 800ms CSS theme crossfade finishes.
-    if(t<=revealStart) return;
     const hole=g.maxR*rev;
     ctx.globalCompositeOperation="destination-out";
     ctx.beginPath(); ctx.arc(g.cx,g.cy,hole,0,6.2832); ctx.fill();
@@ -980,16 +1143,37 @@ function renderRibbon(ctx,w,h,t,st) {
   if(t<RB_RETRACT) drawRibbon(ctx,g,tail,head,t,1,head<.999,tail>.002);
   else drawRibbon(ctx,g,RB_SPLIT,1,t,ringR/g.R,false,false);
 }
-function playRibbon(onPeak) { return runFx(renderRibbon,RB_EXPAND,RB_DUR,onPeak); }
+function playRibbon(onPeak) {
+  const cake=document.querySelector(".cake-img");
+  if(!fxCake){
+    fxCake=cake?.getAttribute("src")?cake:new Image();
+    if(fxCake!==cake){fxCake.decoding="async";fxCake.src=cake.dataset.src;}
+  }
+  return runFx(renderRibbon,RB_EXPAND,RB_DUR,onPeak);
+}
 let fxBusy=false;
+let queuedTheme;
+function applyQueuedTheme(){
+  if(!queuedTheme)return;
+  const next=queuedTheme;
+  queuedTheme=null;
+  switchTheme(next);
+}
 function switchTheme(name) {
-  if(name===currentTheme()||fxBusy) return;
+  if(fxBusy||(!document.documentElement.classList.contains("debug-entry")&&!document.body.classList.contains("revealed"))){
+    queuedTheme=name;
+    return;
+  }
+  if(name===currentTheme())return;
+  const artwork=prepareThemeArtwork(name);
   rlPerf.begin("Theme switch "+name,5500);
   if(reduceMotion || SECRET_THEMES.indexOf(name)<0) { applyTheme(name); return; }
   fxBusy=true;
   const effect=name==="naruto"?playScroll:playRibbon;
   const task=rlPerf.taskStart("Theme transition",12000);
-  effect(()=>applyTheme(name)).then(()=>{ fxBusy=false;rlPerf.taskEnd(task); },err=>{ fxBusy=false;rlPerf.taskEnd(task);rlPerf.fault("Theme transition failed",err); });
+  effect(()=>applyTheme(name),artwork)
+    .catch(err=>rlPerf.fault("Theme transition failed",err))
+    .finally(()=>{fxBusy=false;rlPerf.taskEnd(task);applyQueuedTheme();});
 }
 
 /* ---------- Theme popup ---------- */
@@ -1025,12 +1209,14 @@ function showThemeView(view) {
 }
 function openThemeModal() {
   lastFocus=document.activeElement;
+  document.body.classList.add("theme-picker-open");
   themeModal.classList.add("open");
   themeModal.setAttribute("aria-hidden","false");
   document.body.classList.add("modal-open");
   showThemeView(isUnlocked()?"pick":"unlock");
 }
 function closeThemeModal() {
+  document.body.classList.remove("theme-picker-open");
   themeModal.classList.remove("open");
   themeModal.setAttribute("aria-hidden","true");
   document.body.classList.remove("modal-open");
@@ -1086,6 +1272,10 @@ function modalFocusables() {
 function initAppearance() {
   try { localStorage.removeItem("rlStatsAppearance"); } catch (_) {}
   applyTheme(currentTheme());
+  if(currentTheme()==="kaoruko"&&!document.documentElement.matches(".debug-entry,.debug-safe")){
+    const cake=document.querySelector(".cake-img");
+    cake.src=cake.dataset.src;
+  }
 
   rlPerf.listen(document.getElementById("themeToggle"),"click",openThemeModal,false,"Theme selector");
   document.getElementById("unlockCancel").addEventListener("click",()=>{
@@ -1146,7 +1336,9 @@ async function copyText(text) {
   } catch (_) { return false; }
 }
 function initSocials() {
-  document.getElementById("socialToggle").addEventListener("click",openSocialModal);
+  const toggle=document.getElementById("socialToggle");
+  if(!toggle)return;
+  toggle.addEventListener("click",openSocialModal);
   document.getElementById("socialClose").addEventListener("click",closeSocialModal);
   socialModal.addEventListener("mousedown",e=>{ if(e.target===socialModal) closeSocialModal(); });
   socialModal.addEventListener("keydown",e=>{
@@ -1730,7 +1922,7 @@ const katana=(function() {
     vector("path",{d:forks,fill:"none",stroke:"#111111","stroke-width":"1.15","stroke-linejoin":"miter"},group);
     return {group,y};
   });
-  let smokeRAF=0,smokeStopped=false,lastSmoke=0,smokeStart=null,smokeW=0,smokeH=0;
+  let smokeStopped=false,smokeW=0,smokeH=0,lastCut=-1,lastCovered=null;
   let charge=0,absorb=0,smokeTime=0;
   function sizeSmoke(){
     smokeW=Math.max(1,aura.clientWidth);smokeH=Math.max(1,aura.clientHeight);
@@ -1751,14 +1943,18 @@ const katana=(function() {
     const length=Math.max(1,smokeW-56),y=112,left=28+length*12/870,right=28+length*860/870;
     const span=right-left,active=1-absorb,front=left+span*charge;
     const cut=charge<=0?0:Math.min(length,Math.max(0,front-28+3+length*10/870*Math.pow(charge,8)));
-    cursedViewport.style.width=cut+"px";
+    if(cut!==lastCut){cursedViewport.style.width=cut+"px";lastCut=cut;}
     // The metal ends at a moving, curved-looking jagged front instead of a flat cut.
     // Coordinates are percentages in the full-width, 96px-high sword viewport.
     const frontPct=100*cut/length;
-    if(charge>=1)brightViewport.style.visibility="hidden";
-    else brightViewport.style.visibility="visible";
-    if(charge<=0||charge>=1)brightViewport.style.clipPath="inset(0 0 0 "+cut+"px)";
-    else {
+    const covered=charge>=1;
+    if(covered!==lastCovered){
+      brightViewport.style.visibility=covered?"hidden":"visible";
+      lastCovered=covered;
+      if(covered)for(const crack of cracks)crack.group.setAttribute("opacity","0");
+    }
+    if(charge<=0)brightViewport.style.clipPath="inset(0)";
+    else if(!covered){
       const wiggle=yy=>Math.max(0,Math.min(100,frontPct+(100/length)*(2.5*Math.sin(yy*.32-t*8)+1.2*Math.sin(yy*.71+t*5))*Math.min(1,(1-charge)*25,charge*25)));
       const edge=Array.from({length:25},(_,i)=>{const yy=100-i*100/24;return wiggle(yy*.96).toFixed(2)+"% "+yy.toFixed(2)+"%";});
       brightViewport.style.clipPath="polygon("+wiggle(0)+"% 0%,100% 0%,100% 100%,"+edge.join(",")+")";
@@ -1809,34 +2005,30 @@ const katana=(function() {
     // Fractures grow ahead of the curse in the original blade's coordinate
     // space. They remain fixed in the steel until the advancing shadow hides them.
     const boundary=870*(1-(cut/length));
-    for(const crack of cracks){
+    if(!covered)for(const crack of cracks){
       const distance=boundary-crack.y;
       const growth=Math.max(0,Math.min(1,(92-distance)/55));
       const opacity=charge>=1?0:growth*Math.min(1,Math.max(0,(distance+12)/12))*active;
-      crack.group.setAttribute("opacity",opacity.toFixed(3));
-      crack.group.setAttribute("transform","translate(50 "+crack.y+") scale("+Math.max(.001,growth).toFixed(3)+")");
+      const alpha=opacity.toFixed(3);
+      if(alpha!==crack.alpha){crack.group.setAttribute("opacity",alpha);crack.alpha=alpha;}
+      if(opacity>0)crack.group.setAttribute("transform","translate(50 "+crack.y+") scale("+Math.max(.001,growth).toFixed(3)+")");
     }
   }
-  function smokeFrame(ts){
-    if(smokeStopped)return;
-    if(smokeStart===null)smokeStart=ts;
-    if(ts-lastSmoke>=16){lastSmoke=ts;renderSmoke((ts-smokeStart)/1000);}
-    smokeRAF=requestAnimationFrame(smokeFrame);
-  }
-  function stopSmoke(){smokeStopped=true;cancelAnimationFrame(smokeRAF);}
   stage.appendChild(halo);stage.appendChild(brightViewport);stage.appendChild(cursedViewport);stage.appendChild(aura);
   loader.appendChild(stage);brightViewport.appendChild(wrap);cursedViewport.appendChild(dark);
+  let stageWidth=0;
   function layout(){
-    const length=stage.clientWidth;
+    const length=stageWidth=stage.clientWidth;
     for(const el of [dark,wrap]){
       Object.assign(el.style,{left:(length/2)+"px",top:"48px",height:length+"px",width:(length*100/870)+"px",
         transformOrigin:"50% 50%",transform:"translate(-50%,-50%) rotate(90deg)",opacity:"1",display:"block"});
     }
   }
   layout();
+  brightViewport.style.width=stageWidth+"px";
+  halo.style.opacity="0";
   sizeSmoke();
   renderSmoke(0);
-  if(!reduceMotion)smokeRAF=requestAnimationFrame(smokeFrame);
   dark.style.filter="none";
   wrap.style.filter="grayscale(1)";
   const label=loader.querySelector(".loader-text");
@@ -1858,38 +2050,56 @@ const katana=(function() {
   const introDone=new Promise(resolve=>{resolveIntro=resolve;});
   function paint(p){
     progress=p;
-    const width=stage.clientWidth;
-    brightViewport.style.width=width+"px";
-    halo.style.opacity="0";
     charge=p;
-    if(reduceMotion||p===1)renderSmoke(smokeTime);
-    meter.textContent=Math.min(99,Math.floor(p*100))+"%";
+
+    const text=Math.min(99,Math.floor(p*100))+"%";
+    if(meter.textContent!==text)meter.textContent=text;
   }
   function done(){
     if(finished)return;
-    finished=true;cancelAnimationFrame(raf);clearTimeout(timer);
-    paint(1);resolveIntro();
+    finished=true;clearTimeout(timer);
+    paint(1);
+    if(reduceMotion)renderSmoke(smokeTime);
+    resolveIntro();
   }
-  function frame(ts){
-    if(finished)return;
+  const tick=rlPerf.wrap("Katana frame",function frame(ts){
+    if(smokeStopped)return;
     if(start===null)start=ts;
-    const p=Math.min(1,(ts-start)/duration);
-    paint(p);
-    if(p<1)raf=requestAnimationFrame(frame);else done();
+    const elapsed=ts-start;
+    if(!finished){
+      if(elapsed>=duration)done();
+      else paint(elapsed/duration);
+    }
+    if(!reduceMotion||!finished)renderSmoke(elapsed/1000);
+    if(!finished||!reduceMotion)raf=requestAnimationFrame(tick);
+  });
+  function stopSmoke(){
+    smokeStopped=true;
+    cancelAnimationFrame(raf);
   }
   function resize(){
     layout();
+    brightViewport.style.width=stageWidth+"px";
     sizeSmoke();
-    if(reduceMotion)renderSmoke(0);
     paint(progress);
+    renderSmoke(smokeTime);
+  }
+  function stop(){
+    finished=true;
+    cancelAnimationFrame(raf);
+    clearTimeout(timer);
+    stopSmoke();
+    window.removeEventListener("resize",resize);
+    resolveIntro();
   }
   window.addEventListener("resize",resize);
   paint(0);
   const timer=setTimeout(done,duration+600);
-  raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(frame);});
-  return {active:true,introDone,async finish(cb,success=true,stale=false){
+  raf=requestAnimationFrame(tick);
+  return {active:true,introDone,stop,dispose:()=>stage.remove(),async finish(cb,success=true,stale=false){
     if(success) await introDone;
-    else { finished=true; cancelAnimationFrame(raf); clearTimeout(timer); resolveIntro(); }
+    else stop();
+    if(window.rlBoot?.state.recovered)return;
     window.removeEventListener("resize",resize);
     if(!success){
       meter.textContent="";
@@ -1905,13 +2115,15 @@ const katana=(function() {
     if(!reduceMotion){
       renderSmoke(smokeTime);
       await new Promise(resolve=>setTimeout(resolve,600));
+      if(smokeStopped)return;
       // Pull the curse back into the steel instead of exploding the background.
       await new Promise(resolve=>{
         let began=null,finished=false,id=0;
-        const end=()=>{if(finished)return;finished=true;cancelAnimationFrame(id);absorb=1;renderSmoke(smokeTime);resolve();};
+        const end=()=>{if(finished)return;finished=true;cancelAnimationFrame(id);absorb=1;if(!smokeStopped)renderSmoke(smokeTime);resolve();};
         const timer=setTimeout(end,820);
         function step(ts){
           if(finished)return;
+          if(smokeStopped){clearTimeout(timer);end();return;}
           if(began===null)began=ts;
           const p=clamp01((ts-began)/700);
           absorb=p*p*(3-2*p);
@@ -1944,42 +2156,34 @@ const kamuiLoader=(function(){
     parent.appendChild(el);return el;
   }
   const stage=document.createElement("div");stage.className="kamui-stage";
-  Object.assign(stage.style,{position:"absolute",inset:"0",overflow:"hidden",background:"radial-gradient(ellipse at 50% 43%,#210507 0%,#080102 48%,#000 75%)"});
-  const art=node("svg",{width:"100%",height:"100%",viewBox:"-500 -500 1000 1000",preserveAspectRatio:"xMidYMid slice","aria-hidden":"true"},stage);
-  art.style.display="block";
-  // Reveal the real theme background, not a separately rendered copy.
+  const veil=document.createElement("div");veil.className="kamui-veil";
+  const eyeLayer=document.createElement("div");eyeLayer.className="kamui-eye";
+  stage.append(veil,eyeLayer);
+  // Keep the eye's 1:1 scale and original center, with a viewport limited to the artwork.
+  const art=node("svg",{width:"100%",height:"100%",viewBox:"-260 -140 520 280","aria-hidden":"true"},eyeLayer);
   const clouds=document.querySelector(".bg-clouds");
-  const dashboard=document.querySelector("main");
-  const originalCloudTransform=clouds?clouds.style.transform:"";
-  const originalMainOpacity=dashboard?dashboard.style.opacity:"";
-  if(dashboard)dashboard.style.opacity="0";
-  loader.style.background="transparent";
-  stage.style.background="transparent";
-  const veil=document.createElement("div");
-  Object.assign(veil.style,{position:"absolute",inset:"0",background:"radial-gradient(ellipse at 50% 43%,#210507 0%,#080102 48%,#000 75%)",pointerEvents:"none"});
-  stage.insertBefore(veil,art);
-  Object.assign(art.style,{position:"relative"});
-  if(clouds)Object.assign(clouds.style,{transformOrigin:"50% 43%",willChange:"transform"});
+  loader.classList.add("kamui-loading");
   const defs=node("defs",{},art);
   const irisGradient=node("radialGradient",{id:"kamuiIris"},defs);
   [[0,"#6d0209"],[.24,"#cb0915"],[.58,"#a30812"],[.84,"#ed2630"],[1,"#340006"]].forEach(([offset,color])=>node("stop",{offset,"stop-color":color},irisGradient));
   const whiteGradient=node("radialGradient",{id:"kamuiSclera",cx:".5",cy:".45",r:".65"},defs);
   [[0,"#ddd1cd"],[.55,"#8f7775"],[1,"#2d171b"]].forEach(([offset,color])=>node("stop",{offset,"stop-color":color},whiteGradient));
-  const world=node("g",{transform:"translate(0 -65)"},art);
-  const eye=node("g",{},world);
-  Object.assign(eye.style,{transformOrigin:"0px 0px",willChange:"transform,opacity"});
   const aperture=node("clipPath",{id:"kamuiEyeAperture"},defs),opening=node("path",{},aperture);
-  const eyeball=node("g",{"clip-path":"url(#kamuiEyeAperture)"},eye);
+  const eyeball=node("g",{"clip-path":"url(#kamuiEyeAperture)"},art);
   node("ellipse",{rx:265,ry:130,fill:"url(#kamuiSclera)"},eyeball);
   const iris=node("g",{},eyeball);
   node("circle",{r:96,fill:"url(#kamuiIris)",stroke:"#180005","stroke-width":5},iris);
-  // Fine radial iris fibres add depth without blur filters or bitmap assets.
+  // Batch the static fibres by stroke style. Keep the original 96 segments.
+  const fibres=["",""];
   for(let i=0;i<96;i++){
     const a=i*Math.PI*2/96,inner=35+10*Math.sin(i*4.32),outer=91-5*Math.cos(i*3.17);
-    node("path",{d:"M "+(Math.cos(a)*inner)+" "+(Math.sin(a)*inner)+" L "+(Math.cos(a+.027)*outer)+" "+(Math.sin(a+.027)*outer),stroke:i%3?"#43030a":"#fc3d43","stroke-width":i%3?.75:1.2,opacity:i%3?.37:.23},iris);
+    fibres[i%3?0:1]+="M "+(Math.cos(a)*inner)+" "+(Math.sin(a)*inner)+" L "+(Math.cos(a+.027)*outer)+" "+(Math.sin(a+.027)*outer)+" ";
   }
+  node("path",{d:fibres[0],stroke:"#43030a","stroke-width":.75,opacity:.37},iris);
+  node("path",{d:fibres[1],stroke:"#fc3d43","stroke-width":1.2,opacity:.23},iris);
   node("circle",{r:61,fill:"none",stroke:"#290006","stroke-width":2,opacity:.78},iris);
-  const tomoe=node("g",{},iris),mangekyou=node("g",{opacity:0},iris);
+  const markings=node("g",{},iris);
+  const tomoe=node("g",{},markings),mangekyou=node("g",{opacity:0},markings);
   for(let i=0;i<3;i++){
     const g=node("g",{transform:"rotate("+(i*120)+")"},tomoe);
     node("circle",{cx:0,cy:-60,r:12,fill:"#080002"},g);
@@ -1990,92 +2194,152 @@ const kamuiLoader=(function(){
   }
   node("circle",{r:17,fill:"#060002"},iris);
   node("ellipse",{cx:-28,cy:-36,rx:15,ry:5,fill:"#ffe4df",opacity:.15,transform:"rotate(-28 -28 -36)"},iris);
-  const upper=node("path",{fill:"none",stroke:"#090103","stroke-width":9,"stroke-linecap":"round"},eye);
-  const lower=node("path",{fill:"none",stroke:"#301018","stroke-width":5,"stroke-linecap":"round"},eye);
-  const caption=document.createElement("div");
-  Object.assign(caption.style,{position:"absolute",top:"calc(43.5% + min(24vw,138px))",left:"0",right:"0",textAlign:"center",color:"#f2d9d9",pointerEvents:"none"});
-  const percent=document.createElement("div");
-  Object.assign(percent.style,{fontSize:"23px",fontWeight:"700",fontVariantNumeric:"tabular-nums",letterSpacing:".08em"});
+  const upper=node("path",{fill:"none",stroke:"#090103","stroke-width":9,"stroke-linecap":"round"},art);
+  const lower=node("path",{fill:"none",stroke:"#301018","stroke-width":5,"stroke-linecap":"round"},art);
+  const caption=document.createElement("div");caption.className="kamui-caption";
+  const percent=document.createElement("div");percent.dataset.kamuiProgress="";
   const state=document.createElement("div");
-  Object.assign(state.style,{fontSize:"10px",letterSpacing:".32em",marginTop:"9px",color:"#a9686e"});
   caption.append(percent,state);stage.appendChild(caption);
   variant.replaceChildren(stage);
-  const oldLabel=loader.querySelector(".loader-text");if(oldLabel)oldLabel.style.display="none";
-  const duration=3400;
-  let p=0,raf=0,start=null,ended=false,resolver,exit=0;
+  const duration=3400, exitDuration=1450;
+  const ease=u=>{u=clamp01(u);return u*u*(3-2*u);};
+  const smooth="cubic-bezier(.3333,0,.6667,1)";
+  const rest="rotate(0deg) scale(1)",twist="rotate(16deg) scale(1.19)";
+  let raf=0,start=null,ended=false,stopped=false,resolver,timer=0,exitTimer=0,resolveExit;
+  let lastOpen=-1,lastMorph=-1,lastPercent=-1,lastPhase="",backgroundReady=false,pulse=1;
+  let animations=[];
   const introDone=new Promise(resolve=>{resolver=resolve;});
-  const ease=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
-  function render(progress,t,closing=0){
+  const measure=rlPerf.wrap("Sharingan frame callback",render);
+
+  function render(progress,t){
     const open=reduceMotion?1:ease(progress/.23);
-    const h=112*open*(1-.35*closing);
-    const w=248;
-    const top="M "+(-w)+" 0 Q 0 "+(-h*1.75)+" "+w+" 0";
-    const bottom="M "+(-w)+" 0 Q 0 "+(h*1.3)+" "+w+" 0";
-    opening.setAttribute("d",top+" Q 0 "+(h*1.3)+" "+(-w)+" 0 Z");
-    upper.setAttribute("d",top);lower.setAttribute("d",bottom);
+    if(open!==lastOpen){
+      lastOpen=open;
+      const h=112*open;
+      const top="M -248 0 Q 0 "+(-h*1.75)+" 248 0";
+      opening.setAttribute("d",top+" Q 0 "+(h*1.3)+" -248 0 Z");
+      upper.setAttribute("d",top);
+      lower.setAttribute("d","M -248 0 Q 0 "+(h*1.3)+" 248 0");
+    }
     const morph=ease((progress-.39)/.24);
-    const turn=reduceMotion?0:progress*320+closing*210;
-    tomoe.setAttribute("opacity",1-morph);
-    tomoe.setAttribute("transform","rotate("+turn+") scale("+(1-.21*morph)+")");
-    mangekyou.setAttribute("opacity",morph);
-    mangekyou.setAttribute("transform","rotate("+turn+") scale("+(.82+.18*morph)+")");
+    if(morph!==lastMorph){
+      lastMorph=morph;
+      tomoe.setAttribute("opacity",1-morph);
+      tomoe.setAttribute("transform","scale("+(1-.21*morph)+")");
+      mangekyou.setAttribute("opacity",morph);
+      mangekyou.setAttribute("transform","scale("+(.82+.18*morph)+")");
+    }
+    if(!reduceMotion)markings.setAttribute("transform","rotate("+(progress*320)+")");
     const power=ease((progress-.62)/.38);
-    const blend=ease((progress-.55)/.35);
-    veil.style.opacity=String(1-blend);
-    if(clouds&&!reduceMotion)clouds.style.transform="rotate("+(power*16)+"deg) scale("+(1+power*.19)+")";
-    const pulse=reduceMotion?1:1+.016*power*Math.sin(t*5);
-    eye.style.transform="scale("+pulse+")";
-    eye.setAttribute("opacity",1-closing*.75);
-    caption.style.opacity=String(1-closing);
-    caption.style.transform="scale("+(1-.16*closing)+")";
-    percent.textContent=Math.min(99,Math.floor(progress*100))+"%";
-    state.textContent=progress<.23?"AWAKENING":progress<.62?"SHARINGAN":"KAMUI";
+    if(power&&!reduceMotion){
+      pulse=1+.016*power*Math.sin(t*5);
+      eyeLayer.style.transform="translate(-50%,-50%) scale("+pulse+")";
+    }
+    if(progress>=.50&&!backgroundReady){
+      backgroundReady=true;
+      uncoverNarutoBackground();
+    }
+    const nextPercent=Math.min(99,Math.floor(progress*100));
+    if(nextPercent!==lastPercent){lastPercent=nextPercent;percent.textContent=nextPercent+"%";}
+    const phase=progress<.23?"AWAKENING":progress<.62?"SHARINGAN":"KAMUI";
+    if(phase!==lastPhase){
+      lastPhase=phase;
+      state.textContent=phase;
+      rlPerf.setPhase("Sharingan · "+phase);
+      window.rlBoot?.mark?.("Sharingan "+phase);
+    }
   }
   function complete(){
-    if(ended)return;ended=true;cancelAnimationFrame(raf);clearTimeout(timer);p=1;render(1,reduceMotion?0:duration/1000);resolver();
+    if(ended)return;
+    ended=true;
+    cancelAnimationFrame(raf);
+    clearTimeout(timer);
+    measure(1,reduceMotion?0:duration/1000);
+    rlPerf.setPhase("Sharingan · waiting for stats");
+    resolver();
   }
   function frame(ts){
     if(ended)return;
-    if(start===null)start=ts;
-    p=Math.min(1,(ts-start)/duration);render(p,(ts-start)/1000);
-    if(p>=1)complete();else raf=requestAnimationFrame(frame);
+    if(start===null){
+      start=ts;
+      animations.push(veil.animate([{opacity:1},{opacity:0}],{
+        delay:duration*.55,duration:duration*.35,easing:smooth,fill:"both"
+      }));
+      if(clouds)animations.push(clouds.animate([{transform:rest},{transform:twist}],{
+        delay:duration*.62,duration:duration*.38,easing:smooth,fill:"both"
+      }));
+      for(const animation of animations)animation.startTime=ts;
+    }
+    const elapsed=ts-start;
+    if(elapsed>=duration)complete();
+    else{
+      measure(elapsed/duration,elapsed/1000);
+      raf=requestAnimationFrame(frame);
+    }
   }
-  const timer=setTimeout(complete,reduceMotion?700:duration+650);
-  render(reduceMotion?1:0,0);
-  if(!reduceMotion)raf=requestAnimationFrame(frame);
-  return {active:true,introDone,async finish(success,stale){
-    function restore(){
-      if(clouds){clouds.style.transform=originalCloudTransform;clouds.style.willChange="";}
-      if(dashboard)dashboard.style.opacity=originalMainOpacity;
-    }
-    if(!success){ended=true;cancelAnimationFrame(raf);clearTimeout(timer);resolver();state.textContent="UNAVAILABLE";restore();return;}
-    await introDone;
-    percent.textContent="100%";state.textContent=stale?"CACHED":"KAMUI";
-    if(reduceMotion){restore();return;}
-    // The actual background is already visible. Settle its twist while
-    // the eye and caption fade together, then gently reveal the dashboard.
-    const timing={duration:1450,easing:"cubic-bezier(.22,.61,.36,1)",fill:"forwards"};
-    const animations=[];
-    animations.push(eye.animate([
-      {transform:eye.style.transform,opacity:1},
-      {transform:"rotate(12deg) scale(.83)",opacity:.78,offset:.46},
-      {transform:"rotate(24deg) scale(.35)",opacity:0}
-    ],timing));
-    animations.push(caption.animate([{opacity:1},{opacity:.78,offset:.46},{opacity:0}],timing));
-    if(clouds)animations.push(clouds.animate([
-      {transform:clouds.style.transform},
-      {transform:"rotate(9deg) scale(1.12)",offset:.42},
-      {transform:originalCloudTransform||"rotate(0deg) scale(1)"}
-    ],timing));
-    await Promise.race([Promise.all(animations.map(a=>a.finished.catch(()=>{}))),new Promise(resolve=>setTimeout(resolve,1600))]);
-    if(clouds){clouds.style.transform=originalCloudTransform;clouds.style.willChange="";}
+  function stop(){
+    stopped=true;
+    ended=true;
+    cancelAnimationFrame(raf);
+    clearTimeout(timer);
+    clearTimeout(exitTimer);
+    resolver();
+    resolveExit?.();
+    document.documentElement.classList.remove("naruto-intro-covered");
+    narutoIntroCovered=false;
+    rlPerf.setPhase("");
+    // Keep the last cloud pose until the failure veil has covered it.
+    if(window.rlBoot?.state.recovered)dispose();
+  }
+  function dispose(){
     animations.forEach(a=>a.cancel());
-    loader.style.opacity="0";
-    document.body.classList.add("revealed");
-    if(dashboard){
-      dashboard.style.opacity=originalMainOpacity;
-      dashboard.animate([{opacity:0},{opacity:1}],{duration:1050,easing:"ease-out"});
+    animations=[];
+    stage.remove();
+    loader.classList.remove("kamui-loading");
+    uncoverNarutoBackground();
+  }
+  if(reduceMotion)veil.style.opacity="0";
+  timer=setTimeout(complete,reduceMotion?700:duration+650);
+  measure(reduceMotion?1:0,0);
+  if(!reduceMotion)raf=requestAnimationFrame(frame);
+  return {active:true,introDone,stop,dispose,async finish(success,stale){
+    if(!success){
+      stop();
+      state.textContent="UNAVAILABLE";
+      return;
     }
+    await introDone;
+    if(stopped)return;
+    percent.textContent="100%";
+    state.textContent=stale?"CACHED":"KAMUI";
+    if(reduceMotion)return;
+    rlPerf.setPhase("Sharingan · exit");
+    window.rlBoot?.mark?.("Sharingan exit");
+    const timing={duration:exitDuration,easing:"cubic-bezier(.22,.61,.36,1)",fill:"forwards"};
+    const pose=(rotation,scale)=>"translate(-50%,-50%) rotate("+rotation+"deg) scale("+scale+")";
+    const exit=[
+      eyeLayer.animate([{transform:pose(0,pulse),opacity:1},
+        {transform:pose(12,.83),opacity:.78,offset:.46},{transform:pose(24,.35),opacity:0}],timing),
+      caption.animate([{opacity:1},{opacity:.78,offset:.46},{opacity:0}],timing)
+    ];
+    if(clouds)exit.push(clouds.animate([
+      {transform:twist},{transform:"rotate(9deg) scale(1.12)",offset:.42},{transform:rest}
+    ],timing));
+    animations.push(...exit);
+    const exitStart=document.timeline.currentTime;
+    for(const animation of exit)animation.startTime=exitStart;
+    await Promise.race([Promise.allSettled(exit.map(a=>a.finished)),new Promise(resolve=>{
+      resolveExit=resolve;
+      exitTimer=setTimeout(resolve,exitDuration+200);
+    })]);
+    clearTimeout(exitTimer);
+    if(stopped)return;
+    rlPerf.setPhase("Sharingan · dashboard reveal");
+    loader.style.opacity="0";
+    loader.style.transitionDuration="0s";
+    const dashboard=document.querySelector("main");
+    document.body.classList.add("revealed");
+    dashboard?.animate([{opacity:0},{opacity:1}],{duration:1050,easing:"ease-out"});
   }};
 })();
 
@@ -2087,42 +2351,62 @@ const loaderFinished=new Promise(resolve=>{
   const clock=document.getElementById("loaderClock");
   if(!clock) { resolve(); return; }
   if(reduceMotion) { setTimeout(resolve,700); return; }
-  let done=false;
-  const finish=()=>{ if(!done) { done=true; resolve(); } };
-  clock.addEventListener("animationend",e=>{ if(e.animationName==="loaderClock") finish(); });
-  setTimeout(finish,LOADER_MS+1200); /* safety net */
+  const finish=()=>{
+    clearTimeout(timer);
+    clock.removeEventListener("animationend",onEnd);
+    resolve();
+  };
+  const onEnd=e=>{if(e.animationName==="loaderClock")finish();};
+  clock.addEventListener("animationend",onEnd);
+  const timer=setTimeout(finish,LOADER_MS+1200);
 });
 let initialLoadFinished=false;
+document.addEventListener("rl:boot-recovered",()=>{
+  katana.stop?.();
+  kamuiLoader.stop?.();
+  uncoverNarutoBackground();
+  startDashboardExtras();
+});
+function retireLoader(loader,delay){
+  if(!loader)return;
+  loader.classList.add("loader-hidden");
+  loader.setAttribute("aria-hidden","true");
+  const retire=()=>{
+    loader.hidden=true;
+    kamuiLoader.dispose?.();
+    katana.dispose?.();
+  };
+  if(delay)setTimeout(retire,delay);else retire();
+}
 async function finishInitialLoading(success=true,stale=false) {
+  if(initialLoadFinished||window.rlBoot?.state.recovered)return;
+  initialLoadFinished=true;
   window.rlBoot?.mark?.("Loader finish requested");
   rlPerf.begin("Initial loading / reveal",LOADER_MS+1600);
-  if(initialLoadFinished) return;
-  initialLoadFinished=true;
-  if(!katana.active&&!kamuiLoader.active&&success) await loaderFinished;
+  if(!katana.active&&!kamuiLoader.active&&success)await loaderFinished;
   const loader=document.getElementById("loadingScreen");
-  if(katana.active) {
+  let fade=reduceMotion?0:600;
+  if(katana.active){
     await katana.finish(()=>{},success,stale);
-    if(loader) loader.style.transitionDuration=reduceMotion?"0s":".85s";
-    if(success&&!reduceMotion&&loader){
+    fade=reduceMotion?0:850;
+    loader.style.transitionDuration=fade+"ms";
+    if(success&&!reduceMotion){
       loader.style.transitionTimingFunction="ease-in-out";
-      // Start the slower, staggered card entrance during the screen fade.
       document.body.classList.add("katana-reveal");
-      loader.classList.add("loader-hidden");
-      await new Promise(resolve=>setTimeout(resolve,320));
     }
-    document.body.classList.add("revealed");
-  } else if(kamuiLoader.active) {
+  } else if(kamuiLoader.active){
     await kamuiLoader.finish(success,stale);
-    if(loader)loader.style.transitionDuration=reduceMotion?"0s":success?"0s":".85s";
-    document.body.classList.add("revealed");
-  } else {
-    document.body.classList.add("revealed");
+    fade=success||reduceMotion?0:850;
+    loader.style.transitionDuration=fade+"ms";
   }
-  if(loader) {
-    loader.classList.add("loader-hidden");
-    loader.setAttribute("aria-hidden","true");
-  }
+  if(window.rlBoot?.state.recovered)return;
+  document.body.classList.add("revealed");
+  retireLoader(loader,fade);
   window.rlBoot?.ready();
+  if(kamuiLoader.active&&success&&!reduceMotion)
+    setTimeout(()=>rlPerf.setPhase(""),1050);
+  startDashboardExtras();
+  applyQueuedTheme();
 }
 let twitchCheckPending=false;
 async function updateTwitchLive() {
@@ -2140,30 +2424,42 @@ async function updateTwitchLive() {
   finally { clearTimeout(timer); twitchCheckPending=false; }
 }
 async function loadStats(initial=false) {
-  void updateTwitchLive();
   const button=document.getElementById("refresh");
+  if(button.disabled&&!initial)return;
+  if(!initial)void updateTwitchLive();
   const status=document.getElementById("status");
   const error=document.getElementById("error");
   button.disabled=true;
   status.textContent="Fetching player statistics...";
   error.replaceChildren();
 
-  let success=false,stale=false;const simulation=rlPerf.simulationMode();const diagnosticPath=simulation?"Simulation / "+simulation:"/get-skills";
+  let success=false,stale=false,sessionExpired=false;const simulation=rlPerf.simulationMode();const diagnosticPath=simulation?"Simulation / "+simulation:"/get-skills";
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),35000);
-  const apiStarted=performance.now();const diagnosticTask=rlPerf.taskStart("Skills request",37000);let diagnosticStatus=0;window.rlBoot?.mark?.("Skills request started");
+  const apiStarted=performance.now();const diagnosticTask=rlPerf.taskStart("Skills request",37000);let diagnosticStatus=0,apiMS=null;window.rlBoot?.mark?.("Skills request started");
   try {
     const response=await rlPerf.skillsFetch(controller.signal);diagnosticStatus=response.status;
+    if(diagnosticStatus===401&&!simulation){
+      sessionExpired=true;
+      document.documentElement.classList.add("debug-entry");
+      location.reload();
+      return;
+    }
     if(!response.ok) {
       let message="API returned HTTP "+response.status;
       try { const body=await response.json(); if(body.error) message=body.error; } catch (_) {}
       throw new Error(message);
     }
     const data=await response.json();
+    apiMS=performance.now()-apiStarted;
+    clearTimeout(timeout);
     if(!simulation)rlPerf.validateSkills(data);
     if(!Array.isArray(data.Skills)) throw new Error("The API response did not contain a Skills list.");
-    window.rlBoot?.mark?.("Skills decoded");renderSkills(data.Skills,data);window.rlBoot?.mark?.("Stats rendered");
-    success=true;rlPerf.networkResult(diagnosticPath,diagnosticStatus,"OK",performance.now()-apiStarted);
+    window.rlBoot?.mark?.("Skills decoded");
+    // Avoid building and styling the hidden dashboard during the Mangekyou morph.
+    if(initial&&kamuiLoader.active)await kamuiLoader.introDone;
+    renderSkills(data.Skills,data);window.rlBoot?.mark?.("Stats rendered");
+    success=true;rlPerf.networkResult(diagnosticPath,diagnosticStatus,"OK",apiMS);
     stale=Boolean(data.StatsStale);
     const fetched=new Date(data.StatsFetchedAt||Date.now());
     const time=Number.isNaN(fetched.getTime())?"unknown":fetched.toLocaleTimeString();
@@ -2175,31 +2471,29 @@ async function loadStats(initial=false) {
     status.textContent="Statistics unavailable. Try refreshing.";
   } finally {
     clearTimeout(timeout);
-    rlPerf.taskEnd(diagnosticTask);window.rlBoot?.api(performance.now()-apiStarted);
+    rlPerf.taskEnd(diagnosticTask);window.rlBoot?.api(apiMS??performance.now()-apiStarted);
     button.disabled=false;
-    if(initial) {try{await finishInitialLoading(success,stale);}catch(_){window.rlBoot?.recover("Loading animation failed");}}
+    if(initial&&!sessionExpired) {try{await finishInitialLoading(success,stale);}catch(_){window.rlBoot?.recover("Loading animation failed");}}
   }
   return {success,status:diagnosticStatus,simulation};
 }
 
 async function loadProfile() {
+  const img=document.getElementById("avatarImg");
   try {
     const response=await fetch("/player-profile",{cache:"default"});
     if(!response.ok) return;
     const info=await response.json();
     if(info.name) document.getElementById("playerName").textContent=info.name;
-    if(info.avatar) {
-      const img=document.getElementById("avatarImg");
-      img.style.display="";
-      img.src=info.avatar;
-    }
+    if(info.avatar)img.src=info.avatar;
   } catch (_) { /* keep the built-in name and avatar */ }
+  finally {if(img&&!img.hasAttribute("src"))img.src=img.dataset.src;}
 }
 
 initAppearance();
 initSocials();
 (function initRankAnimationSample(){
-  const host=document.getElementById("rankAnimationSample"),buttons=document.getElementById("rankAnimationExamples");if(!host||!buttons)return;
+  const host=document.getElementById("rankAnimationSample"),buttons=document.getElementById("rankAnimationExamples");if(!host||!buttons||document.documentElement.classList.contains("debug-entry"))return;
   const mock=(tier,mmr)=>({Playlist:11,Tier:tier,Division:0,MMR:(mmr-100)/20,MatchesPlayed:120,WinStreak:3});
   function render(tier,mmr){const card=makeModeCard(mock(tier,mmr),0,null,0,"");card.classList.add("no-enter");card.querySelector(".mode-peak")?.remove();host.replaceChildren(card);return card;}
   const examples={league:[18,19,1420,1445],tier:[19,20,1560,1585],down:[20,19,1585,1555],leagueDown:[22,21,1870,1845],ssl:[21,22,1860,1885,"coronation"],sslUltimate:[21,22,1860,1885,"ultimate"],sslAchievement:[21,22,1860,1885,"achievement"],sslBeyond:[21,22,1860,1885,"beyond"],sslDiamond:[21,22,1860,1885,"diamond"],sslFinal:[21,22,1860,1885,"final"]};
@@ -2213,10 +2507,21 @@ initSocials();
 })();
 
 rlPerf.listen(document.getElementById("refresh"),"click",()=>loadStats(false),false,"Stats refresh");
-if(!document.documentElement.classList.contains("debug-entry")){loadProfile();loadStats(true);}else{document.getElementById("loadingScreen")?.classList.add("loader-hidden");document.body.classList.add("revealed");window.rlBoot?.ready();}
+let extrasStarted=false;
+function startDashboardExtras(){
+  if(extrasStarted||document.documentElement.classList.contains("debug-entry"))return;
+  extrasStarted=true;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    try{initHistoryPreview();}catch(err){rlPerf.fault("History initialization failed",err);}
+    void loadProfile();
+    void updateTwitchLive();
+  }));
+}
+if(!document.documentElement.classList.contains("debug-entry"))void loadStats(true);
+else if(!document.documentElement.classList.contains("login-required"))window.rlBoot?.ready();
 
 /* Isolated illustrative MMR chart. Never writes or mixes in real history. */
-(function initHistoryPreview(){
+function initHistoryPreview(){
   const root=document.getElementById("mmrPreview");
   if(!root)return;
   const svg=document.getElementById("historySvg"),plot=document.getElementById("historyPlot"),tip=document.getElementById("historyTooltip"),scrub=document.getElementById("historyScrubber"),detail=document.getElementById("historyDetail");
@@ -2429,7 +2734,27 @@ if(!document.documentElement.classList.contains("debug-entry")){loadProfile();lo
   }
   const baseDuration=()=>range==="1"?2400:range==="7"?3000:range==="30"?3600:4400;
   playbackMorphTick=rlPerf.wrap("Playback button morph",playbackMorphTick);
-  function displayMMR(value){const el=document.getElementById("historyCurrent");const target=Math.round(value);if(motionReduced.matches){el.textContent=target;animatedCounter=target;return;}const from=Number(el.textContent.replace(/,/g,""));if(!Number.isFinite(from)){el.textContent=target;animatedCounter=target;return;}cancelAnimationFrame(animatedCounter);const started=performance.now();function tick(t){const p=Math.min(1,(t-started)/230);el.textContent=Math.round(from+(target-from)*(1-Math.pow(1-p,3)));if(p<1)animatedCounter=requestAnimationFrame(tick);}animatedCounter=requestAnimationFrame(tick);}
+  let counterTarget=null;
+  function displayMMR(value){
+    const el=document.getElementById("historyCurrent"),target=Math.round(value);
+    if(animatedCounter&&counterTarget===target)return;
+    cancelAnimationFrame(animatedCounter);
+    animatedCounter=0;
+    counterTarget=target;
+    const from=Number(el.textContent.replace(/,/g,""));
+    if(motionReduced.matches||!Number.isFinite(from)||from===target){
+      el.textContent=target;
+      return;
+    }
+    const started=performance.now();
+    function tick(t){
+      const p=clamp01((t-started)/230);
+      const text=String(Math.round(from+(target-from)*(1-Math.pow(1-p,3))));
+      if(el.textContent!==text)el.textContent=text;
+      animatedCounter=p<1?requestAnimationFrame(tick):0;
+    }
+    animatedCounter=requestAnimationFrame(tick);
+  }
   function clearReplayVisuals(){svg.querySelectorAll("[data-history-animated]").forEach(n=>n.removeAttribute("clip-path"));if(animationClip){animationClip.remove();animationClip=null;}clipRect=null;if(miniLineEl)miniLineEl.style.clipPath="";if(miniDotsEl)miniDotsEl.style.clipPath="";if(miniProgressEl)miniProgressEl.style.width="100%";}
   function stopReplay(){cancelAnimationFrame(replayFrame);replaying=false;pausedAt=0;playbackProgress=0;clearReplayVisuals();setPlayState(false);replayStatus.textContent="Ready";}
   let replayVertices=[],miniScale=[0,1];
@@ -2815,4 +3140,4 @@ if(!document.documentElement.classList.contains("debug-entry")){loadProfile();lo
   scrub.addEventListener("blur",()=>{tip.hidden=true;});
   if("ResizeObserver" in window)new ResizeObserver(()=>{if(Math.floor(plot.clientWidth)!==width||Math.floor(svg.clientHeight)!==height)draw();}).observe(plot);else window.addEventListener("resize",()=>draw());
   draw(true);updateNavigator();
-})();
+}
