@@ -1183,6 +1183,14 @@ func main() {
 
 	limiter := newUnlockLimiter()
 	mux := http.NewServeMux()
+	if err := registerBeta(mux); err != nil {
+		log.Printf("Dark Crimson beta unavailable: %v", err)
+		unavailable := func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "Beta temporarily unavailable", http.StatusServiceUnavailable)
+		}
+		mux.HandleFunc("GET /beta", unavailable)
+		mux.HandleFunc("GET /beta/", unavailable)
+	}
 
 	staticFS, err := fs.Sub(dashboardFiles, "web")
 	if err != nil {

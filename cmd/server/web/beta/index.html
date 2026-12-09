@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0a0e">
+<title>Dark Crimson · Rocket League Stats</title>
+{{if .Authorized}}
+<script>
+(() => {
+  const trace = { start: performance.now(), boot: [], errors: [], long: [], observers: [] };
+  window.betaBoot = trace;
+  function measure(t) {
+    if (trace.end) return;
+    if (!document.hidden) {
+      if (trace.last && trace.boot.length < 600) trace.boot.push(t - trace.last);
+      trace.last = t;
+    } else trace.last = 0;
+    if (trace.boot.length < 600) trace.frame = requestAnimationFrame(measure);
+  }
+  trace.frame = requestAnimationFrame(measure);
+  if (window.PerformanceObserver?.supportedEntryTypes?.includes("longtask")) {
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) if (trace.long.length < 120) trace.long.push([entry.startTime, entry.duration]);
+    });
+    observer.observe({type:"longtask",buffered:true});
+    trace.observers.push(observer);
+  }
+  const error = kind => { if (trace.errors.length < 100) trace.errors.push({ at:performance.now(), kind }); };
+  addEventListener("error", event => {
+    error("Resource or script error");
+    if ([event.filename, event.target?.src].some(url => typeof url === "string" && url.includes("/beta/assets/beta.js"))) recover();
+  }, true);
+  addEventListener("unhandledrejection", () => error("Unhandled rejection"));
+  function recover() {
+    if (trace.end) return;
+    trace.end = performance.now();
+    clearTimeout(trace.failSafe);
+    cancelAnimationFrame(trace.frame);
+    trace.observers.forEach(observer => observer.disconnect());
+    function reveal() {
+      document.getElementById("beta-loader")?.setAttribute("hidden", "");
+      const status = document.getElementById("data-status");
+      if (status) status.textContent = "Dashboard startup interrupted. Reload to retry.";
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",reveal,{once:true});
+    else reveal();
+  }
+  trace.failSafe = setTimeout(recover, 40000);
+})();
+</script>
+{{end}}
+<link rel="stylesheet" href="/beta/assets/beta.css">
+<script defer src="/beta/assets/beta.js"></script>
+</head>
+<body{{if not .Authorized}} class="sign-in"{{end}}>
+<div class="wall" aria-hidden="true" data-art="/beta/assets/background.webp"></div>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="currentColor" fill-opacity=".15" stroke="currentColor" stroke-width="2"/><circle cx="32" cy="32" r="19" fill="none" stroke="currentColor" stroke-opacity=".63"/><circle cx="32" cy="32" r="6" fill="currentColor"/><g fill="currentColor"><path id="tomoe" d="M27 15c0-5 6-8 11-6-4 1-6 3-4 5 4 5-6 9-7 1Z"/><use href="#tomoe" transform="rotate(120 32 32)"/><use href="#tomoe" transform="rotate(240 32 32)"/></g></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M6 10v10h12V10m-8 10v-6h4v6"/></symbol>
+  <symbol id="rank" viewBox="0 0 24 24"><path d="M8 3h8v7a4 4 0 0 1-8 0Zm0 2H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4m-4 2v5m-4 2h8"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 4v16h18M6 15l4-4 4 2 6-7m-4 0h4v4"/></symbol>
+  <symbol id="bars" viewBox="0 0 24 24"><path d="M4 20v-7h4v7zm6 0V5h4v15zm6 0V9h4v11z"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z"/></symbol>
+  <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-7 4 14 3-7h5"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M21 5v5h-5M3 19v-5h5m-4-4a8 8 0 0 1 13-5l4 5M3 14l4 5a8 8 0 0 0 13-5"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
+</svg>
+{{if .Authorized}}
+<a href="#dashboard" class="skip">Skip to dashboard</a>
+<nav class="rail" aria-label="Sections">
+  <a href="#dashboard" class="brand" aria-label="Dark Crimson dashboard"><svg><use href="#mark"/></svg></a>
+  <div class="rail-links">
+    <a href="#dashboard" aria-label="Dashboard" title="Dashboard" aria-current="location"><svg><use href="#home"/></svg><span>Overview</span></a>
+    <a href="#competitive" aria-label="Competitive ranks" title="Competitive ranks"><svg><use href="#rank"/></svg><span>Ranks</span></a>
+    <a href="#history" aria-label="MMR history" title="MMR history"><svg><use href="#chart"/></svg><span>History</span></a>
+    <a href="#analysis" aria-label="Statistics" title="Statistics"><svg><use href="#bars"/></svg><span>Stats</span></a>
+    <a href="#records" aria-label="Personal records" title="Personal records"><svg><use href="#grid"/></svg><span>Records</span></a>
+    <a href="#diagnostics" aria-label="Performance Lab" title="Performance Lab"><svg><use href="#pulse"/></svg><span>Lab</span></a>
+  </div>
+  <a href="/" class="original" title="Original website">Original site ↗</a>
+</nav>
+<div class="shell">
+  <header class="top">
+    <div><p class="eyebrow">Rocket League</p><p class="wordmark">Dark Crimson <span>Beta</span></p></div>
+    <div class="top-actions">
+      <button id="refresh-data" type="button" class="refresh" aria-label="Refresh statistics"><svg><use href="#refresh"/></svg><span>Refresh</span></button>
+      <details class="account"><summary><span class="avatar"><svg><use href="#user"/></svg><img id="avatar" alt="" hidden></span><span id="player-name">Competitive profile</span><span aria-hidden="true">⌄</span></summary>
+        <div class="account-menu"><a href="{{.TrackerURL}}" target="_blank" rel="noopener noreferrer">Tracker.gg ↗</a><label class="motion"><input id="reduce-effects" type="checkbox"> Reduce beta motion</label><a href="/#themeToggle">Original site appearance</a><a id="twitch-link" href="https://www.twitch.tv/il3mrr" target="_blank" rel="noopener noreferrer">Twitch ↗</a><a href="https://steamcommunity.com/profiles/76561198841328944" target="_blank" rel="noopener noreferrer">Steam ↗</a><button id="discord-copy" type="button">Copy Discord name</button><a href="#diagnostics">Performance Lab</a><button id="logout" type="button">Sign out</button><p id="session-status" role="status" hidden></p></div>
+      </details>
+    </div>
+  </header>
+  <main id="dashboard">
+    <div class="overview"><div><p class="eyebrow">Competitive overview</p><h1>Dashboard</h1></div><p class="status" id="data-status" role="status">Connecting to Rocket League…</p></div>
+    <div class="primary-grid">
+      <section class="panel featured" id="history" aria-labelledby="history-title">
+        <div class="panel-head"><div><h2 id="history-title">MMR progression</h2><p id="history-summary">Recorded rating observations</p></div>
+          <select id="playlist" aria-label="History playlist"><option value="11">2v2 Doubles</option><option value="10">1v1 Duel</option><option value="13">3v3 Standard</option></select></div>
+        <div class="chart" id="chart-box"><svg id="mmr-chart" role="img" aria-label="MMR over time"></svg><p class="empty" id="chart-empty">Loading history…</p><output id="chart-tooltip" hidden></output></div>
+        <div class="chart-controls">
+          <label><span class="sr-only">History range</span><select id="range"><option value="30">30 days</option><option value="7">7 days</option><option value="1">24 hours</option><option value="all">All time</option><option value="custom">Custom dates</option></select></label>
+          <button type="button" id="compare" aria-pressed="false">Compare</button>
+          <button type="button" id="play" aria-pressed="false">Replay</button><select id="speed" aria-label="Replay speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+          <button type="button" id="zoom-in" aria-label="Zoom in">+</button><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="latest">Latest</button>
+        </div>
+        <div id="custom" class="chart-controls" hidden><label>From <input type="date" id="from"></label><label>To <input type="date" id="to"></label></div>
+        <label class="scrub"><span class="sr-only">Inspect recorded MMR</span><input id="scrubber" type="range" min="0" max="0" value="0" disabled></label>
+        <div id="chart-legend" class="legend"></div><p class="range-stat" id="range-stat">—</p>
+      </section>
+      <section id="competitive" class="rank-grid" aria-label="Competitive ranks" aria-live="polite">
+        <article class="panel rank-card"><p>1v1 Duel</p><strong>—</strong></article><article class="panel rank-card"><p>2v2 Doubles</p><strong>—</strong></article>
+        <article class="panel rank-card"><p>3v3 Standard</p><strong>—</strong></article><article class="panel rank-card"><p>Personal best</p><strong>—</strong></article>
+      </section>
+    </div>
+    <section id="analysis" class="analytics" aria-label="Competitive analytics">
+      <article class="panel"><div class="panel-head"><div><h2>Rating changes</h2><p id="bar-caption">Recorded MMR changes</p></div></div><div class="secondary-chart"><svg id="bar-chart" role="img" aria-label="Recent changes by recorded interval"></svg><p id="bar-empty" class="empty">No recorded changes</p></div></article>
+      <article class="panel"><div class="panel-head"><div><h2>Matches played</h2><p>Current competitive playlist totals</p></div></div><div class="distribution"><div id="donut" class="donut"><strong id="match-total">—</strong></div><ul id="distribution-legend" class="legend"></ul></div></article>
+      <article class="panel"><div class="panel-head"><div><h2>Rank profile</h2><p>MMR relative to your leading playlist</p></div></div><div class="secondary-chart radar"><svg id="radar-chart" role="img" aria-label="Current MMR by competitive playlist"></svg><p id="radar-empty" class="empty">No rated playlists</p></div></article>
+    </section>
+    <section id="records" class="panel records" aria-labelledby="records-title"><div class="panel-head"><div><h2 id="records-title">History records</h2><p id="record-count">Latest recorded observations</p></div><button id="sort" type="button">Newest first</button></div>
+      <div class="table-wrap" tabindex="0" aria-label="Scrollable history table"><table><thead><tr><th scope="col">Recorded</th><th scope="col">Playlist</th><th scope="col">Rank</th><th scope="col">MMR</th><th scope="col">Change</th><th scope="col">Interval</th></tr></thead><tbody id="record-rows"><tr><td colspan="6">Loading history…</td></tr></tbody></table></div>
+      <div class="pager"><button id="previous-page" type="button" disabled>Previous</button><button id="next-page" type="button" disabled>Next</button></div>
+    </section>
+    <section class="details-grid" aria-label="Additional statistics"><details class="panel"><summary>Season rewards and playlist statistics</summary><p id="rewards">Season reward data is unavailable.</p><div id="modes" class="table-wrap"></div></details><details class="panel"><summary>Personal bests by playlist</summary><div id="peaks">Personal best data is unavailable.</div></details></section>
+    <details class="panel lab" id="diagnostics">
+      <summary>Performance Lab</summary>
+      <div class="lab-actions"><button id="sample-frames" type="button" aria-pressed="false">Measure frames</button><button id="replay-loader" type="button">Replay loader</button><button id="server-snapshot" type="button">Server sample</button><button id="export-report" type="button">Export report</button><a href="/debug">Original diagnostic tools ↗</a></div>
+      <div class="lab-data"><pre id="perf-summary">Waiting for startup measurements.</pre><svg id="frame-chart" viewBox="0 0 500 100" role="img" aria-label="Frame time chart in milliseconds"></svg></div>
+      <pre id="server-summary" hidden></pre>
+    </details>
+  </main>
+</div>
+<div class="loader" id="beta-loader" role="status"><div><svg class="loader-mark" aria-hidden="true"><use href="#mark"/></svg><p id="loader-status">Connecting to Rocket League</p></div></div>
+<noscript><style>#beta-loader{display:none!important}</style><p class="noscript">Enable JavaScript to load your dashboard.</p></noscript>
+{{else}}
+<main class="login-shell">
+  <section class="panel login"><svg class="login-mark" aria-hidden="true"><use href="#mark"/></svg><p class="eyebrow">Rocket League</p><h1>Dark Crimson</h1><p>Sign in to view your competitive profile.</p>
+  {{if .Configured}}<form id="beta-login" action="/debug/login" method="post"><label>Username<input name="username" autocomplete="username" required maxlength="128"></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="1024"></label><button type="submit">Sign in</button><p id="login-status" role="status"></p></form>{{else}}<p role="status">Owner sign-in is currently unavailable.</p>{{end}}
+  <a href="/">Open original site</a></section>
+</main>
+{{end}}
+</body>
+</html>
