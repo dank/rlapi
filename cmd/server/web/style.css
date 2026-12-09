@@ -542,3 +542,22 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .twitch-live-dot { width:9px; height:9px; border-radius:50%; background:#ff6678; box-shadow:0 0 9px #ff6678; animation:twitchLivePulse 1.6s ease-in-out infinite; }
 @keyframes twitchLivePulse { 0%,100% { opacity:1; box-shadow:0 0 10px #ff6678; } 50% { opacity:.38; box-shadow:0 0 2px #ff6678; } }
 @media(prefers-reduced-motion:reduce) { .twitch-live-dot { animation:none; } }
+
+/* MMR history design preview: scoped to its own card. */
+.history-demo-tag {color:var(--muted);font-size:10px;letter-spacing:.12em;white-space:nowrap}
+.history-card {--history-line:var(--accent);padding:20px;min-width:0}
+:root[data-theme="naruto"] .history-card {--history-line:#f04b57}
+.history-controls {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.history-switch {display:flex;gap:4px;padding:4px;background:var(--panel2);border:1px solid var(--border);border-radius:12px}
+.history-switch button {min-height:36px;padding:6px 14px;background:transparent;color:var(--muted);border:1px solid transparent;font-size:12px}
+.history-switch button[aria-pressed="true"] {color:var(--text);border-color:var(--history-line);background:var(--feature-glow)}
+.history-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0 12px}
+.history-number {font-size:clamp(19px,4vw,30px);font-weight:800;font-variant-numeric:tabular-nums;margin-top:5px}
+.history-number[data-direction="up"] {color:#69ce9b}
+.history-number[data-direction="down"] {color:#ff777f}
+.history-plot {position:relative;min-width:0}
+#historySvg {display:block;width:100%;height:clamp(210px,30vw,300px);touch-action:pan-y;overflow:hidden}
+.history-tooltip {position:absolute;z-index:2;pointer-events:none;white-space:nowrap;background:var(--panel2);border:1px solid var(--feature-border);color:var(--text);border-radius:8px;padding:8px 10px;font-size:11px;box-shadow:0 4px 16px var(--shadow);transform:translate(-50%,-100%)}
+.history-scrubber {width:100%;accent-color:var(--history-line);margin:8px 0 3px;display:block}
+.history-caption {display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:11px;color:var(--muted);line-height:1.5}
+@media(max-width:540px){.history-card{padding:13px}.history-controls{gap:8px}.history-switch{flex:1;justify-content:space-between}.history-switch button{flex:1;padding:5px 8px}.history-summary .stat-label{font-size:10px}.history-caption{flex-direction:column}}

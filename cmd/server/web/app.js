@@ -1512,3 +1512,67 @@ initSocials();
 loadProfile();
 document.getElementById("refresh").addEventListener("click",()=>loadStats(false));
 loadStats(true);
+
+/* Isolated illustrative MMR chart. Never writes or mixes in real history. */
+(function initHistoryPreview(){
+  const root=document.getElementById("mmrPreview");
+  if(!root)return;
+  const svg=document.getElementById("historySvg"),plot=document.getElementById("historyPlot"),tip=document.getElementById("historyTooltip"),scrub=document.getElementById("historyScrubber"),detail=document.getElementById("historyDetail");
+  const ns="http://www.w3.org/2000/svg",day=86400000;
+  const offsets=[0,9,18,9,0,9,18,27,18,27,36,45,36,27,36,45,54,45,54,63,54,45,54,63,72,63,72,81,72,81,90,81,90,99,90,99,108,99,108,117,108,99,108,117,126,117,126,135];
+  const base={10:1130,11:1430,13:1290};
+  let mode=11,range="7",points=[],coords=[],active=0,width=0,height=0,marker,line,circle;
+  function node(tag,attrs,parent=svg){const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));parent.appendChild(n);return n;}
+  function label(x,y,t,anchor="start"){const n=node("text",{x,y,fill:"var(--muted)","font-size":"11","text-anchor":anchor});n.textContent=t;return n;}
+  function makePoints(){
+    const now=Date.now(),span=range==="all"?60:Number(range),count=range==="1"?12:range==="7"?20:range==="30"?36:48;
+    return offsets.slice(-count).map((v,i)=>({t:now-span*day+(i/(count-1))*span*day,v:base[mode]+v+(mode===10?Math.round(Math.sin(i*1.3)*17):mode===13?Math.round(Math.cos(i*.8)*20):0)}));
+  }
+  function show(i,hover=false){
+    active=Math.max(0,Math.min(coords.length-1,i));if(!coords.length)return;
+    const p=points[active],c=coords[active],delta=active?p.v-points[active-1].v:0;
+    line.setAttribute("x1",c.x);line.setAttribute("x2",c.x);circle.setAttribute("cx",c.x);circle.setAttribute("cy",c.y);
+    marker.setAttribute("visibility","visible");scrub.value=active;
+    const stamp=new Date(p.t).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+    detail.textContent=stamp+" · "+p.v+" MMR"+(active?" · "+(delta>0?"+":"")+delta:"");
+    tip.textContent=p.v+" MMR"+(active?" ("+(delta>0?"+":"")+delta+")":"");
+    tip.style.left=Math.max(57,Math.min(width-57,c.x))+"px";tip.style.top=Math.max(38,c.y-10)+"px";tip.hidden=!hover;
+  }
+  function draw(reset=false){
+    width=Math.floor(plot.clientWidth);height=Math.floor(svg.clientHeight);if(width<100||height<100)return;
+    if(reset||!points.length)points=makePoints();
+    const vals=points.map(p=>p.v),first=vals[0],last=vals[vals.length-1],delta=last-first;
+    document.getElementById("historyCurrent").textContent=last;
+    const d=document.getElementById("historyDelta");d.textContent=(delta>0?"+":"")+delta;d.dataset.direction=delta>0?"up":delta<0?"down":"flat";
+    document.getElementById("historyPeak").textContent=Math.max(...vals);
+    svg.replaceChildren();svg.setAttribute("viewBox","0 0 "+width+" "+height);
+    const l=44,r=13,t=13,b=height-29;
+    const min=Math.floor((Math.min(...vals)-10)/25)*25,max=Math.ceil((Math.max(...vals)+10)/25)*25;
+    const x=i=>l+(width-l-r)*i/(points.length-1),y=v=>b-(v-min)/(max-min)*(b-t);
+    const defs=node("defs",{}),gradient=node("linearGradient",{id:"historyArea",x1:"0",x2:"0",y1:"0",y2:"1"},defs);
+    node("stop",{offset:"0%","stop-color":"var(--history-line)","stop-opacity":".22"},gradient);
+    node("stop",{offset:"100%","stop-color":"var(--history-line)","stop-opacity":"0"},gradient);
+    for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,yy=y(v);node("line",{x1:l,x2:width-r,y1:yy,y2:yy,stroke:"var(--border)","stroke-dasharray":"3 5"});label(l-7,yy+4,Math.round(v),"end");}
+    coords=points.map((p,i)=>({x:x(i),y:y(p.v)}));
+    const path=coords.map((p,i)=>(i?"L":"M")+p.x+" "+p.y).join(" ");
+    node("path",{d:path+" L"+x(points.length-1)+" "+b+" L"+l+" "+b+" Z",fill:"url(#historyArea)"});
+    node("path",{d:path,fill:"none",stroke:"var(--history-line)","stroke-width":"2.3","stroke-linejoin":"round","stroke-linecap":"round"});
+    const marks=width<450?3:5;
+    for(let i=0;i<marks;i++){const k=Math.round(i*(points.length-1)/(marks-1)),date=new Date(points[k].t);label(x(k),height-8,range==="1"?date.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):date.toLocaleDateString(undefined,{month:"short",day:"numeric"}),i===0?"start":i===marks-1?"end":"middle");}
+    marker=node("g",{visibility:"hidden"});line=node("line",{y1:t,y2:b,stroke:"var(--history-line)","stroke-opacity":".5","stroke-dasharray":"3 4"},marker);circle=node("circle",{r:"4.5",fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"2"},marker);
+    scrub.max=points.length-1;show(reset?points.length-1:active);
+  }
+  root.querySelectorAll("[data-history-mode],[data-history-range]").forEach(btn=>btn.addEventListener("click",()=>{
+    const key=btn.hasAttribute("data-history-mode")?"mode":"range";
+    if(key==="mode")mode=Number(btn.dataset.historyMode);else range=btn.dataset.historyRange;
+    root.querySelectorAll("[data-history-"+key+"]").forEach(b=>b.setAttribute("aria-pressed",String(b===btn)));
+    draw(true);
+  }));
+  svg.addEventListener("pointermove",e=>{if(!coords.length)return;const x=e.clientX-svg.getBoundingClientRect().left;let best=0;for(let i=1;i<coords.length;i++)if(Math.abs(coords[i].x-x)<Math.abs(coords[best].x-x))best=i;show(best,true);});
+  svg.addEventListener("pointerdown",e=>{if(!coords.length)return;const x=e.clientX-svg.getBoundingClientRect().left;let best=0;for(let i=1;i<coords.length;i++)if(Math.abs(coords[i].x-x)<Math.abs(coords[best].x-x))best=i;show(best,true);});
+  svg.addEventListener("pointerleave",()=>{tip.hidden=true;});
+  scrub.addEventListener("input",()=>show(Number(scrub.value),true));
+  scrub.addEventListener("blur",()=>{tip.hidden=true;});
+  if("ResizeObserver" in window)new ResizeObserver(()=>draw()).observe(plot);else window.addEventListener("resize",()=>draw());
+  draw(true);
+})();

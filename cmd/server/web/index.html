@@ -271,6 +271,35 @@ window.cakeFallback=function(img){
 <div class="section-heading"><h2>Main competitive modes</h2><span></span></div>
 <section class="mode-grid" id="mainModes"></section>
 
+<div class="section-heading"><h2>MMR history</h2><span></span><small class="history-demo-tag">PREVIEW</small></div>
+<section class="card history-card" id="mmrPreview" aria-label="MMR history design preview">
+  <div class="history-controls">
+    <div class="history-switch" role="group" aria-label="Playlist">
+      <button type="button" data-history-mode="10" aria-pressed="false">1v1</button>
+      <button type="button" data-history-mode="11" aria-pressed="true">2v2</button>
+      <button type="button" data-history-mode="13" aria-pressed="false">3v3</button>
+    </div>
+    <div class="history-switch" role="group" aria-label="Time range">
+      <button type="button" data-history-range="1" aria-pressed="false">24H</button>
+      <button type="button" data-history-range="7" aria-pressed="true">7D</button>
+      <button type="button" data-history-range="30" aria-pressed="false">30D</button>
+      <button type="button" data-history-range="all" aria-pressed="false">ALL</button>
+    </div>
+  </div>
+  <div class="history-summary">
+    <div><div class="stat-label">Current MMR</div><div class="history-number" id="historyCurrent">—</div></div>
+    <div><div class="stat-label">Net change</div><div class="history-number" id="historyDelta">—</div></div>
+    <div><div class="stat-label">Period peak</div><div class="history-number" id="historyPeak">—</div></div>
+  </div>
+  <div class="history-plot" id="historyPlot">
+    <svg id="historySvg" role="img" aria-label="Illustrative MMR progression"></svg>
+    <div id="historyTooltip" class="history-tooltip" hidden></div>
+  </div>
+  <input id="historyScrubber" class="history-scrubber" type="range" min="0" max="1" value="0" aria-label="Explore example history points">
+  <div class="history-caption"><span id="historyDetail">Explore the graph</span><span>Example data only · not your actual MMR</span></div>
+</section>
+
+
 <footer>
   Live competitive statistics from Rocket League.<br>
   Historical peaks are recorded from the first successful website check.
