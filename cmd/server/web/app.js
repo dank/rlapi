@@ -800,13 +800,27 @@ function animateRankCard(card,previous,current,oldTier,newTier){
     halo.animate([{opacity:0,transform:"scale(.3) rotate(0deg)"},{opacity:1,transform:"scale(.8) rotate(45deg)",offset:.4},{opacity:.85,transform:"scale(1.8) rotate(95deg)",offset:.67},{opacity:0,transform:"scale(2.2) rotate(150deg)"}],opts).finished.then(()=>halo.remove(),()=>halo.remove());
     for(let i=0;i<12;i++){const ray=createElement("span","rank-ssl-ray");ray.style.setProperty("--angle",i*30+"deg");emblem.appendChild(ray);ray.animate([{opacity:0,transform:"rotate("+i*30+"deg) translateY(-8px) scale(.3)"},{opacity:0,offset:.35},{opacity:1,transform:"rotate("+i*30+"deg) translateY(-34px) scale(1)",offset:.59},{opacity:0,transform:"rotate("+i*30+"deg) translateY(-65px) scale(.25)"}],opts).finished.then(()=>ray.remove(),()=>ray.remove());}
   }else if(kind==="down"){
-    // Three complementary, irregular polygons tile the complete badge.
-    // Both rank images share the same fragment geometry throughout the swap.
+    // Three large shards with shared Y-shaped seams crossing the badge center.
     const pieces=[
-      {clip:"polygon(0 0, 100% 0, 100% 34%, 68% 41%, 43% 25%, 0 46%)",dx:1,dy:-9,angle:-5},
-      {clip:"polygon(0 46%, 43% 25%, 68% 41%, 100% 34%, 100% 69%, 59% 60%, 31% 77%, 0 68%)",dx:-10,dy:1,angle:3},
-      {clip:"polygon(0 68%, 31% 77%, 59% 60%, 100% 69%, 100% 100%, 0 100%)",dx:8,dy:8,angle:5}
-    ];
+  {
+    "clip": "polygon(0% 0%, 51% 0%, 46% 22%, 55% 37%, 49% 51%, 29% 60%, 18% 77%, 0% 88%)",
+    "dx": -12,
+    "dy": -3,
+    "angle": -6
+  },
+  {
+    "clip": "polygon(51% 0%, 100% 0%, 100% 83%, 76% 72%, 65% 57%, 49% 51%, 55% 37%, 46% 22%)",
+    "dx": 12,
+    "dy": -3,
+    "angle": 6
+  },
+  {
+    "clip": "polygon(0% 88%, 18% 77%, 29% 60%, 49% 51%, 65% 57%, 76% 72%, 100% 83%, 100% 100%, 0% 100%)",
+    "dx": 0,
+    "dy": 13,
+    "angle": 0
+  }
+];
     const options={duration,easing:"linear",fill:"both"};
     const activeAnimations=[];
     pieces.forEach((part,i)=>{
@@ -815,12 +829,12 @@ function animateRankCard(card,previous,current,oldTier,newTier){
       layer.style.clipPath=part.clip;
       const from=rankBadgeImage(oldTier,"rank-fragment-image"),to=rankBadgeImage(newTier,"rank-fragment-image");
       for(const image of [from,to]){image.loading="eager";image.alt="";layer.appendChild(image);}
-      const expanded="translate("+part.dx+"px,"+part.dy+"px) rotate("+part.angle+"deg)",relaxed="translate("+(part.dx*.85)+"px,"+(part.dy*.85)+"px) rotate("+(part.angle*.65)+"deg)",swap=.34+i*.055;
+      const expanded="translate("+part.dx+"px,"+part.dy+"px) rotate("+part.angle+"deg)",relaxed="translate("+(part.dx*.94)+"px,"+(part.dy*.94)+"px) rotate("+(part.angle*.8)+"deg)",swap=.36+i*.035;
       const move=layer.animate([
         {transform:"none",opacity:0,offset:0},{transform:"none",opacity:1,offset:.07},
-        {transform:expanded,opacity:1,offset:.29},{transform:relaxed,opacity:1,offset:.60},
-        {transform:"translate("+(-part.dx*.07)+"px,"+(-part.dy*.07)+"px)",opacity:1,offset:.83},
-        {transform:"none",opacity:1,offset:.90},{transform:"none",opacity:0,offset:.97},{opacity:0,offset:1}
+        {transform:expanded,opacity:1,offset:.30},{transform:relaxed,opacity:1,offset:.59,easing:"cubic-bezier(.4,0,.2,1)"},
+        {transform:"none",opacity:1,offset:.88},
+        {transform:"none",opacity:1,offset:.92},{transform:"none",opacity:0,offset:.99},{opacity:0,offset:1}
       ],options);activeAnimations.push(move);
       activeAnimations.push(from.animate([{opacity:1,offset:0},{opacity:1,offset:swap-.045},{opacity:0,offset:swap+.095},{opacity:0,offset:1}],options));
       activeAnimations.push(to.animate([{opacity:0,offset:0},{opacity:0,offset:swap-.045},{opacity:1,offset:swap+.095},{opacity:1,offset:1}],options));
