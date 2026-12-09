@@ -1,3 +1,69 @@
+// Nullable additive migration: old rows are preserved and never assigned invented stats.
+const historyFields = Object.freeze({
+  raw_mmr:"REAL",tier:"INTEGER",division:"INTEGER",matches_played:"INTEGER",
+  win_streak:"INTEGER",placement_matches:"INTEGER",season:"TEXT",mu:"REAL",
+  sigma:"REAL",reward_level:"INTEGER",reward_wins:"INTEGER"
+});
+const historyKeys = Object.keys(historyFields);
+let historySchemaReady;
+async function ensureHistorySchema(db) {
+  if (!historySchemaReady) historySchemaReady=(async()=>{
+    await db.prepare("CREATE TABLE IF NOT EXISTS mmr_history (id INTEGER PRIMARY KEY, player_id TEXT NOT NULL, playlist_id INTEGER NOT NULL, mmr INTEGER NOT NULL, observed_at INTEGER NOT NULL)").run();
+    const columns=await db.prepare("PRAGMA table_info(mmr_history)").all();
+    const existing=new Set(columns.results.map(c=>c.name));
+    for(const [name,type] of Object.entries(historyFields)){
+      if(existing.has(name))continue;
+      try {await db.prepare("ALTER TABLE mmr_history ADD COLUMN "+name+" "+type).run();}
+      catch(err){const refreshed=await db.prepare("PRAGMA table_info(mmr_history)").all();if(!refreshed.results.some(c=>c.name===name))throw err;}
+    }
+    await db.prepare("CREATE INDEX IF NOT EXISTS mmr_history_lookup ON mmr_history(player_id, playlist_id, observed_at DESC, id DESC)").run();
+  })().catch(err=>{historySchemaReady=undefined;throw err;});
+  return historySchemaReady;
+}
+function normalizeHistoryRecord(record){
+  if(!record||![10,11,13].includes(record.playlist_id)||!Number.isInteger(record.mmr)||record.mmr<0||record.mmr>10000)throw new Error("Invalid record");
+  const out={playlist_id:record.playlist_id,mmr:record.mmr};
+  for(const key of historyKeys){
+    const v=record[key];
+    if(v===null||v===undefined){out[key]=null;continue;}
+    if(key==="season"){if(typeof v!=="string"||!v.length||v.length>50)throw new Error("Invalid season");out[key]=v==="Season unknown"?null:v;continue;}
+    if(historyFields[key]==="REAL"){if(typeof v!=="number"||!Number.isFinite(v))throw new Error("Invalid "+key);out[key]=v;continue;}
+    if(!Number.isSafeInteger(v)||(key!=="win_streak"&&v<0)||(key==="tier"&&v>22)||(key==="division"&&v>3))throw new Error("Invalid "+key);
+    out[key]=v;
+  }
+  return out;
+}
+// Atomic insert-select compares the newest row at execution time, not a stale JS read.
+// Older collectors can omit added fields without erasing previously known values.
+function historyInsert(db,player,record,at){
+  const keys=["mmr",...historyKeys.filter(k=>record[k]!==null)],columns=["player_id","playlist_id","observed_at",...keys];
+  const latest="SELECT * FROM mmr_history WHERE player_id=? AND playlist_id=? ORDER BY observed_at DESC,id DESC LIMIT 1";
+  const changes=keys.map(k=>"old."+k+" IS NOT ?").join(" OR ");
+  return db.prepare("INSERT INTO mmr_history ("+columns.join(",")+") SELECT "+columns.map(()=>"?").join(",")+" FROM (SELECT 1) seed LEFT JOIN ("+latest+") old ON 1=1 WHERE old.id IS NULL OR (old.observed_at < ? AND ("+changes+"))").bind(player,record.playlist_id,at,...keys.map(k=>record[k]),player,record.playlist_id,at,...keys.map(k=>record[k]));
+}
+function historyEvents(rows){
+  const previous=new Map();
+  return rows.map(row=>{
+    const old=previous.get(row.playlist_id);previous.set(row.playlist_id,row);
+    let event="baseline",matches=null,delta=old?row.mmr-old.mmr:null,outcome=null;
+    if(old){
+      if(old.season&&row.season&&old.season!==row.season)event="season_change";
+      else if(old.matches_played==null||row.matches_played==null)event="unknown_interval";
+      else if(row.matches_played<old.matches_played)event="counter_reset";
+      else {
+        matches=row.matches_played-old.matches_played;
+        event=matches===1?"single_match":matches>1?"multiple_matches":"stats_change";
+        if(matches===1){
+          // Positive/negative MMR is evidence, not an authoritative match result.
+          const rating=old.raw_mmr!=null&&row.raw_mmr!=null?row.raw_mmr-old.raw_mmr:delta;
+          outcome=rating>0?"inferred_win":rating<0?"inferred_loss":"unknown";
+        }
+      }
+    }
+    return {...row,event,matches_delta:matches,mmr_delta:delta,outcome};
+  });
+}
+
 async function refreshEOS(env) {
   const {EOS_CLIENT_ID, EOS_CLIENT_SECRET, EOS_DEPLOYMENT_ID} = env;
   if (!EOS_CLIENT_ID || !EOS_CLIENT_SECRET || !EOS_DEPLOYMENT_ID) throw new Error("Missing EOS environment variables");
@@ -119,27 +185,23 @@ export default {
       const expected = env.AUTH_BRIDGE_SECRET;
       if (!expected || request.headers.get("Authorization") !== "Bearer " + expected) return json({error:"Unauthorized"},401);
       try {
-        await env.DB.prepare("CREATE TABLE IF NOT EXISTS mmr_history (id INTEGER PRIMARY KEY, player_id TEXT NOT NULL, playlist_id INTEGER NOT NULL, mmr INTEGER NOT NULL, observed_at INTEGER NOT NULL)").run();
-        await env.DB.prepare("CREATE INDEX IF NOT EXISTS mmr_history_lookup ON mmr_history(player_id, playlist_id, observed_at DESC, id DESC)").run();
-        if (request.method === "GET") {
-          const player = url.searchParams.get("player_id");
-          if (!player || player.length > 200) return json({error:"Invalid player"},400);
-          const result = await env.DB.prepare("SELECT playlist_id, mmr, observed_at FROM mmr_history WHERE player_id = ? ORDER BY observed_at DESC, id DESC LIMIT 10000").bind(player).all();
-          return json({success:true,history:result.results.reverse()});
+        if(request.method==="GET"){
+          const player=url.searchParams.get("player_id");
+          if(!player||player.length>200)return json({error:"Invalid player"},400);
+          await ensureHistorySchema(env.DB);
+          const result=await env.DB.prepare("SELECT playlist_id,mmr,observed_at,"+historyKeys.join(",")+" FROM mmr_history WHERE player_id=? ORDER BY observed_at DESC,id DESC LIMIT 10000").bind(player).all();
+          return json({success:true,schema_version:2,history:historyEvents(result.results.reverse())});
         }
-        if (request.method !== "POST") return json({error:"Method not allowed"},405);
-        const {player_id, records, observed_at} = await request.json();
-        if (typeof player_id !== "string" || !player_id.length || player_id.length > 200 || !Number.isSafeInteger(observed_at) || Math.abs(Date.now()/1000-observed_at)>600 || !Array.isArray(records) || records.length<1 || records.length>3) return json({error:"Invalid snapshot"},400);
-        const seen = new Set();
-        const statements = [];
-        for (const {playlist_id,mmr} of records) {
-          if (![10,11,13].includes(playlist_id) || seen.has(playlist_id) || !Number.isInteger(mmr) || mmr<0 || mmr>10000) return json({error:"Invalid record"},400);
-          seen.add(playlist_id);
-          statements.push(env.DB.prepare("INSERT INTO mmr_history (player_id,playlist_id,mmr,observed_at) SELECT ?,?,?,? WHERE COALESCE((SELECT mmr FROM mmr_history WHERE player_id=? AND playlist_id=? ORDER BY observed_at DESC,id DESC LIMIT 1),-1) != ? AND COALESCE((SELECT observed_at FROM mmr_history WHERE player_id=? AND playlist_id=? ORDER BY observed_at DESC,id DESC LIMIT 1),0) < ?").bind(player_id,playlist_id,mmr,observed_at,player_id,playlist_id,mmr,player_id,playlist_id,observed_at));
-        }
-        const results = await env.DB.batch(statements);
-        return json({success:true,changed:results.reduce((n,r)=>n+(r.meta?.changes||0),0)});
-      } catch (error) {console.error("MMR history:",String(error));return json({error:"History unavailable"},500);}
+        if(request.method!=="POST")return json({error:"Method not allowed"},405);
+        let body;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+        const {player_id,records,observed_at}=body||{};
+        if(typeof player_id!=="string"||!player_id.length||player_id.length>200||!Number.isSafeInteger(observed_at)||Math.abs(Date.now()/1000-observed_at)>600||!Array.isArray(records)||records.length<1||records.length>3)return json({error:"Invalid snapshot"},400);
+        const seen=new Set();let normalized;
+        try{normalized=records.map(normalizeHistoryRecord);for(const rec of normalized){if(seen.has(rec.playlist_id))throw new Error("Duplicate playlist");seen.add(rec.playlist_id);}}catch(err){return json({error:err.message},400);}
+        await ensureHistorySchema(env.DB);
+        const results=await env.DB.batch(normalized.map(rec=>historyInsert(env.DB,player_id,rec,observed_at)));
+        return json({success:true,schema_version:2,changed:results.reduce((n,r)=>n+(r.meta?.changes||0),0)});
+      }catch(error){console.error("MMR history:",String(error));return json({error:"History unavailable"},500);}
     }
     if (url.pathname === "/") return json({status:"online",service:"Rocket League API"});
     if (url.pathname === "/test-db") {

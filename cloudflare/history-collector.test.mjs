@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+const source=fs.readFileSync(new URL("./worker.js",import.meta.url),"utf8");
+const helpers=new Function(source.slice(0,source.indexOf("async function refreshEOS"))+";return {normalizeHistoryRecord,historyEvents,historyInsert};")();
+const {normalizeHistoryRecord,historyEvents,historyInsert}=helpers;
+test("legacy fields remain unknown",()=>{const r=normalizeHistoryRecord({playlist_id:11,mmr:1500});assert.equal(r.matches_played,null);assert.equal(r.tier,null);});
+test("same-MMR match counter changes and multi-match gaps",()=>{const base={playlist_id:11,mmr:1500,season:"Season 22",matches_played:100,raw_mmr:70};const rows=historyEvents([base,{...base,matches_played:101},{...base,matches_played:102,mmr:1510,raw_mmr:70.5},{...base,matches_played:105,mmr:1520,raw_mmr:71},{...base,season:"Season 23",matches_played:1}]);assert.equal(rows[1].outcome,"unknown");assert.equal(rows[2].outcome,"inferred_win");assert.equal(rows[3].event,"multiple_matches");assert.equal(rows[3].outcome,null);assert.equal(rows[4].event,"season_change");});
+test("reject malformed data",()=>{assert.throws(()=>normalizeHistoryRecord({playlist_id:11,mmr:100,tier:23}));assert.throws(()=>normalizeHistoryRecord({playlist_id:11,mmr:100,matches_played:-1}));});
+test("SQL parameter count and atomic condition",()=>{const db={prepare(sql){return {bind(...values){assert.equal((sql.match(/\?/g)||[]).length,values.length);assert.ok(sql.includes("old.observed_at < ?"));return values;}}}};historyInsert(db,"test",normalizeHistoryRecord({playlist_id:11,mmr:1500,matches_played:100}),123);});

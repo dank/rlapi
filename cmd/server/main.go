@@ -193,6 +193,7 @@ type App struct {
 // A snapshot is immutable once published. Both public endpoints share it.
 type statsSnapshot struct {
 	skills []rlapi.Skill
+	rewards rlapi.RewardLevels
 	response map[string]json.RawMessage
 	fetchedAt time.Time
 }
@@ -238,7 +239,7 @@ func (a *App) fetchStatsSnapshot() (*statsSnapshot, error) {
 	if err != nil { return nil, err }
 	var response map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &response); err != nil { return nil, err }
-	return &statsSnapshot{skills: result.Skills, response: response, fetchedAt: time.Now().UTC()}, nil
+	return &statsSnapshot{skills: result.Skills, rewards: result.RewardLevels, response: response, fetchedAt: time.Now().UTC()}, nil
 }
 
 func (a *App) sharedStats(ctx context.Context) (*statsSnapshot, bool, error) {
@@ -1145,11 +1146,18 @@ func main() {
    writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"Fresh stats unavailable"}); return
   }
   records := make([]map[string]interface{},0,3)
+  season := currentSeason(snapshot.fetchedAt)
   for _, skill := range snapshot.skills {
    if skill.Playlist != 10 && skill.Playlist != 11 && skill.Playlist != 13 { continue }
    mmr := math.Round(skill.MMR*20+100)
-   if skill.Tier<=0 || math.IsNaN(mmr) || math.IsInf(mmr,0) || mmr<0 || mmr>10000 { continue }
-   records=append(records,map[string]interface{}{"playlist_id":skill.Playlist,"mmr":int(mmr)})
+   if skill.Tier<0 || skill.Tier>22 || math.IsNaN(mmr) || math.IsInf(mmr,0) || mmr<0 || mmr>10000 { continue }
+   records=append(records,map[string]interface{}{
+    "playlist_id":skill.Playlist, "mmr":int(mmr), "raw_mmr":skill.MMR,
+    "tier":skill.Tier, "division":skill.Division, "matches_played":skill.MatchesPlayed,
+    "win_streak":skill.WinStreak, "placement_matches":skill.PlacementMatchesPlayed,
+    "season":season, "mu":skill.Mu, "sigma":skill.Sigma,
+    "reward_level":snapshot.rewards.SeasonLevel, "reward_wins":snapshot.rewards.SeasonLevelWins,
+   })
   }
   if len(records)==0 { writeJSON(w,http.StatusOK,map[string]int{"changed":0}); return }
   data,err := historyBridge(http.MethodPost,map[string]interface{}{"player_id":rankPlayerID,"records":records,"observed_at":snapshot.fetchedAt.Unix()})
