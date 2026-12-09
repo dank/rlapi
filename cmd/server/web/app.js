@@ -72,7 +72,7 @@ const rlPerf=(()=>{
   function showLogin(message=""){$("perfLogin").hidden=false;$("perfLoginStatus").textContent=message;}
   async function checkSession(){
     if(authBusy)return;authBusy=true;
-    try{const r=await fetch("/debug/session",{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json();if(data.authenticated)open();else showLogin(data.configured?"Sign in with your owner credentials.":"Set DEBUG_USERNAME and DEBUG_PASSWORD (16+ characters) in Render Environment.");}
+    try{const r=await fetch("/debug/session",{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json();if(data.authenticated)open();else showLogin(data.configured?"Sign in with your owner credentials.":"Set DEBUG_USERNAME and DEBUG_PASSWORD in Render Environment.");}
     catch(_){showLogin("Could not check owner session.");}finally{authBusy=false;}
   }
   $("perfLoginClose")?.addEventListener("click",()=>{$("perfLogin").hidden=true;$("perfPassword").value="";});

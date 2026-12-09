@@ -1009,7 +1009,7 @@ var debugSessions = struct {
  failures int
  retryAt time.Time
 }{tokens:make(map[[32]byte]time.Time)}
-func debugConfigured() bool {return os.Getenv("DEBUG_USERNAME")!="" && len(os.Getenv("DEBUG_PASSWORD"))>=16}
+func debugConfigured() bool {return os.Getenv("DEBUG_USERNAME")!="" && os.Getenv("DEBUG_PASSWORD")!=""}
 func debugAuthorized(r *http.Request) bool {
  if !debugConfigured(){return false}
  c,err:=r.Cookie("__Host-rl_debug");if err!=nil{return false}
@@ -1024,7 +1024,7 @@ func debugSameOrigin(r *http.Request) bool {
 }
 func debugLogin(w http.ResponseWriter,r *http.Request){
  if !debugSameOrigin(r){writeJSON(w,403,map[string]string{"error":"Same-origin HTTPS required"});return}
- if !debugConfigured(){writeJSON(w,503,map[string]string{"error":"Set DEBUG_USERNAME and DEBUG_PASSWORD (16+ characters) on Render"});return}
+ if !debugConfigured(){writeJSON(w,503,map[string]string{"error":"Set DEBUG_USERNAME and DEBUG_PASSWORD on Render"});return}
  r.Body=http.MaxBytesReader(w,r.Body,4096)
  var input struct{Username string;Password string}
  if json.NewDecoder(r.Body).Decode(&input)!=nil{writeJSON(w,400,map[string]string{"error":"Invalid login"});return}
