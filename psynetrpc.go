@@ -33,6 +33,11 @@ type Event struct {
 	Content string
 }
 
+type pendingResponse struct {
+	channel chan *PsyResponse
+	stop    func() bool
+}
+
 // PsyNetRPC represents an authenticated WebSocket connection.
 type PsyNetRPC struct {
 	wsConn *websocket.Conn
@@ -42,7 +47,7 @@ type PsyNetRPC struct {
 	pingTimer   *time.Timer
 	pongChan    chan struct{}
 	eventCh     chan *Event
-	pendingReqs map[string]chan *PsyResponse
+	pendingReqs map[string]pendingResponse
 
 	requestID     *requestIDCounter
 	localPlayerID PlayerID
@@ -54,7 +59,7 @@ func newPsyNetRPC(wsConn *websocket.Conn, localPlayerID PlayerID, requestID *req
 		wsConn:        wsConn,
 		localPlayerID: localPlayerID,
 		requestID:     requestID,
-		pendingReqs:   make(map[string]chan *PsyResponse),
+		pendingReqs:   make(map[string]pendingResponse),
 		pongChan:      make(chan struct{}, 1),
 		eventCh:       make(chan *Event, 32),
 		connected:     true,
@@ -82,8 +87,9 @@ func (p *PsyNetRPC) Close() error {
 			p.pingTimer = nil
 		}
 
-		for reqID, ch := range p.pendingReqs {
-			close(ch)
+		for reqID, pending := range p.pendingReqs {
+			pending.stop()
+			close(pending.channel)
 			delete(p.pendingReqs, reqID)
 		}
 
@@ -232,11 +238,16 @@ func (p *PsyNetRPC) readMessages() {
 
 		if response.ResponseID != "" {
 			p.mu.Lock()
-			ch, exists := p.pendingReqs[response.ResponseID]
+			pending, exists := p.pendingReqs[response.ResponseID]
+			if exists {
+				delete(p.pendingReqs, response.ResponseID)
+			}
 			p.mu.Unlock()
 
 			if exists {
-				ch <- response
+				pending.stop()
+				pending.channel <- response
+				close(pending.channel)
 				continue
 			}
 		}
@@ -270,27 +281,23 @@ func (p *PsyNetRPC) sendRequestAsync(ctx context.Context, service string, data i
 		return nil, fmt.Errorf("connection lost while preparing to send")
 	}
 
-	p.pendingReqs[requestID] = respCh
-	err = p.wsConn.WriteMessage(websocket.TextMessage, []byte(message))
-	if err != nil {
-		delete(p.pendingReqs, requestID)
+	if err := p.wsConn.WriteMessage(websocket.TextMessage, []byte(message)); err != nil {
 		p.mu.Unlock()
 		return nil, fmt.Errorf("failed to send request: %w", err)
 	}
 
-	p.mu.Unlock()
-
-	go func() {
-		<-ctx.Done()
+	// The receiver also takes mu, so even an immediate reply cannot beat registration.
+	stop := context.AfterFunc(ctx, func() {
 		p.mu.Lock()
-		ch := p.pendingReqs[requestID]
-		delete(p.pendingReqs, requestID)
-		p.mu.Unlock()
-
-		if ch != nil {
-			close(ch)
+		pending, exists := p.pendingReqs[requestID]
+		if exists {
+			delete(p.pendingReqs, requestID)
+			close(pending.channel)
 		}
-	}()
+		p.mu.Unlock()
+	})
+	p.pendingReqs[requestID] = pendingResponse{channel: respCh, stop: stop}
+	p.mu.Unlock()
 
 	return respCh, nil
 }
@@ -301,7 +308,7 @@ func (p *PsyNetRPC) awaitResponse(ctx context.Context, respCh <-chan *PsyRespons
 		if !ok || response == nil {
 			// The channel was closed without a response: either Close()
 			// ran while this request was pending, or the request's
-			// context ended and the cleanup goroutine got here first.
+			// context ended and the cancellation callback got here first.
 			if err := ctx.Err(); err != nil {
 				return err
 			}

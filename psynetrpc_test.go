@@ -196,6 +196,13 @@ func TestPsyNetRPC_SendRequestAsync(t *testing.T) {
 	if async, ok := result["async"]; !ok || async != "test" {
 		t.Error("Expected 'async': 'test' in response")
 	}
+
+	rpc.mu.Lock()
+	pending := len(rpc.pendingReqs)
+	rpc.mu.Unlock()
+	if pending != 0 {
+		t.Errorf("Completed response still registered before context cancellation: %d pending", pending)
+	}
 }
 
 func TestPsyNetRPC_ConcurrentRequests(t *testing.T) {
