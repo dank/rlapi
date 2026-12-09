@@ -1519,7 +1519,7 @@ loadStats(true);
   if(!root)return;
   const svg=document.getElementById("historySvg"),plot=document.getElementById("historyPlot"),tip=document.getElementById("historyTooltip"),scrub=document.getElementById("historyScrubber"),detail=document.getElementById("historyDetail");
   const ns="http://www.w3.org/2000/svg",day=86400000;
-  const offsets=[0,9,18,9,0,9,18,27,18,27,36,45,36,27,36,45,54,45,54,63,54,45,54,63,72,63,72,81,72,81,90,81,90,99,90,99,108,99,108,117,108,99,108,117,126,117,126,135];
+  const offsets=[0,55,112,76,-35,-92,25,145,218,130,65,190,275,160,35,-65,95,230,320,185,70,155,285,390,250,105,-45,90,210,345,190,50,160,315,420,255,115,20,180,340,465,280,145,60,220,395,260,335];
   const base={10:1130,11:1430,13:1290};
   let mode=11,range="7",points=[],coords=[],active=0,width=0,height=0,marker,line,circle,comparisonSeries=[],comparisonMarkers=[],colors=false,ranks=true,compare=false,zoom=1;
   const signed=n=>(n>0?"+":"")+n;
@@ -1567,7 +1567,10 @@ loadStats(true);
     const others=compare?[10,11,13].filter(m=>m!==mode).map(m=>({m,points:seriesFor(m,span,count,now).slice(-points.length)})):[];
     comparisonSeries=others;comparisonMarkers=[];
     const allVals=vals.concat(others.flatMap(s=>s.points.map(p=>p.v)));
-    const min=Math.floor((Math.min(...allVals)-15)/25)*25,max=Math.ceil((Math.max(...allVals)+15)/25)*25;
+    const low=Math.min(...allVals)-15,high=Math.max(...allVals)+15;
+    const rawStep=(high-low)/4, magnitude=10**Math.floor(Math.log10(rawStep));
+    const step=([1,2,2.5,5,10].find(n=>n*magnitude>=rawStep)||10)*magnitude;
+    const min=Math.floor(low/step)*step,max=Math.ceil(high/step)*step;
     extraStats();
     const legend=document.getElementById("historyLegend");legend.hidden=!compare;legend.replaceChildren();
     if(compare)[mode,...others.map(s=>s.m)].forEach(m=>{const el=document.createElement("span");el.textContent="● "+names[m];el.style.color=m===mode?"var(--history-line)":compareColors[m];legend.appendChild(el);});
@@ -1575,7 +1578,7 @@ loadStats(true);
     const defs=node("defs",{}),gradient=node("linearGradient",{id:"historyArea",x1:"0",x2:"0",y1:"0",y2:"1"},defs);
     node("stop",{offset:"0%","stop-color":"var(--history-line)","stop-opacity":".22"},gradient);
     node("stop",{offset:"100%","stop-color":"var(--history-line)","stop-opacity":"0"},gradient);
-    for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,yy=y(v);node("line",{x1:l,x2:width-r,y1:yy,y2:yy,stroke:"var(--border)","stroke-dasharray":"3 5"});label(l-7,yy+4,Math.round(v),"end");}
+    for(let v=min;v<=max+step/1000;v+=step){const yy=y(v);node("line",{x1:l,x2:width-r,y1:yy,y2:yy,stroke:"var(--border)","stroke-dasharray":"3 5"});label(l-7,yy+4,Math.round(v),"end");}
     if(ranks){
       const guides=new Map();
       for(const m of (compare?[10,11,13]:[mode]))for(const [v,name] of demoRanks[m])if(v>min&&v<max){
