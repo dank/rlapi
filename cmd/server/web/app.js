@@ -1622,6 +1622,7 @@ loadStats(true);
     if(hover){const half=Math.min(width/2,tip.offsetWidth/2+4);tip.style.left=Math.max(half,Math.min(width-half,c.x))+"px";tip.style.top=Math.max(tip.offsetHeight+5,c.y-10)+"px";}
   }
   function draw(reset=false){
+    if(zoomAnim){cancelAnimationFrame(zoomFrame);zoomAnim=null;}
     if(reset)stopReplay();
     width=Math.floor(plot.clientWidth);height=Math.floor(svg.clientHeight);if(width<100||height<100)return;
     if(reset||!fullPoints.length)points=makePoints();else points=visiblePoints();
@@ -1751,8 +1752,80 @@ loadStats(true);
   peakScale.addEventListener("click",()=>{peakFull=!peakFull;peakScale.setAttribute("aria-pressed",String(peakFull));peakScale.textContent=peakFull?"Peak: Full scale":"Peak: Smart";draw();});
   const resetZoom=document.getElementById("historyResetZoom");
   let zoomFrame=0,dragFrame=0,zoomTransition=null,zoomAnim=null;
-  let lastZoomPaint=0;function renderViewport(){draw();updateNavigator();}
-  function setZoom(z,focus){const center=focus===undefined?(viewStart*(1-1/zoom)+1/(2*zoom)):focus,targetZoom=Math.max(1,Math.min(64,z));if(Math.abs(targetZoom-zoom)<.001)return;const targetStart=targetZoom===1?0:Math.max(0,Math.min(1,(center-1/(2*targetZoom))/(1-1/targetZoom)));cancelAnimationFrame(zoomFrame);zoomAnim=null;cancelAnimationFrame(dragFrame);if(zoomTransition){zoomTransition.remove();zoomTransition=null;}if(motionReduced.matches){zoom=targetZoom;viewStart=targetStart;resetZoom.hidden=zoom===1;renderViewport();return;}const fromZoom=zoom,fromStart=viewStart,duration=440;zoomAnim={started:performance.now(),elapsed:0,tick(now){zoomAnim.elapsed=Math.min(duration,now-zoomAnim.started);const p=zoomAnim.elapsed/duration,e=p*p*(3-2*p);zoom=fromZoom+(targetZoom-fromZoom)*e;viewStart=fromStart+(targetStart-fromStart)*e;resetZoom.hidden=zoom===1;const zoomWindow=document.getElementById("historyMiniWindow");if(zoomWindow){zoomWindow.style.left=(viewStart*(100-100/zoom))+"%";zoomWindow.style.width=(100/zoom)+"%";}if(now-lastZoomPaint>=24||p>=1){renderViewport();lastZoomPaint=now;}if(p<1)zoomFrame=requestAnimationFrame(zoomAnim.tick);else{zoom=targetZoom;viewStart=targetStart;zoomAnim=null;renderViewport();}}};zoomFrame=requestAnimationFrame(zoomAnim.tick);}
+  // Keep the live chart DOM intact during zoom; animate a clipped, persistent preview.
+  function renderViewport(){draw();updateNavigator();}
+  function zoomBounds(z,start){
+    const n=Math.min(fullPoints.length,Math.max(3,Math.ceil(fullPoints.length/z)));
+    const first=Math.round(start*(fullPoints.length-n));
+    return [first,first+n-1];
+  }
+  function setZoom(z,focus){
+    if(fullPoints.length<3||width<100||height<100)return;
+    const targetZoom=Math.max(1,Math.min(64,z));
+    const center=focus===undefined?viewStart*(1-1/zoom)+1/(2*zoom):focus;
+    const targetStart=targetZoom===1?0:Math.max(0,Math.min(1,(center-1/(2*targetZoom))/(1-1/targetZoom)));
+    if(Math.abs(targetZoom-zoom)<.001)return;
+    if(replaying||pausedAt)stopReplay();
+    cancelAnimationFrame(zoomFrame);cancelAnimationFrame(dragFrame);cancelAnimationFrame(momentumFrame);
+    const previous=zoomAnim;
+    const from=previous&&previous.layer.isConnected?previous.bounds:zoomBounds(zoom,viewStart);
+    const oldScale=previous&&previous.layer.isConnected?previous.scale:null;
+    if(previous){zoomAnim=null;renderViewport();}
+    if(motionReduced.matches){zoom=targetZoom;viewStart=targetStart;resetZoom.hidden=zoom===1;renderViewport();return;}
+    const to=zoomBounds(targetZoom,targetStart),fromZoom=zoom,fromStart=viewStart;
+    const l=44,r=13,t=13,b=height-29,w=width-l-r;
+    const span=range==="custom"&&customWindow?Math.max(1/1440,(customWindow.end-customWindow.start)/day):range==="all"?60:Number(range);
+    const series=[{m:mode,data:fullPoints}];
+    if(compare)for(const m of [10,11,13])if(m!==mode)series.push({m,data:seriesFor(m,span,fullPoints.length,fullPoints.at(-1).t)});
+    function scaleFor(bounds){
+      let lo=Infinity,hi=-Infinity;
+      for(const row of series)for(let i=Math.floor(bounds[0]);i<=Math.ceil(bounds[1]);i++){const v=row.data[i]?.v;if(Number.isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);}}
+      lo-=15;hi=Math.max(hi,peakFull?demoLifetime[mode]:-Infinity)+15;
+      const raw=(hi-lo)/4,mag=10**Math.floor(Math.log10(raw)),step=([1,2,2.5,5,10].find(n=>n*mag>=raw)||10)*mag;
+      return [Math.floor(lo/step)*step,Math.ceil(hi/step)*step];
+    }
+    const fromScale=oldScale||scaleFor(from),toScale=scaleFor(to);
+    const layer=node("g",{"pointer-events":"none","aria-hidden":"true"});
+    const defs=node("defs",{},layer),clip=node("clipPath",{id:"historyZoomViewportClip"},defs);
+    node("rect",{x:l,y:t,width:w,height:b-t},clip);
+    const grid=node("g",{},layer),gridRows=Array.from({length:5},()=>({line:node("line",{x1:l,x2:width-r,stroke:"var(--border)","stroke-dasharray":"3 5"},grid),text:node("text",{x:l-7,fill:"var(--muted)","font-size":"11","text-anchor":"end"},grid)}));
+    const graph=node("g",{"clip-path":"url(#historyZoomViewportClip)"},layer);
+    const fill=node("path",{fill:"url(#historyArea)"},graph);
+    const strokes=series.map(row=>node("path",{fill:"none",stroke:row.m===mode?"var(--history-line)":compareColors[row.m],"stroke-width":row.m===mode?(colors&&!compare?"3.5":"2.3"):"1.7","stroke-linejoin":"round","stroke-linecap":"round",...(row.m===mode?{}:{"stroke-dasharray":"5 3"})},graph));
+    const dates=Array.from({length:Math.max(3,Math.min(7,Math.floor(width/95)))},(_,i)=>node("text",{x:l+w*i/(Math.max(3,Math.min(7,Math.floor(width/95)))-1),y:height-8,fill:"var(--muted)","font-size":"11","text-anchor":i===0?"start":i===Math.max(3,Math.min(7,Math.floor(width/95)))-1?"end":"middle"},layer));
+    const originals=[...svg.children].filter(el=>el!==layer&&el.tagName.toLowerCase()!=="defs");
+    originals.forEach(el=>el.setAttribute("visibility","hidden"));
+    const miniWindow=document.getElementById("historyMiniWindow");
+    const formatDate=new Intl.DateTimeFormat(undefined,range==="1"||(range==="custom"&&span<=2)?{hour:"numeric",minute:"2-digit"}:{month:"short",day:"numeric",year:span>365?"2-digit":undefined});
+    const mix=(a,b,p)=>a+(b-a)*p;
+    function paint(p){
+      const left=mix(from[0],to[0],p),right=mix(from[1],to[1],p),lo=mix(fromScale[0],toScale[0],p),hi=mix(fromScale[1],toScale[1],p);
+      zoomAnim.bounds=[left,right];zoomAnim.scale=[lo,hi];
+      const x=i=>l+w*(i-left)/Math.max(.001,right-left),y=v=>b-(v-lo)/(hi-lo)*(b-t);
+      for(let k=0;k<series.length;k++){
+        const data=series[k].data,first=Math.max(0,Math.floor(left)),last=Math.min(data.length-1,Math.ceil(right));
+        let d="";
+        for(let i=first;i<=last;i++)d+=(i===first?"M":"L")+x(i).toFixed(2)+" "+y(data[i].v).toFixed(2)+" ";
+        strokes[k].setAttribute("d",d);
+        if(k===0)fill.setAttribute("d",d+"L"+x(last)+" "+b+" L"+x(first)+" "+b+" Z");
+      }
+      gridRows.forEach((row,i)=>{const yy=t+(b-t)*i/4;row.line.setAttribute("y1",yy);row.line.setAttribute("y2",yy);row.text.setAttribute("y",yy+4);row.text.textContent=Math.round(mix(hi,lo,i/4));});
+      dates.forEach((el,i)=>{const idx=Math.round(mix(left,right,i/(dates.length-1)));el.textContent=formatDate.format(new Date(fullPoints[idx].t));});
+      if(miniWindow){miniWindow.style.left=(100*left/(fullPoints.length-1))+"%";miniWindow.style.width=(100*(right-left)/(fullPoints.length-1))+"%";}
+    }
+    const started=performance.now();
+    zoomAnim={layer,bounds:from,scale:fromScale};
+    paint(0);
+    function tick(now){
+      if(!zoomAnim||zoomAnim.layer!==layer)return;
+      if(!layer.isConnected){zoomAnim=null;return;}
+      const p=Math.min(1,Math.max(0,(now-started)/440)),e=p*p*(3-2*p);
+      zoom=fromZoom*Math.pow(targetZoom/fromZoom,e);viewStart=mix(fromStart,targetStart,e);
+      if(p<1){paint(e);zoomFrame=requestAnimationFrame(tick);}
+      else{zoom=targetZoom;viewStart=targetStart;zoomAnim=null;resetZoom.hidden=zoom===1;renderViewport();}
+    }
+    zoomFrame=requestAnimationFrame(tick);
+  }
   resetZoom.addEventListener("click",()=>setZoom(1));
   svg.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();setZoom(zoom*(e.deltaY<0?1.25:.8));},{passive:false});
   let pinch=0,pinchZoom=1;
