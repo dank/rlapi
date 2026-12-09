@@ -623,3 +623,25 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .history-custom-submit span{font-size:18px;color:var(--history-line)}
 .history-custom-hint{margin-top:13px}
 @media(max-width:600px){.history-custom-panel{top:104px;right:10px;width:calc(100% - 20px)}.history-custom-panel .history-custom-row button{flex:initial}}
+
+/* Opaque, legible custom range dialog: prevent graph bleed-through. */
+.history-custom-panel{
+  background:var(--panel)!important;
+  background-color:var(--panel)!important;
+  -webkit-backdrop-filter:blur(32px) saturate(115%);
+  backdrop-filter:blur(32px) saturate(115%);
+  box-shadow:0 22px 65px rgba(0,0,0,.78),0 0 0 1px color-mix(in srgb,var(--history-line) 18%,transparent);
+  border-color:color-mix(in srgb,var(--history-line) 55%,var(--border));
+  isolation:isolate;
+}
+.history-custom-panel::before{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
+  background:var(--panel);opacity:.96;pointer-events:none;
+}
+.history-custom-head strong{font-size:17px;font-weight:800}
+.history-custom-head small,.history-custom-hint{color:var(--muted)}
+.history-custom-panel .history-custom-row input,.history-custom-panel .history-custom-row select{
+  background:var(--panel2);border-color:color-mix(in srgb,var(--history-line) 22%,var(--border));
+}
+.history-custom-tabs{background:var(--panel2)}
+.history-custom-tabs button[aria-selected="true"]{outline:1px solid color-mix(in srgb,var(--history-line) 38%,transparent)}
