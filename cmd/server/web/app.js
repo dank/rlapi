@@ -1596,17 +1596,17 @@ loadStats(true);
 
   function makePoints(){
     const now=range==="custom"&&customWindow?customWindow.end:Date.now(),span=range==="custom"&&customWindow?Math.max(1/1440,(customWindow.end-customWindow.start)/day):range==="all"?60:Number(range),count=range==="1"?24:range==="7"?140:range==="30"?480:range==="all"?1800:Math.min(1800,Math.max(24,Math.round(span*16)));
-    fullPoints=seriesFor(mode,span,count,now);return visiblePoints();
+    fullPoints=seriesFor(mode,span,count,now);miniValueBounds.min=Math.min(...fullPoints.map(p=>p.v));miniValueBounds.spread=Math.max(1,Math.max(...fullPoints.map(p=>p.v))-miniValueBounds.min);return visiblePoints();
   }
   function visiblePoints(){const n=Math.max(3,Math.ceil(fullPoints.length/zoom)),start=Math.round(viewStart*(fullPoints.length-n));return fullPoints.slice(start,start+n);}
-  let lastPulseIndex=-1;
+  let lastPulseIndex=-1;const miniValueBounds={min:0,spread:1};
   function show(i,hover=false,fromReplay=false){
     active=Math.max(0,Math.min(coords.length-1,i));if(!coords.length)return;
     const p=points[active],c=coords[active],delta=active?p.v-points[active-1].v:0;
     line.setAttribute("x1",c.x);line.setAttribute("x2",c.x);circle.setAttribute("cx",c.x);circle.setAttribute("cy",c.y);if(!fromReplay&&!motionReduced.matches&&active!==lastPulseIndex){lastPulseIndex=active;circle.classList.remove("history-selected-pulse");void circle.getBoundingClientRect();circle.classList.add("history-selected-pulse");}
     const movement=active?p.v-points[active-1].v:0;
     circle.setAttribute("fill",colors&&!compare?(movement>0?"var(--history-gain)":movement<0?"var(--history-loss)":"var(--history-line)"):"var(--history-line)");
-    marker.setAttribute("visibility","visible");scrub.value=active;const miniIndicator=document.getElementById("historyMiniWindow");if(miniIndicator&&zoom===1)miniIndicator.style.setProperty("--history-cursor",(active/Math.max(1,points.length-1)*100)+"%");const miniHalo=document.getElementById("historyMiniHalo");const fullIndex=Math.max(0,Math.round(viewStart*(fullPoints.length-points.length)))+active;const miniDot=document.querySelector("#historyMiniDots [data-mini-point=\""+fullIndex+"\"]");if(miniHalo&&fullPoints.length){const miniVals=fullPoints.map(p=>p.v),lo=Math.min(...miniVals),hi=Math.max(...miniVals),spread=Math.max(1,hi-lo);miniHalo.setAttribute("cx",miniDot?miniDot.getAttribute("cx"):(fullIndex/Math.max(1,fullPoints.length-1)*width).toFixed(1));miniHalo.setAttribute("cy",miniDot?miniDot.getAttribute("cy"):(49-(fullPoints[fullIndex].v-lo)/spread*42).toFixed(1));}
+    marker.setAttribute("visibility","visible");scrub.value=active;const miniIndicator=document.getElementById("historyMiniWindow");if(miniIndicator&&zoom===1)miniIndicator.style.setProperty("--history-cursor",(active/Math.max(1,points.length-1)*100)+"%");const miniHalo=document.getElementById("historyMiniHalo");const fullIndex=Math.max(0,Math.round(viewStart*(fullPoints.length-points.length)))+active;const miniDot=document.querySelector("#historyMiniDots [data-mini-point=\""+fullIndex+"\"]");if(miniHalo&&fullPoints.length){const lo=miniValueBounds.min,spread=miniValueBounds.spread;miniHalo.setAttribute("cx",miniDot?miniDot.getAttribute("cx"):(fullIndex/Math.max(1,fullPoints.length-1)*width).toFixed(1));miniHalo.setAttribute("cy",miniDot?miniDot.getAttribute("cy"):(49-(fullPoints[fullIndex].v-lo)/spread*42).toFixed(1));}
     for(const seg of segmentLines){seg.line.setAttribute("stroke-width",hover&&seg.index===active?"3.7":"3");}
     const stamp=new Date(p.t).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
     detail.textContent=stamp+" · "+p.v+" MMR"+(active?" · "+(delta>0?"+":"")+delta:"");
