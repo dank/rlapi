@@ -577,3 +577,13 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .history-lifetime{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px 16px;margin:10px 0 4px;padding:9px 12px;border:1px solid color-mix(in srgb,#e8b95b 35%,var(--border));border-radius:10px;background:color-mix(in srgb,#e8b95b 7%,var(--panel));font-size:12px;color:var(--muted)}
 .history-lifetime strong{color:#e8b95b;font-weight:750}.history-lifetime span:last-child{color:var(--text);font-weight:650}
 @media(max-width:520px){.history-lifetime{font-size:11px}.history-options{flex-wrap:wrap}}
+
+/* Theme-aware dynamic MMR line and matching tooltip indicators. */
+.history-card{--history-gain:#f8f8f8;--history-loss:#8c929c}
+:root[data-theme="kaoruko"] .history-card{--history-gain:#ffd0e2;--history-loss:#bd648c}
+:root[data-theme="naruto"] .history-card{--history-gain:#ff5967;--history-loss:#9b2936}
+.history-number[data-direction="up"],.history-change-badge[data-direction="gain"]{color:var(--history-gain)}
+.history-number[data-direction="down"],.history-change-badge[data-direction="loss"]{color:var(--history-loss)}
+.history-change-badge{font-weight:750;white-space:nowrap;margin-left:5px}
+.history-line-glow{pointer-events:none}
+@media(prefers-reduced-motion:reduce){.history-line-glow{filter:none}}

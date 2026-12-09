@@ -1525,6 +1525,7 @@ loadStats(true);
   let peakFull=false;
   let mode=11,range="7",points=[],coords=[],active=0,width=0,height=0,marker,line,circle,comparisonSeries=[],comparisonMarkers=[],colors=false,ranks=true,compare=false,zoom=1;
   const signed=n=>(n>0?"+":"")+n;
+  const changeDirection=n=>n>0?"gain":n<0?"loss":"flat";
   const demoRanks={10:[[1150,"GC I"],[1250,"GC II"],[1350,"GC III"]],11:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]],13:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]]};
   const compareColors={10:"#72b8f5",11:"#eebc62",13:"#a996fa"};
   const names={10:"1v1",11:"2v2",13:"3v3"};
@@ -1544,13 +1545,17 @@ loadStats(true);
     active=Math.max(0,Math.min(coords.length-1,i));if(!coords.length)return;
     const p=points[active],c=coords[active],delta=active?p.v-points[active-1].v:0;
     line.setAttribute("x1",c.x);line.setAttribute("x2",c.x);circle.setAttribute("cx",c.x);circle.setAttribute("cy",c.y);
+    const movement=active?p.v-points[active-1].v:0;
+    circle.setAttribute("fill",colors&&!compare?(movement>0?"var(--history-gain)":movement<0?"var(--history-loss)":"var(--history-line)"):"var(--history-line)");
     marker.setAttribute("visibility","visible");scrub.value=active;
     const stamp=new Date(p.t).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
     detail.textContent=stamp+" · "+p.v+" MMR"+(active?" · "+(delta>0?"+":"")+delta:"");
     tip.replaceChildren();
     const title=document.createElement("div");title.textContent=stamp;title.style.opacity=".75";title.style.marginBottom="5px";tip.appendChild(title);
     const entries=compare?[{m:mode,points},...comparisonSeries].sort((a,b)=>a.m-b.m):[{m:mode,points}];
-    for(const entry of entries){const row=document.createElement("div"),value=entry.points[active].v;row.style.color=entry.m===mode?"var(--history-line)":compareColors[entry.m];row.textContent=names[entry.m]+" · "+value+" MMR"+(active?" ("+signed(value-entry.points[active-1].v)+")":"");tip.appendChild(row);}
+    for(const entry of entries){const row=document.createElement("div"),value=entry.points[active].v;row.style.color=entry.m===mode?"var(--history-line)":compareColors[entry.m];const movement=active?value-entry.points[active-1].v:0;
+      const badge=document.createElement("span");badge.textContent=names[entry.m]+" · "+value+" MMR";row.appendChild(badge);
+      if(active){const deltaBadge=document.createElement("span");deltaBadge.className="history-change-badge";deltaBadge.dataset.direction=changeDirection(movement);deltaBadge.textContent=" "+(movement>0?"▲ ":movement<0?"▼ ":"• ")+signed(movement);row.appendChild(deltaBadge);}tip.appendChild(row);}
     for(const item of comparisonMarkers){item.dot.setAttribute("cx",c.x);item.dot.setAttribute("cy",item.y(item.series.points[active].v));}
     if(compare)detail.textContent=stamp+" · "+entries.map(e=>names[e.m]+" "+e.points[active].v).join(" / ");
     tip.hidden=!hover;
@@ -1610,8 +1615,21 @@ loadStats(true);
     coords=points.map((p,i)=>({x:x(i),y:y(p.v)}));
     const path=coords.map((p,i)=>(i?"L":"M")+p.x+" "+p.y).join(" ");
     node("path",{d:path+" L"+x(points.length-1)+" "+b+" L"+l+" "+b+" Z",fill:"url(#historyArea)"});
-    if(colors&&!compare){for(let i=1;i<coords.length;i++){const a=coords[i-1],c=coords[i];node("line",{x1:a.x,y1:a.y,x2:c.x,y2:c.y,stroke:vals[i]>=vals[i-1]?"#69ce9b":"#ff777f","stroke-width":"2.4","stroke-linecap":"round"});}}
-    else node("path",{d:path,fill:"none",stroke:"var(--history-line)","stroke-width":"2.3","stroke-linejoin":"round","stroke-linecap":"round"});
+    if(colors&&!compare){
+      // Gradient blends adjacent segment colors without smoothing or falsifying the data geometry.
+      const segDefs=node("defs",{});
+      const segColors=vals.slice(1).map((v,i)=>v>vals[i]?"var(--history-gain)":v<vals[i]?"var(--history-loss)":"var(--history-line)");
+      for(let i=1;i<coords.length;i++){
+        const a=coords[i-1],c=coords[i],color=segColors[i-1],prev=segColors[Math.max(0,i-2)],next=segColors[Math.min(segColors.length-1,i)];
+        const grad=node("linearGradient",{id:"historySegment"+i,gradientUnits:"userSpaceOnUse",x1:a.x,y1:a.y,x2:c.x,y2:c.y},segDefs);
+        node("stop",{offset:"0%","stop-color":prev},grad);
+        node("stop",{offset:"25%","stop-color":color},grad);
+        node("stop",{offset:"75%","stop-color":color},grad);
+        node("stop",{offset:"100%","stop-color":next},grad);
+        node("line",{x1:a.x,y1:a.y,x2:c.x,y2:c.y,stroke:color,"stroke-width":"5","stroke-opacity":".12","stroke-linecap":"round",class:"history-line-glow"});
+        node("line",{x1:a.x,y1:a.y,x2:c.x,y2:c.y,stroke:"url(#historySegment"+i+")","stroke-width":"2.5","stroke-linecap":"round"});
+      }
+    }else node("path",{d:path,fill:"none",stroke:"var(--history-line)","stroke-width":"2.3","stroke-linejoin":"round","stroke-linecap":"round"});
     for(const s of others)node("path",{d:s.points.map((p,i)=>(i?"L":"M")+x(i)+" "+y(p.v)).join(" "),fill:"none",stroke:compareColors[s.m],"stroke-width":"1.7","stroke-dasharray":"5 3","stroke-linejoin":"round"});
     const peakIndex=vals.indexOf(Math.max(...vals)),peak=coords[peakIndex];
     node("circle",{cx:peak.x,cy:peak.y,r:5,fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"2"});
