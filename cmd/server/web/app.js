@@ -1738,14 +1738,14 @@ loadStats(true);
 
   }
 
-  const minimap=document.getElementById("historyMinimap");document.getElementById("historyLatest").addEventListener("click",()=>{if(!fullPoints.length)return;setZoom(zoom,undefined,zoom<=1?0:1);});let miniDragging=false,dragOffset=0,miniResize=null,dragVelocity=0,lastDragFraction=0,lastDragTime=0,momentumFrame=0;
+  const minimap=document.getElementById("historyMinimap");document.getElementById("historyLatest").addEventListener("click",()=>{if(!fullPoints.length)return;setZoom(zoom,undefined,zoom<=1?0:1);});let pendingMiniTarget=null,miniDragging=false,dragOffset=0,miniResize=null,dragVelocity=0,lastDragFraction=0,lastDragTime=0,momentumFrame=0;
   const zoomIn=document.getElementById("historyZoomIn"),zoomOut=document.getElementById("historyZoomOut"),zoomReset=document.getElementById("historyZoomReset");
   function updateNavigator(){document.getElementById("historyZoomLevel").textContent=zoom.toFixed(zoom%1?1:0)+"×";zoomOut.disabled=zoom<=1;zoomIn.disabled=zoom>=64;zoomReset.disabled=zoom<=1;if(points.length){const fmt=p=>new Date(p.t).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});document.getElementById("historyNavDates").textContent=fmt(points[0])+" – "+fmt(points.at(-1))+" · "+points.length+" matches";const ruler=document.getElementById("historyMiniRuler");if(ruler&&fullPoints.length){ruler.firstElementChild.textContent=fmt(fullPoints[0]);ruler.children[1].textContent=fmt(fullPoints[Math.floor(fullPoints.length/2)]);ruler.lastElementChild.textContent=fmt(fullPoints.at(-1));}}}
   zoomIn.addEventListener("click",()=>setZoom((zoomAnim?.targetZoom??zoom)*2));zoomOut.addEventListener("click",()=>setZoom((zoomAnim?.targetZoom??zoom)/2));zoomReset.addEventListener("click",()=>setZoom(1));
-  function seekMini(e){if(!fullPoints.length)return;const rect=minimap.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));if(replaying||pausedAt)stopReplay();if(zoom>1){if(miniResize){const left=viewStart*(1-1/zoom),right=left+1/zoom,minWidth=1/64;const newLeft=miniResize==="left"?Math.min(right-minWidth,Math.max(0,fraction)):left,newRight=miniResize==="right"?Math.max(left+minWidth,Math.min(1,fraction)):right;const nextZoom=Math.min(64,1/(newRight-newLeft));cancelAnimationFrame(dragFrame);dragFrame=requestAnimationFrame(()=>setZoom(nextZoom,undefined,nextZoom<=1?0:newLeft/(1-1/nextZoom)));}else{const next=Math.max(0,Math.min(1,(fraction-dragOffset)/(1-1/zoom)));const now=performance.now(),dt=now-lastDragTime;if(dt>0&&dt<120)dragVelocity=(next-lastDragFraction)/dt;lastDragFraction=next;lastDragTime=now;cancelAnimationFrame(dragFrame);dragFrame=requestAnimationFrame(()=>setZoom(zoom,undefined,next));}}else{show(Math.round(fraction*(points.length-1)),true);displayMMR(points[active].v);}}
+  function seekMini(e){if(!fullPoints.length)return;const rect=minimap.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));if(replaying||pausedAt)stopReplay();if(zoom>1){if(miniResize){const left=viewStart*(1-1/zoom),right=left+1/zoom,minWidth=1/64;const newLeft=miniResize==="left"?Math.min(right-minWidth,Math.max(0,fraction)):left,newRight=miniResize==="right"?Math.max(left+minWidth,Math.min(1,fraction)):right;const nextZoom=Math.min(64,1/(newRight-newLeft));pendingMiniTarget=[nextZoom,nextZoom<=1?0:newLeft/(1-1/nextZoom)];cancelAnimationFrame(dragFrame);dragFrame=requestAnimationFrame(()=>{const target=pendingMiniTarget;pendingMiniTarget=null;if(target)setZoom(target[0],undefined,target[1]);});}else{const next=Math.max(0,Math.min(1,(fraction-dragOffset)/(1-1/zoom)));const now=performance.now(),dt=now-lastDragTime;if(dt>0&&dt<120)dragVelocity=(next-lastDragFraction)/dt;lastDragFraction=next;lastDragTime=now;pendingMiniTarget=[zoom,next];cancelAnimationFrame(dragFrame);dragFrame=requestAnimationFrame(()=>{const target=pendingMiniTarget;pendingMiniTarget=null;if(target)setZoom(target[0],undefined,target[1]);});}}else{show(Math.round(fraction*(points.length-1)),true);displayMMR(points[active].v);}}
   minimap.addEventListener("pointerdown",e=>{minimap.classList.add("is-dragging");cancelAnimationFrame(zoomFrame);cancelAnimationFrame(momentumFrame);dragVelocity=0;const rect=minimap.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)),left=viewStart*(1-1/zoom);const edgeTolerance=Math.min(.025,10/rect.width);miniResize=zoom>1&&Math.abs(fraction-left)<edgeTolerance?"left":zoom>1&&Math.abs(fraction-left-1/zoom)<edgeTolerance?"right":null;dragOffset=zoom>1&&fraction>=left&&fraction<=left+1/zoom?fraction-left:1/(2*zoom);lastDragFraction=viewStart;lastDragTime=performance.now();miniDragging=true;minimap.setPointerCapture(e.pointerId);seekMini(e);});
   minimap.addEventListener("pointermove",e=>{if(miniDragging)seekMini(e);});
-  for(const ev of ["pointerup","pointercancel","lostpointercapture"])minimap.addEventListener(ev,()=>{if(!miniDragging)return;miniDragging=false;minimap.classList.remove("is-dragging");miniResize=null;cancelAnimationFrame(dragFrame);if(zoomAnim){zoom=zoomAnim.targetZoom;viewStart=zoomAnim.targetStart;renderViewport();}});
+  for(const ev of ["pointerup","pointercancel","lostpointercapture"])minimap.addEventListener(ev,()=>{if(!miniDragging)return;cancelAnimationFrame(dragFrame);if(pendingMiniTarget){const target=pendingMiniTarget;pendingMiniTarget=null;setZoom(target[0],undefined,target[1]);}miniDragging=false;minimap.classList.remove("is-dragging");miniResize=null;if(zoomAnim){const dest=zoomAnim;setZoom(dest.targetZoom,undefined,dest.targetStart);}});
   minimap.addEventListener("dblclick",()=>setZoom(zoom*2));
   minimap.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const rect=minimap.getBoundingClientRect();setZoom(zoom*(e.deltaY<0?2:.5),Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)));},{passive:false});
   root.querySelectorAll("[data-history-mode],[data-history-range]").forEach(btn=>btn.addEventListener("click",()=>{
@@ -1780,7 +1780,7 @@ loadStats(true);
     if(previous&&!previous.layer.isConnected)zoomAnim=null;
     if(motionReduced.matches){zoom=targetZoom;viewStart=targetStart;resetZoom.hidden=zoom===1;renderViewport();return;}
     const directDrag=miniDragging&&panTarget!==undefined;
-    const to=zoomBounds(targetZoom,targetStart),fromZoom=zoom,fromStart=viewStart;
+    const to=zoomBounds(targetZoom,targetStart),fromZoom=zoom,fromStart=viewStart;if(!directDrag){to[0]=Math.round(to[0]);to[1]=Math.round(to[1]);}
     const l=44,r=13,t=13,b=height-29,w=width-l-r;
     const span=range==="custom"&&customWindow?Math.max(1/1440,(customWindow.end-customWindow.start)/day):range==="all"?60:Number(range);
     const series=[{m:mode,data:fullPoints}];
@@ -1792,7 +1792,21 @@ loadStats(true);
       const raw=(hi-lo)/4,mag=10**Math.floor(Math.log10(raw)),step=([1,2,2.5,5,10].find(n=>n*mag>=raw)||10)*mag;
       return [Math.floor(lo/step)*step,Math.ceil(hi/step)*step];
     }
-    const fromScale=oldScale||scaleFor(from),toScale=scaleFor(to);
+    const fromScale=oldScale||scaleFor(from),naturalScale=scaleFor(to);
+    let toScale=naturalScale;
+    if(directDrag){
+      // A horizontal gesture must not repeatedly resize the vertical camera.
+      // Use the same scale until visible values approach its edges.
+      let actualLow=Infinity,actualHigh=-Infinity;
+      for(const row of series)for(let i=Math.max(0,Math.floor(to[0]));i<=Math.min(row.data.length-1,Math.ceil(to[1]));i++){
+        actualLow=Math.min(actualLow,row.data[i].v);actualHigh=Math.max(actualHigh,row.data[i].v);
+      }
+      if(peakFull)actualHigh=Math.max(actualHigh,demoLifetime[mode]);
+      const spanY=Math.max(fromScale[1]-fromScale[0],actualHigh-actualLow+30,100);
+      const lowLimit=actualHigh+15-spanY,highLimit=actualLow-15;
+      const bottom=Math.max(lowLimit,Math.min(highLimit,fromScale[0]));
+      toScale=[bottom,bottom+spanY];
+    }
     const reusable=previous&&previous.layer.isConnected&&previous.key===`${mode}|${range}|${width}|${height}|${compare}|${colors}`;if(previous&&!reusable&&previous.layer.isConnected){previous.layer.remove();previous.originals.forEach(([el,v])=>v===null?el.removeAttribute("visibility"):el.setAttribute("visibility",v));}const layer=reusable?previous.layer:node("g",{"pointer-events":"none","aria-hidden":"true"});
     let gridRows,fill,strokes,dates,originalVisibility;if(reusable){({gridRows,fill,strokes,dates,originals:originalVisibility}=previous);}else{const defs=node("defs",{},layer),clip=node("clipPath",{id:"historyZoomViewportClip"},defs);
     node("rect",{x:l,y:t,width:w,height:b-t},clip);
