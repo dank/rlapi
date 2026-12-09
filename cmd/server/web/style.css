@@ -648,3 +648,19 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 
 /* History playback, navigation and milestones */
 .history-replay-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 0;color:var(--muted);font-size:12px}.history-replay-bar button,.history-replay-bar select,.history-bookmarks button{border:1px solid var(--border);background:var(--panel2);color:var(--text);border-radius:8px;padding:7px 11px}.history-replay-bar label{display:flex;align-items:center;gap:6px}.history-replay-bar #historyReplayStatus{margin-left:auto;font-variant-numeric:tabular-nums}.history-minimap{position:relative;height:56px;margin:7px 0 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);overflow:hidden;cursor:crosshair}.history-minimap svg{display:block;width:100%;height:100%}.history-mini-window{pointer-events:none}.history-bookmarks,.history-milestones{display:flex;flex-wrap:wrap;gap:7px;margin:7px 0}.history-milestones span{font-size:11px;border:1px solid var(--border);border-radius:8px;padding:6px 9px;color:var(--muted)}.history-bookmarks button{font-size:11px}@media(prefers-reduced-motion:reduce){.history-replay-bar{transition:none}}
+
+/* Streamlined playback: grouped controls, no emoji, no bookmark clutter. */
+.history-replay-bar{justify-content:space-between;padding:12px 0 8px;gap:10px}
+.history-playback-group{display:inline-flex;align-items:center;gap:5px;padding:4px;border:1px solid var(--border);border-radius:12px;background:var(--panel2)}
+.history-playback-group>button{display:grid;place-items:center;width:38px;height:38px;min-width:38px;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--text);cursor:pointer}
+.history-playback-group>button:first-child{background:color-mix(in srgb,var(--history-line) 16%,var(--panel));color:var(--history-line)}
+.history-playback-group svg{width:19px;height:19px;fill:currentColor}
+.history-playback-group svg[hidden]{display:none!important}
+.history-speed-control{display:flex;align-items:center;gap:7px;padding:0 6px 0 10px;border-left:1px solid var(--border);font-size:11px;color:var(--muted)}
+.history-speed-control select{min-height:36px;padding:4px 7px;background:var(--panel);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:12px}
+.history-replay-bar #historyReplayStatus{margin-left:auto}
+.history-overview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 7px;color:var(--text);font-size:12px;font-weight:650}
+.history-overview-head small{color:var(--muted);font-size:10px;font-weight:400}
+.history-minimap{height:66px;margin:0 0 13px;border:1px solid color-mix(in srgb,var(--history-line) 22%,var(--border));border-radius:11px;background:var(--panel2);cursor:crosshair}
+#historyMiniWindow{position:absolute;top:5px;bottom:5px;width:2px!important;background:var(--history-line);box-shadow:0 0 0 3px color-mix(in srgb,var(--history-line) 13%,transparent);pointer-events:none}
+@media(max-width:390px){.history-overview-head small{font-size:9px}.history-playback-group{gap:2px}.history-speed-control{padding-left:7px}}
