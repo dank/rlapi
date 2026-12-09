@@ -10,8 +10,31 @@ const rlPerf=(()=>{
   function event(kind,detail=""){if(!enabled)return;timeline.push({at:Math.round(performance.now()),kind,detail:String(detail).slice(0,160)});if(timeline.length>240)timeline.shift();}
   function loadBaseline(){try{return JSON.parse(localStorage.getItem("rlPerfBaseline")||"null");}catch(_){return null;}}
   const $=id=>document.getElementById(id);
+  const faults=[],incidents=[];
+  let stressActive=false,stressToken=0,stressResult=null,selfResult=null;
+  function readLocal(key){try{return JSON.parse(sessionStorage.getItem(key)||"null");}catch(_){return null;}}
+  function startupProfile(){return debugTest?window.rlBoot?.profile?.():readLocal("rlBootProfile");}
+  function persistIncidents(){try{sessionStorage.setItem("rlIncidents",JSON.stringify(incidents));}catch(_){}}
+  function captureIncident(reason){
+    if(!enabled)return;
+    incidents.push({reason,at:Date.now(),build:version(),events:timeline.slice(-40),frames:recent.slice(-120),faults:faults.slice(-8),startup:startupProfile()});
+    if(incidents.length>8)incidents.shift();
+    persistIncidents();
+  }
+  function fault(kind,err,filename="",line=0){
+    if(!enabled)return;
+    const allowed=["Error","TypeError","ReferenceError","RangeError","SyntaxError","AbortError","NetworkError","SecurityError","NotSupportedError"];
+    const name=allowed.includes(err?.name)?err.name:"Error";
+    let source="";
+    try{const u=new URL(filename,location.origin);if(u.origin===location.origin&&u.pathname.startsWith("/static/"))source=u.pathname;}catch(_){}
+    const stack=String(err?.stack||"").split("\n").slice(1,12).map(x=>{const m=x.match(/\/static\/[a-zA-Z0-9_.-]+(?::[0-9]+){1,2}/);return m?m[0]:"";}).filter(Boolean);
+    faults.push({at:Math.round(performance.now()),kind,name,source,line:Number(line)||0,stack});
+    if(faults.length>80)faults.shift();
+    event("Error",kind+" · "+name);
+    captureIncident(kind);
+  }
   let labTab="overview";
-  function chooseTab(name){if(!["overview","rendering","server","timeline","tools","device"].includes(name))return;labTab=name;document.querySelectorAll("[data-perf-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.perfTab===name)));document.querySelectorAll("[data-perf-page]").forEach(p=>p.hidden=p.dataset.perfPage!==name);if(enabled)render();}
+  function chooseTab(name){if(!["overview","rendering","server","timeline","tools","failures","device"].includes(name))return;labTab=name;document.querySelectorAll("[data-perf-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.perfTab===name)));document.querySelectorAll("[data-perf-page]").forEach(p=>p.hidden=p.dataset.perfPage!==name);if(enabled)render();}
   document.querySelectorAll("[data-perf-tab],[data-perf-go]").forEach(b=>b.addEventListener("click",()=>chooseTab(b.dataset.perfTab||b.dataset.perfGo)));
   document.querySelectorAll("[data-perf-refresh]").forEach(b=>b.addEventListener("click",()=>refresh()));
   $("perfFilter")?.addEventListener("change",()=>{if(enabled)render();});
@@ -99,7 +122,7 @@ const rlPerf=(()=>{
     }lastTrace=now;
   }
   function summary(){return {version:version(),date:new Date().toISOString(),frame:stats(recent),effects:[...records.values()].map(r=>({name:r.name,js:stats(r.js),frames:stats(r.frames),slow:r.slow,total:r.totalFrames})),benchmark:bench};}
-  function report(){return {...summary(),device:device(),network:networkText(),server,serverRTT,cpuPercent,timeline:timeline.slice(),traces:traces.slice(),memory:memory.slice(),serverHistory:serverHistory.slice(),baseline,isolation};}
+  function report(){return {...summary(),device:device(),network:networkText(),server,serverRTT,cpuPercent,timeline:timeline.slice(),traces:traces.slice(),memory:memory.slice(),serverHistory:serverHistory.slice(),baseline,isolation,startup:startupProfile(),faults:faults.slice(),incidents:incidents.slice(),selfTest:selfResult,stress:stressResult};}
   function renderExtra(){
     const f=stats(recent),ranked=[...records.values()].map(r=>({name:r.name,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>b.f.p95-a.f.p95),notes=[];
     const sorted=recent.slice().sort((a,b)=>a-b),budget=sorted.length>=30?sorted[Math.floor(sorted.length*.15)]:null;
@@ -111,6 +134,7 @@ const rlPerf=(()=>{
     if(memory.length>=6){const a=memory[0],z=memory[memory.length-1];if(z.dom-a.dom>100)notes.push("DOM grew "+(z.dom-a.dom)+" nodes. Check repeated cleanup.");if(a.heap!==null&&z.heap!==null&&z.heap-a.heap>16*1048576)notes.push("Heap growth "+mb(z.heap-a.heap)+"; GC/cache growth is not proof of leakage.");}
     if(baseline){notes.push("Saved baseline "+baseline.version+" · "+baseline.date);if(f.count>10&&baseline.frame?.count>10)notes.push("Frame p95 difference "+fmt(f.p95-baseline.frame.p95)+" ms (same device/workload only).");for(const r of ranked){const old=baseline.effects?.find(x=>x.name===r.name);if(old?.frames.count&&r.f.count)notes.push(r.name+": "+fmt(r.f.p95-old.frames.p95)+" ms vs baseline");}}
     notes.push("Build "+version()+" · isolation "+(isolation||"off"));
+    if(labTab==="failures")renderFailures();
     if(labTab==="overview")$("perfInsights").textContent=notes.join("\n");
     if(labTab==="tools")$("perfBenchResult").textContent=benchmarking?"Running standard rank previews…":bench?JSON.stringify(bench,null,2):"Benchmark: 4 rank transitions, excluding SSL.";
     if(labTab==="timeline"){const filter=$("perfFilter").value;const visible=timeline.filter(x=>!filter||x.kind.startsWith(filter)).slice().reverse();rows("perfTimeline",visible.length?visible.map(x=>[fmt(x.at/1000,2)+"s",x.kind,x.detail]):[["—","No matching events",""]]);}
@@ -134,8 +158,8 @@ const rlPerf=(()=>{
   $("perfDownload")?.addEventListener("click",()=>{const blob=new Blob([JSON.stringify(report(),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="rl-performance-"+Date.now()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
   document.addEventListener("click",e=>{if(!enabled||e.target.closest("#perfDashboard,#perfLogin,#themeModal"))return;const b=e.target.closest("button");if(b)event("Interaction",b.dataset.rankExample||b.dataset.historyRange||b.dataset.historyMode||b.id||"button");},true);
   for(const type of ["pointerdown","pointerup","pointercancel"])document.addEventListener(type,e=>{if(enabled&&e.target.closest("#historySvg,#historyPlot"))event("Chart",type);},true);
-  window.addEventListener("error",()=>event("Error","Browser error (details omitted)"));
-  window.addEventListener("unhandledrejection",()=>event("Error","Promise rejection (details omitted)"));
+  window.addEventListener("error",e=>fault(e.message?"JavaScript exception":"Resource failure",e.error,e.filename,e.lineno),true);
+  window.addEventListener("unhandledrejection",e=>fault("Promise rejection",e.reason));
   $("perfBench")?.addEventListener("click",async()=>{
     if(!enabled||benchmarking||isolation)return;
     if(debugEntry){event("Benchmark","Open Test website first");return;}
@@ -152,16 +176,59 @@ const rlPerf=(()=>{
       if(token===benchRun){bench={version:version(),completed:results.length===4,results};event("Benchmark","Finished "+results.length+"/4");}
     }finally{if(token===benchRun){benchmarking=false;render();}}
   });
+
+  function componentChecks(){
+    const out=[],add=(name,state,detail)=>out.push({name,state,detail});
+    for(const id of ["refresh","status","error","historySvg","historyMiniSvg","themeModal","loadingScreen","perfDashboard","rankAnimationSample"])add("DOM "+id,$(id)?"PASS":"FAIL",$(id)?"Present":"Missing");
+    const ids=[...document.querySelectorAll("[id]")].map(x=>x.id),unique=new Set(ids);
+    add("Unique DOM IDs",ids.length===unique.size?"PASS":"FAIL",ids.length+" elements / "+unique.size+" unique");
+    const boot=window.rlBoot?.state;
+    add("Boot guard",!boot?"FAIL":boot.recovered?"WARN":boot.ready?"PASS":"PENDING",boot?.reason||"Startup lifecycle");
+    add("Frame sampler",recent.length?"PASS":"PENDING",recent.length+" samples");
+    add("Server telemetry",serverError?"FAIL":server?"PASS":"PENDING",serverError||"Authenticated endpoint");
+    if(debugTest&&boot?.ready)add("Loader released",$("loadingScreen")?.classList.contains("loader-hidden")?"PASS":"FAIL","Expected hidden after reveal");
+    return out;
+  }
+  function renderFailures(){
+    const profile=startupProfile(),f=stats(profile?.frames||[]),previous=readLocal("rlLastStartupReport");
+    $("perfStartup").textContent=[debugTest?"Current startup":"Last recorded startup",...(profile?.milestones||[]).map(x=>x.at+" ms · "+x.name),f.count?"Intro frames "+f.count+" · p95 "+ms(f.p95)+" · max "+ms(f.max):"No intro samples yet",profile?.state?.bootMs!=null?"Boot duration "+ms(profile.state.bootMs):"Boot duration pending",profile?.state?.recovered?"Recovery: "+profile.state.reason:""].filter(Boolean).join("\n");
+    $("perfHealth").textContent=componentChecks().map(x=>x.state+" · "+x.name+" — "+x.detail).join("\n")+(selfResult?"\n"+selfResult.summary:"");
+    const anim=document.getAnimations?.()||[];
+    const overdue=anim.filter(a=>{const timing=a.effect?.getComputedTiming?.();return a.playState==="running"&&a.playbackRate>0&&Number.isFinite(timing?.endTime)&&Number(a.currentTime)>timing.endTime+2000;});
+    const first=memory[0],last=memory[memory.length-1];
+    $("perfLifecycle").textContent=["Active Web Animations: "+anim.length,"Overdue finite animations (heuristic): "+overdue.length,"DOM change: "+(first&&last?last.dom-first.dom:"No samples"),"Tracked effect windows: "+active.size,"Timer/listener counts: not instrumented globally."].join("\n");
+    const list=faults.length?faults:previous?.faults||[];
+    $("perfFaults").textContent=(list.length?list.slice(-10).map(x=>x.at+" ms · "+x.kind+" · "+x.name+" "+x.source+":"+x.line+"\n"+(x.stack||[]).join("\n")).join("\n\n"):"No captured exceptions")+"\nStartup error count: "+(profile?.state?.errors||0)+"\nIncident snapshots: "+incidents.length;
+    $("perfStressResult").textContent=stressActive?"Running repeated rank tests…":stressResult?JSON.stringify(stressResult,null,2):"No stress test results.";
+  }
+  $("perfSelfTest")?.addEventListener("click",()=>{const checks=componentChecks();selfResult={checks,summary:checks.filter(x=>x.state==="PASS").length+"/"+checks.length+" passed; "+checks.filter(x=>x.state==="FAIL").length+" failed; remaining pending/warnings."};event("Self-test",selfResult.summary);render();});
+  $("perfIncident")?.addEventListener("click",()=>{captureIncident("Manual capture");render();});
+  $("perfClearIncidents")?.addEventListener("click",()=>{incidents.length=faults.length=0;try{sessionStorage.removeItem("rlIncidents");sessionStorage.removeItem("rlLastStartupReport");}catch(_){}render();});
+  $("perfRetest")?.addEventListener("click",()=>{if(enabled)location.assign("/debug/test");});
+  $("perfStopStress")?.addEventListener("click",()=>{stressToken++;});
+  $("perfStress")?.addEventListener("click",async()=>{
+    if(!debugTest||!enabled){stressResult={message:"Open Test website, then expand the lab."};render();return;}
+    if(stressActive||benchmarking||isolation)return;
+    stressActive=true;const token=++stressToken,startDOM=document.querySelectorAll("main *").length,results=[];
+    const details=$("rankAnimationExamples")?.closest("details");if(details)details.open=true;
+    try{for(let i=0;i<3;i++)for(const key of ["tier","down","leagueDown"]){
+      if(!enabled||document.hidden||token!==stressToken)return;
+      const b=document.querySelector('[data-rank-example="'+key+'"]');if(!b)continue;b.click();
+      await new Promise(r=>setTimeout(r,2900));if(!enabled||token!==stressToken)return;
+      results.push({key,dom:document.querySelectorAll("main *").length,animations:document.getAnimations?.().length??null});event("Stress test",results.length+"/9 transitions");
+    }}finally{stressActive=false;stressResult={completed:results.length,initialDOM:startDOM,finalDOM:document.querySelectorAll("main *").length,results};if(enabled)render();}
+  });
+  window.addEventListener("pagehide",()=>{if(debugTest&&enabled){try{sessionStorage.setItem("rlLastStartupReport",JSON.stringify(report()));}catch(_){}}});
   function reset(){recent.length=0;records.clear();active.clear();timeline.length=traces.length=memory.length=serverHistory.length=0;last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
   function open(){
-    if(enabled)return;baseline=loadBaseline();if(debugTest){testing=true;$("perfWorkspace").textContent="Back to debug";$("perfDashboard").classList.add("perf-compact");}$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
+    if(enabled)return;baseline=loadBaseline();const saved=readLocal("rlIncidents");if(Array.isArray(saved)&&!incidents.length)incidents.push(...saved.slice(-8));if(debugTest){testing=true;$("perfWorkspace").textContent="Back to debug";$("perfDashboard").classList.add("perf-compact");}$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
     if(typeof PerformanceObserver==="function"){
       try{observer=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskMS+=x.duration;}});observer.observe({type:"longtask"});}catch(_){observer=null;}
       try{eventObserver=new PerformanceObserver(list=>{for(const x of list.getEntries())eventMax=Math.max(eventMax,x.duration);});eventObserver.observe({type:"event",durationThreshold:16});}catch(_){eventObserver=null;}
     }
     if(!document.hidden){raf=requestAnimationFrame(tick);refresh();}timer=setInterval(refresh,15000);render();
   }
-  function close(){benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
+  function close(){stressToken++;benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
   document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;active.clear();if(document.hidden){if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refresh();}});
   $("perfOpen")?.addEventListener("click",()=>enabled?close():checkSession());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
   $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(report(),null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
@@ -181,7 +248,7 @@ const rlPerf=(()=>{
   });
   $("perfLogout")?.addEventListener("click",async()=>{try{const r=await fetch("/debug/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("Logout failed");close();reset();server=null;serverRTT=null;previousCPU=null;cpuPercent=null;}catch(_){$("perfStatus").textContent="Logout failed; retry.";}});
   if(debugEntry){showLogin("Checking owner session…");checkSession();}else if(debugTest){open();event("Startup","Full intro test");}
-  return{begin,cost,wrap,isolated:key=>enabled&&isolation===key};
+  return{begin,cost,wrap,fault,isolated:key=>enabled&&isolation===key};
 })();
 
 window.rlBoot?.mark?.("Application initialized");
@@ -1872,6 +1939,7 @@ async function loadStats(initial=false) {
     const time=Number.isNaN(fetched.getTime())?"unknown":fetched.toLocaleTimeString();
     status.textContent=(data.StatsStale?"Cached statistics (live update unavailable)":"Updated")+" "+time+" \u00b7 "+data.Skills.length+" playlists loaded";
   } catch(err) {
+    rlPerf.fault("Skills API failure",err);
     error.appendChild(createElement("div","error","Could not load statistics: "+(err.name==="AbortError"?"Request timed out.":err.message)));
     status.textContent="Statistics unavailable. Try refreshing.";
   } finally {

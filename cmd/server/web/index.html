@@ -464,7 +464,7 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
 <div class="perf-actions perf-primary-actions"><button id="perfWorkspace" class="perf-primary" type="button">Test website</button><button id="perfTheme" type="button">Change Theme</button><button id="perfCompact" type="button">Compact</button><button id="perfLogout" type="button">Log out</button></div>
 <div class="perf-statusbar"><span class="perf-status-dot" aria-hidden="true"></span><p id="perfStatus" role="status">Collecting samples…</p><span id="perfUpdated">Awaiting sample</span></div>
 <nav class="perf-tabs" aria-label="Diagnostic sections">
-<button type="button" data-perf-tab="overview" aria-pressed="true">Overview</button><button type="button" data-perf-tab="rendering" aria-pressed="false">Rendering</button><button type="button" data-perf-tab="server" aria-pressed="false">Server</button><button type="button" data-perf-tab="timeline" aria-pressed="false">Timeline</button><button type="button" data-perf-tab="tools" aria-pressed="false">Test tools</button><button type="button" data-perf-tab="device" aria-pressed="false">Device</button>
+<button type="button" data-perf-tab="overview" aria-pressed="true">Overview</button><button type="button" data-perf-tab="rendering" aria-pressed="false">Rendering</button><button type="button" data-perf-tab="server" aria-pressed="false">Server</button><button type="button" data-perf-tab="timeline" aria-pressed="false">Timeline</button><button type="button" data-perf-tab="tools" aria-pressed="false">Test tools</button><button type="button" data-perf-tab="failures" aria-pressed="false">Failures</button><button type="button" data-perf-tab="device" aria-pressed="false">Device</button>
 </nav>
 <div class="perf-content">
 <section data-perf-page="overview">
@@ -496,7 +496,14 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
 <div class="perf-module"><h3>Regression baseline</h3><p class="perf-note">Store current measurements on this device for comparison against a later build.</p><div class="perf-actions"><button id="perfBaseline" type="button">Save baseline</button><button id="perfClearBase" type="button">Clear baseline</button></div></div>
 <div class="perf-module"><h3>Diagnostic report</h3><p class="perf-note">Export local measurements and sanitized service telemetry.</p><div class="perf-actions"><button id="perfCopy" type="button">Copy report</button><button id="perfDownload" type="button">Download JSON</button><button id="perfReset" type="button">Reset local samples</button></div></div></div>
 </section>
-<section data-perf-page="device" hidden><div class="perf-section-head"><div><h3>Device & browser</h3><small>Capabilities disclosed by this browser</small></div></div><pre id="perfDevice"></pre><h3>Page load & network</h3><pre id="perfNetwork"></pre></section>
+<section data-perf-page="failures" hidden>
+<div class="perf-section-head"><div><h3>Failure diagnostics</h3><small>Local exceptions, startup stages and component integrity</small></div><button id="perfSelfTest" type="button">Run self-test</button></div>
+<div class="perf-module"><h3>Full startup profile</h3><pre id="perfStartup"></pre><button id="perfRetest" type="button">Restart full intro test</button></div>
+<div class="perf-module"><h3>Component health</h3><pre id="perfHealth"></pre></div>
+<div class="perf-module"><h3>Animation and resource lifecycle</h3><pre id="perfLifecycle"></pre></div>
+<div class="perf-module"><h3>Exceptions &amp; incident recorder</h3><p class="perf-note">Error categories and local source coordinates only. Arbitrary exception messages and credentials are excluded.</p><pre id="perfFaults"></pre><div class="perf-actions"><button id="perfIncident" type="button">Capture incident</button><button id="perfClearIncidents" type="button">Clear incidents</button></div></div>
+<div class="perf-module"><h3>Stress testing</h3><p class="perf-note">Repeat nine rank transitions to look for cleanup failures. Open the test website first.</p><button id="perfStress" type="button">Run stress test ×3</button><button id="perfStopStress" type="button">Stop test</button><pre id="perfStressResult"></pre></div>
+</section><section data-perf-page="device" hidden><div class="perf-section-head"><div><h3>Device & browser</h3><small>Capabilities disclosed by this browser</small></div></div><pre id="perfDevice"></pre><h3>Page load & network</h3><pre id="perfNetwork"></pre></section>
 </div>
 <p class="perf-note perf-footer">BETA · Local device diagnostics are not uploaded. Hardware temperatures, exact GPU/VRAM usage and Render host utilization are not exposed. Server CPU is Go runtime capacity.</p>
 </aside>

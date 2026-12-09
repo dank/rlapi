@@ -858,3 +858,5 @@ html.debug-entry #perfDashboard.perf-lab{width:min(1180px,calc(100% - 32px));mar
 @media(max-width:700px){html.debug-entry #perfDashboard.perf-lab{width:calc(100% - 18px);margin:10px auto 24px}.perf-lab-heading{padding:16px 14px 4px}.perf-lab .perf-primary-actions{padding:0 14px 12px}.perf-statusbar{padding:8px 14px}.perf-tabs{padding:6px 10px 0}.perf-content{padding:15px 12px}.perf-lab .perf-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.perf-lab .perf-metric{padding:10px;min-height:86px}.perf-tool-grid{grid-template-columns:1fr}.perf-module{padding:12px}.perf-lab .perf-footer{padding:10px 14px}.perf-section-head{flex-wrap:wrap}.perf-lab #perfUpdated{max-width:110px;overflow:hidden;text-overflow:ellipsis}.perf-lab .perf-scroll table{font-size:11px}}
 
 html.debug-test #perfDashboard{z-index:9998}html.debug-test body.revealed #perfDashboard{z-index:10001}
+
+.perf-lab [data-perf-page="failures"] pre{max-height:300px;overflow:auto}.perf-lab [data-perf-page="failures"] .perf-module>button{margin-top:8px}

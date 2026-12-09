@@ -21,4 +21,6 @@ test('app syntax or resource failure releases loader',()=>{const f=fixture();f.l
 test('required chart elements exist',()=>{for(const id of ['historySvg','historyMiniSvg','historyMiniWindow','historyZoomIn','historyZoomOut','historyLatest','loadingScreen','refresh'])assert.ok(html.includes('id="'+id+'"'),id);});
 
 test('debug entry does not arm normal startup watchdog',()=>{const f=fixture(true);assert.equal(f.timers.size,0);assert.ok(f.classes.has('debug-entry'));});
-test('all lab sections and controls are present',()=>{for(const tab of ['overview','rendering','server','timeline','tools','device']){assert.ok(html.includes('data-perf-tab="'+tab+'"'));assert.ok(html.includes('data-perf-page="'+tab+'"'));}for(const id of ['perfFilter','perfFrameGraph','perfBudget','perfUpdated','perfLogin','perfWorkspace','perfBench','perfCopy','perfDownload'])assert.ok(html.includes('id="'+id+'"'),id);});
+test('all lab sections and controls are present',()=>{for(const tab of ['overview','rendering','server','timeline','tools','failures','device']){assert.ok(html.includes('data-perf-tab="'+tab+'"'));assert.ok(html.includes('data-perf-page="'+tab+'"'));}for(const id of ['perfFilter','perfFrameGraph','perfBudget','perfUpdated','perfLogin','perfWorkspace','perfBench','perfCopy','perfDownload'])assert.ok(html.includes('id="'+id+'"'),id);});
+
+test('failure diagnostics controls exist',()=>{for(const id of ['perfStartup','perfHealth','perfLifecycle','perfFaults','perfSelfTest','perfIncident','perfStress','perfStopStress'])assert.ok(html.includes('id="'+id+'"'),id);});
