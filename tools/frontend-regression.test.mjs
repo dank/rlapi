@@ -5,12 +5,12 @@ import vm from 'node:vm';
 const html=fs.readFileSync('cmd/server/web/index.html','utf8');
 const js=fs.readFileSync('cmd/server/web/app.js','utf8');
 const guard=html.match(/<script id="rlBootGuard">([\s\S]*?)<\/script>/)[1];
-function fixture(){
- const listeners={},timers=new Map(),ids={},classes=new Set();let n=0;
+function fixture(debug=false){
+ const listeners={},timers=new Map(),ids={},classes=new Set(debug?["debug-entry"]:[]);let n=0;
  function element(){return {classList:{add(){}},setAttribute(){},appendChild(){},prepend(){},style:{},disabled:true};}
  for(const key of ['loadingScreen','status','refresh'])ids[key]=element();
  const body=element(),window={addEventListener:(k,fn)=>listeners[k]=fn};
- const document={body,documentElement:{classList:{add:k=>classes.add(k)}},getElementById:k=>ids[k],querySelector:()=>body,createElement:element,createTextNode:x=>x,addEventListener(){}};
+ const document={body,documentElement:{classList:{add:k=>classes.add(k),contains:k=>classes.has(k)}},getElementById:k=>ids[k],querySelector:()=>body,createElement:element,createTextNode:x=>x,addEventListener(){}};
  vm.runInNewContext(guard,{window,document,location:{search:''},URLSearchParams,performance:{now:()=>100},setTimeout:fn=>{timers.set(++n,fn);return n;},clearTimeout:id=>timers.delete(id),ErrorEvent:class{}});
  return {window,timers,classes,ids,listeners};
 }
@@ -19,3 +19,6 @@ test('startup timeout reveals dashboard and enables refresh',()=>{const f=fixtur
 test('normal completion cancels watchdog',()=>{const f=fixture();f.window.rlBoot.ready();assert.equal(f.timers.size,0);assert.equal(f.classes.size,0);});
 test('app syntax or resource failure releases loader',()=>{const f=fixture();f.listeners.error({filename:'https://example.test/static/app.js?v=abc'});assert.ok(f.classes.has('boot-recovered'));});
 test('required chart elements exist',()=>{for(const id of ['historySvg','historyMiniSvg','historyMiniWindow','historyZoomIn','historyZoomOut','historyLatest','loadingScreen','refresh'])assert.ok(html.includes('id="'+id+'"'),id);});
+
+test('debug entry does not arm normal startup watchdog',()=>{const f=fixture(true);assert.equal(f.timers.size,0);assert.ok(f.classes.has('debug-entry'));});
+test('all lab sections and controls are present',()=>{for(const tab of ['overview','rendering','server','timeline','tools','device']){assert.ok(html.includes('data-perf-tab="'+tab+'"'));assert.ok(html.includes('data-perf-page="'+tab+'"'));}for(const id of ['perfFilter','perfFrameGraph','perfBudget','perfUpdated','perfLogin','perfWorkspace','perfBench','perfCopy','perfDownload'])assert.ok(html.includes('id="'+id+'"'),id);});

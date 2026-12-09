@@ -10,6 +10,11 @@ const rlPerf=(()=>{
   function event(kind,detail=""){if(!enabled)return;timeline.push({at:Math.round(performance.now()),kind,detail:String(detail).slice(0,160)});if(timeline.length>240)timeline.shift();}
   function loadBaseline(){try{return JSON.parse(localStorage.getItem("rlPerfBaseline")||"null");}catch(_){return null;}}
   const $=id=>document.getElementById(id);
+  let labTab="overview";
+  function chooseTab(name){if(!["overview","rendering","server","timeline","tools","device"].includes(name))return;labTab=name;document.querySelectorAll("[data-perf-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.perfTab===name)));document.querySelectorAll("[data-perf-page]").forEach(p=>p.hidden=p.dataset.perfPage!==name);if(enabled)render();}
+  document.querySelectorAll("[data-perf-tab],[data-perf-go]").forEach(b=>b.addEventListener("click",()=>chooseTab(b.dataset.perfTab||b.dataset.perfGo)));
+  document.querySelectorAll("[data-perf-refresh]").forEach(b=>b.addEventListener("click",()=>refresh()));
+  $("perfFilter")?.addEventListener("change",()=>{if(enabled)render();});
   const push=(a,v,max=limit)=>{a.push(v);if(a.length>max)a.shift();};
   const stats=a=>{if(!a.length)return {avg:0,p95:0,max:0,count:0};const sorted=a.slice().sort((a,b)=>a-b);return{avg:a.reduce((x,y)=>x+y,0)/a.length,p95:sorted[Math.ceil(a.length*.95)-1],max:sorted[sorted.length-1],count:a.length};};
   function record(name){let r=records.get(name);if(!r){r={name,runs:0,calls:0,js:[],frames:[],slow:0,totalFrames:0};records.set(name,r);}return r;}
@@ -43,13 +48,30 @@ const rlPerf=(()=>{
     const ranked=[...records.values()].map(r=>({...r,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>(b.f.p95||b.j.p95)-(a.f.p95||a.j.p95));
     const top=ranked.find(r=>r.f.count>=3)||ranked[0],chart=$("historySvg");
     const metrics=[["Observed FPS",st.count?fmt(fps,0):"—","Not hardware refresh rate"],["Frame p95",ms(st.p95),"Recent "+st.count+" frames"],["Worst frame",ms(st.max),recent.filter(x=>x>25).length+" >25 ms"],["Slowest observed effect",top?.name||"Run a preview",top?ms(top.f.p95)+" frame p95":"No samples"],["Server round trip",ms(serverRTT),serverError||"Manual / 15 s refresh"],["Server errors",server?server.server_errors+" / "+server.requests:"—","Since restart"],["DOM / SVG nodes",document.getElementsByTagName("*").length+" / "+(chart?.querySelectorAll("*").length||0),"Includes diagnostics panel"],["JS errors",String(window.rlBoot?.state.errors??0),"Since page load"]];
-    const container=$("perfCards");if(container){const frag=document.createDocumentFragment();for(const [label,value,sub] of metrics){const box=document.createElement("div");box.className="perf-metric";for(const [tag,text] of [["small",label],["strong",value],["em",sub]]){const n=document.createElement(tag);n.textContent=text;box.appendChild(n);}frag.appendChild(box);}container.replaceChildren(frag);}
-    rows("perfAnimations",ranked.length?ranked.map(r=>[r.name,r.runs+" / "+r.calls,r.j.count?ms(r.j.p95):"—",r.f.count?ms(r.f.p95):"—",r.slow+" / "+r.totalFrames]):[["No samples yet","—","—","—","—"]]);
-    rows("perfRoutes",server?.routes?.length?server.routes.map(r=>[r.route,r.requests,r.server_errors+" / "+r.client_errors,ms(r.avg_ms),ms(r.p95_ms),ms(r.max_ms)]):[["No server sample","—","—","—","—","—"]]);
-    $("perfDevice").textContent=device();$("perfServer").textContent=serverText();$("perfNetwork").textContent=networkText();
+    const compact=$("perfDashboard").classList.contains("perf-compact");
+    const container=$("perfCards");if(container&&labTab==="overview"&&!compact){const frag=document.createDocumentFragment();for(const [label,value,sub] of metrics){const box=document.createElement("div");box.className="perf-metric";for(const [tag,text] of [["small",label],["strong",value],["em",sub]]){const n=document.createElement(tag);n.textContent=text;box.appendChild(n);}frag.appendChild(box);}container.replaceChildren(frag);}
+    if(labTab==="rendering"&&!compact)rows("perfAnimations",ranked.length?ranked.map(r=>[r.name,r.runs+" / "+r.calls,r.j.count?ms(r.j.p95):"—",r.f.count?ms(r.f.p95):"—",r.slow+" / "+r.totalFrames]):[["No samples yet","—","—","—","—"]]);
+    if(labTab==="server"&&!compact)rows("perfRoutes",server?.routes?.length?server.routes.map(r=>[r.route,r.requests,r.server_errors+" / "+r.client_errors,ms(r.avg_ms),ms(r.p95_ms),ms(r.max_ms)]):[["No server sample","—","—","—","—","—"]]);
+    if(labTab==="device"&&!compact){$("perfDevice").textContent=device();$("perfNetwork").textContent=networkText();}if(labTab==="server"&&!compact)$("perfServer").textContent=serverText();
     $("perfStatus").textContent=(serverError||"Sampling enabled · updates every second")+" · "+(document.hidden?"paused in background":"visible tab");
+    $("perfUpdated").textContent=server?"Server · "+new Date(server.sampled_at).toLocaleTimeString():"Awaiting server";
+    $("perfDashboard").classList.toggle("perf-server-warning",!!serverError);
+    if(compact){$("perfStatus").textContent=(st.count?fmt(fps,0)+" FPS · "+ms(st.p95)+" p95":"Collecting frames")+(serverError?" · Server error":"");return;}
     renderExtra();
-    const canvas=$("perfFrameGraph"),ctx=canvas?.getContext("2d");if(ctx){const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle="#536174";ctx.beginPath();ctx.moveTo(0,h-25);ctx.lineTo(w,h-25);ctx.stroke();const scale=Math.max(50,Math.min(150,st.max));ctx.strokeStyle="#95c6e8";ctx.beginPath();recent.forEach((v,i)=>{const x=i*w/Math.max(1,recent.length-1),y=h-Math.min(h,v/scale*h);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();}
+    if(labTab!=="overview")return;
+    const canvas=$("perfFrameGraph"),ctx=canvas?.getContext("2d");if(ctx){
+      const w=canvas.width,h=canvas.height,left=46,right=w-12,top=10,bottom=h-25;
+      const values=recent.slice().sort((a,b)=>a-b),budget=values.length>=30?values[Math.floor(values.length*.15)]:null;
+      const scale=Math.max(25,Math.ceil(Math.min(250,st.max)/25)*25);
+      const y=v=>bottom-Math.min(scale,v)/scale*(bottom-top);
+      ctx.clearRect(0,0,w,h);ctx.font="11px system-ui";ctx.fillStyle="#9daec2";ctx.strokeStyle="#344254";ctx.lineWidth=1;
+      for(let i=0;i<=4;i++){const v=scale*i/4,yy=y(v);ctx.fillText(v.toFixed(0),4,yy+4);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();}
+      if(budget){ctx.strokeStyle="#e0bc76";ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(left,y(budget));ctx.lineTo(right,y(budget));ctx.stroke();ctx.setLineDash([]);}
+      const x=i=>left+i*(right-left)/Math.max(1,recent.length-1);
+      if(recent.length){ctx.beginPath();ctx.moveTo(x(0),bottom);recent.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(recent.length-1),bottom);ctx.closePath();const g=ctx.createLinearGradient(0,top,0,bottom);g.addColorStop(0,"#72aee650");g.addColorStop(1,"#72aee603");ctx.fillStyle=g;ctx.fill();ctx.strokeStyle="#9bd2fa";ctx.lineWidth=1.5;ctx.beginPath();recent.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));ctx.stroke();}
+      $("perfBudget").textContent=budget?"Observed budget "+ms(budget):"Calibrating";
+      $("perfGraphScale").textContent="0–"+scale+" ms · "+recent.length+" frames"+(st.max>250?" · clipped above 250 ms":"");
+    }
   }
   async function refresh(){
     if(!enabled||document.hidden||fetchAbort)return;
@@ -89,12 +111,12 @@ const rlPerf=(()=>{
     if(memory.length>=6){const a=memory[0],z=memory[memory.length-1];if(z.dom-a.dom>100)notes.push("DOM grew "+(z.dom-a.dom)+" nodes. Check repeated cleanup.");if(a.heap!==null&&z.heap!==null&&z.heap-a.heap>16*1048576)notes.push("Heap growth "+mb(z.heap-a.heap)+"; GC/cache growth is not proof of leakage.");}
     if(baseline){notes.push("Saved baseline "+baseline.version+" · "+baseline.date);if(f.count>10&&baseline.frame?.count>10)notes.push("Frame p95 difference "+fmt(f.p95-baseline.frame.p95)+" ms (same device/workload only).");for(const r of ranked){const old=baseline.effects?.find(x=>x.name===r.name);if(old?.frames.count&&r.f.count)notes.push(r.name+": "+fmt(r.f.p95-old.frames.p95)+" ms vs baseline");}}
     notes.push("Build "+version()+" · isolation "+(isolation||"off"));
-    $("perfInsights").textContent=notes.join("\n");
-    $("perfBenchResult").textContent=benchmarking?"Running standard rank previews…":bench?JSON.stringify(bench,null,2):"Benchmark: 4 rank transitions, excluding SSL.";
-    rows("perfTimeline",timeline.slice(-35).reverse().map(x=>[fmt(x.at/1000,2)+"s",x.kind,x.detail]));
-    rows("perfTrace",traces.slice(-12).reverse().map(x=>[x.name,ms(x.ms),ms(x.ttfb),x.phase||"Unavailable"]));
+    if(labTab==="overview")$("perfInsights").textContent=notes.join("\n");
+    if(labTab==="tools")$("perfBenchResult").textContent=benchmarking?"Running standard rank previews…":bench?JSON.stringify(bench,null,2):"Benchmark: 4 rank transitions, excluding SSL.";
+    if(labTab==="timeline"){const filter=$("perfFilter").value;const visible=timeline.filter(x=>!filter||x.kind.startsWith(filter)).slice().reverse();rows("perfTimeline",visible.length?visible.map(x=>[fmt(x.at/1000,2)+"s",x.kind,x.detail]):[["—","No matching events",""]]);}
+    if(labTab==="server")rows("perfTrace",traces.slice(-12).reverse().map(x=>[x.name,ms(x.ms),ms(x.ttfb),x.phase||"Unavailable"]));
     const m=memory[memory.length-1],a=memory[0],q=serverHistory[serverHistory.length-1];
-    $("perfTrend").textContent=["Local samples: "+memory.length+" · server samples: "+serverHistory.length,m?"DOM "+m.dom+" (change "+(m.dom-a.dom)+") · SVG "+m.svg+" · active animations "+(m.animations??"Unavailable"):"No memory samples",m?"JS heap "+mb(m.heap):"",q?"Latest server heap "+mb(q.heap)+" · CPU "+fmt(q.cpu)+"% · RTT "+ms(q.rtt):"No server samples"].filter(Boolean).join("\n");
+    if(labTab==="rendering")$("perfTrend").textContent=["Local samples: "+memory.length+" · server samples: "+serverHistory.length,m?"DOM "+m.dom+" (change "+(m.dom-a.dom)+") · SVG "+m.svg+" · active animations "+(m.animations??"Unavailable"):"No memory samples",m?"JS heap "+mb(m.heap):"",q?"Latest server heap "+mb(q.heap)+" · CPU "+fmt(q.cpu)+"% · RTT "+ms(q.rtt):"No server samples"].filter(Boolean).join("\n");
   }
   function workspace(){
     if(!enabled)return;

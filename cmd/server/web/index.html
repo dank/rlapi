@@ -453,21 +453,46 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
 </div>
 
 <aside id="perfLogin" class="perf-dashboard perf-login" aria-label="Owner debug login" hidden><div class="perf-heading"><div><strong>Owner debug login</strong><small>Private performance lab · BETA</small></div><button id="perfLoginClose" type="button" aria-label="Close login">×</button></div><button id="perfLoginTheme" type="button">Change Theme</button><form id="perfLoginForm"><label for="perfUser">Username</label><input id="perfUser" name="username" autocomplete="username" required maxlength="128"><label for="perfPassword">Password</label><input id="perfPassword" name="password" type="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Sign in</button><p id="perfLoginStatus" role="status"></p></form></aside>
-<aside id="perfDashboard" class="perf-dashboard" aria-label="Performance dashboard" hidden>
-<div class="perf-heading"><div><strong>Performance lab</strong> <span class="perf-beta">BETA</span><small>Live diagnostics · local device + server</small></div><button id="perfClose" type="button" aria-label="Close performance dashboard">×</button></div>
-<div class="perf-actions"><button id="perfRefresh" type="button">Refresh server</button><button id="perfReset" type="button">Reset local samples</button><button id="perfCopy" type="button">Copy report</button><button id="perfLogout" type="button">Log out</button><button id="perfWorkspace" type="button">Test website</button><button id="perfTheme" type="button">Change Theme</button><button id="perfCompact" type="button">Compact</button></div>
-<p id="perfStatus" role="status">Collecting samples…</p>
+<aside id="perfDashboard" class="perf-dashboard perf-lab" aria-label="Performance dashboard" hidden>
+<div class="perf-heading perf-lab-heading"><div><div class="perf-eyebrow">OWNER WORKSPACE / DIAGNOSTICS</div><strong>Performance Lab</strong> <span class="perf-beta">BETA</span><small>Browser performance · service telemetry · controlled tests</small></div><button id="perfClose" type="button" aria-label="Close performance dashboard">×</button></div>
+<div class="perf-actions perf-primary-actions"><button id="perfWorkspace" class="perf-primary" type="button">Test website</button><button id="perfTheme" type="button">Change Theme</button><button id="perfCompact" type="button">Compact</button><button id="perfLogout" type="button">Log out</button></div>
+<div class="perf-statusbar"><span class="perf-status-dot" aria-hidden="true"></span><p id="perfStatus" role="status">Collecting samples…</p><span id="perfUpdated">Awaiting sample</span></div>
+<nav class="perf-tabs" aria-label="Diagnostic sections">
+<button type="button" data-perf-tab="overview" aria-pressed="true">Overview</button><button type="button" data-perf-tab="rendering" aria-pressed="false">Rendering</button><button type="button" data-perf-tab="server" aria-pressed="false">Server</button><button type="button" data-perf-tab="timeline" aria-pressed="false">Timeline</button><button type="button" data-perf-tab="tools" aria-pressed="false">Test tools</button><button type="button" data-perf-tab="device" aria-pressed="false">Device</button>
+</nav>
+<div class="perf-content">
+<section data-perf-page="overview">
+<div class="perf-section-head"><div><h3>Live overview</h3><small>Measurements update while monitoring is active</small></div><button id="perfRefresh" type="button">Refresh server</button></div>
 <div id="perfCards" class="perf-cards"></div>
-<canvas id="perfFrameGraph" width="320" height="78" aria-label="Recent frame times in milliseconds"></canvas>
-<section id="perfTools"><h3>Debug tools</h3><div class="perf-actions"><button id="perfBench" type="button">Run rank benchmark</button><button id="perfBaseline" type="button">Save baseline</button><button id="perfClearBase" type="button">Clear baseline</button><button id="perfDownload" type="button">Download JSON</button></div><label>Effect isolation <select id="perfIsolation"><option value="">Normal rendering</option><option value="rank">Skip rank effects</option><option value="embers">Pause embers</option><option value="css">Pause CSS effects</option></select></label><pre id="perfInsights"></pre><pre id="perfBenchResult"></pre><h3>Interaction timeline <small>Last 240 local events</small></h3><div class="perf-scroll perf-timeline"><table><thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead><tbody id="perfTimeline"></tbody></table></div><h3>Request traces</h3><div class="perf-scroll"><table><thead><tr><th>Resource</th><th>Total</th><th>TTFB</th><th>Server timing</th></tr></thead><tbody id="perfTrace"></tbody></table></div><h3>Memory and server history</h3><pre id="perfTrend"></pre></section>
-<h3>Animation profiling <small>Measured JS + observed frame timing</small></h3>
-<p class="perf-note">Run animation previews or use the chart. Shared frames are marked by overlapping effects; frame delays are correlation, not proof of causation.</p>
+<div class="perf-module"><div class="perf-section-head"><div><h3>Frame pacing</h3><small>Recent frame intervals · milliseconds</small></div><span id="perfBudget" class="perf-chip">Calibrating</span></div><canvas id="perfFrameGraph" width="800" height="180" aria-label="Recent frame times in milliseconds"></canvas><div class="perf-graph-legend"><span>Recent frame time</span><span id="perfGraphScale">0–50 ms</span></div></div>
+<div class="perf-module"><h3>Diagnostic findings</h3><pre id="perfInsights"></pre></div>
+</section>
+<section data-perf-page="rendering" hidden>
+<div class="perf-section-head"><div><h3>Animation profiler</h3><small>Ranked by observed frame delay, with measured JS time</small></div><button type="button" data-perf-go="tools">Isolation tools</button></div>
+<p class="perf-note">Shared frames can be associated with several effects. Timing correlation does not establish the cause of a slow frame.</p>
 <div class="perf-scroll"><table><thead><tr><th>Effect</th><th>Runs / calls</th><th>JS p95</th><th>Frame p95</th><th>Slow frames</th></tr></thead><tbody id="perfAnimations"></tbody></table></div>
-<h3>Server routes <small>Since process start · p95 last 128</small></h3><div class="perf-scroll"><table><thead><tr><th>Route</th><th>Requests</th><th>5xx / 4xx</th><th>Mean</th><th>p95</th><th>Max</th></tr></thead><tbody id="perfRoutes"></tbody></table></div>
-<h3>Device &amp; browser</h3><pre id="perfDevice"></pre>
-<h3>Server &amp; cache</h3><pre id="perfServer"></pre>
-<h3>Page load &amp; network</h3><pre id="perfNetwork"></pre>
-<p class="perf-note">Beta: browser hardware reporting is limited; CPU/GPU temperature, exact VRAM, Render host utilization and Cloudflare billing are not exposed. Server CPU is Go-runtime capacity, not host CPU. No diagnostics are uploaded from your device.</p>
+<div class="perf-module"><h3>Runtime growth</h3><pre id="perfTrend"></pre></div>
+</section>
+<section data-perf-page="server" hidden>
+<div class="perf-section-head"><div><h3>Service telemetry</h3><small>Process-level aggregates since restart</small></div><button type="button" data-perf-refresh>Refresh</button></div>
+<pre id="perfServer"></pre>
+<h3>Endpoint performance <small>p95 of last 128 requests per route</small></h3><div class="perf-scroll"><table><thead><tr><th>Route</th><th>Requests</th><th>5xx / 4xx</th><th>Mean</th><th>p95</th><th>Max</th></tr></thead><tbody id="perfRoutes"></tbody></table></div>
+<h3>Request traces</h3><div class="perf-scroll"><table><thead><tr><th>Resource</th><th>Total</th><th>TTFB</th><th>Server timing</th></tr></thead><tbody id="perfTrace"></tbody></table></div>
+</section>
+<section data-perf-page="timeline" hidden>
+<div class="perf-section-head"><div><h3>Interaction timeline</h3><small>Latest 240 events retained locally</small></div><label class="perf-filter">Filter <select id="perfFilter"><option value="">All events</option><option value="Error">Errors</option><option value="Frame spike">Frame spikes</option><option value="Effect">Effects</option><option value="Request">Requests</option><option value="Interaction">Interactions</option></select></label></div>
+<div class="perf-scroll perf-timeline"><table><thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead><tbody id="perfTimeline"></tbody></table></div>
+</section>
+<section data-perf-page="tools" id="perfTools" hidden>
+<div class="perf-section-head"><div><h3>Controlled testing</h3><small>Reproduce, isolate and compare performance</small></div></div>
+<div class="perf-tool-grid"><div class="perf-module"><h3>Rank benchmark</h3><p class="perf-note">Run four standardized rank transitions, excluding SSL.</p><button id="perfBench" type="button">Run rank benchmark</button><pre id="perfBenchResult"></pre></div>
+<div class="perf-module"><h3>Effect isolation</h3><p class="perf-note">Temporarily remove a class of effects during testing.</p><label>Mode <select id="perfIsolation"><option value="">Normal rendering</option><option value="rank">Skip rank effects</option><option value="embers">Pause embers</option><option value="css">Pause CSS effects</option></select></label></div>
+<div class="perf-module"><h3>Regression baseline</h3><p class="perf-note">Store current measurements on this device for comparison against a later build.</p><div class="perf-actions"><button id="perfBaseline" type="button">Save baseline</button><button id="perfClearBase" type="button">Clear baseline</button></div></div>
+<div class="perf-module"><h3>Diagnostic report</h3><p class="perf-note">Export local measurements and sanitized service telemetry.</p><div class="perf-actions"><button id="perfCopy" type="button">Copy report</button><button id="perfDownload" type="button">Download JSON</button><button id="perfReset" type="button">Reset local samples</button></div></div></div>
+</section>
+<section data-perf-page="device" hidden><div class="perf-section-head"><div><h3>Device & browser</h3><small>Capabilities disclosed by this browser</small></div></div><pre id="perfDevice"></pre><h3>Page load & network</h3><pre id="perfNetwork"></pre></section>
+</div>
+<p class="perf-note perf-footer">BETA · Local device diagnostics are not uploaded. Hardware temperatures, exact GPU/VRAM usage and Render host utilization are not exposed. Server CPU is Go runtime capacity.</p>
 </aside>
 <script src="/static/app.js"></script>
 </body>
