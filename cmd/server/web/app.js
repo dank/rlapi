@@ -766,24 +766,25 @@ function rankTransitionKind(oldTier,newTier){
   return Math.floor((oldTier-1)/3)!==Math.floor((newTier-1)/3)||newTier===22?"league":"tier";
 }
 let spatialTransitionID=0;
-function animateSSLPrestige(card,previous,current,oldTier,variant="coronation"){
+function animateSSLPrestige(card,previous,current,oldTier,variant="ultimate"){
   const emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),mmr=card.querySelector(".mode-mmr"),rank=card.querySelector(".mode-rank");
   if(!badge||!emblem)return;
   const styles={
+    ultimate:{duration:3500,title:"THE FINAL RANK",sub:"Highest competitive rank",reveal:.36},
     coronation:{duration:3000,title:"THE CORONATION",sub:"Highest competitive rank",reveal:.40},
     achievement:{duration:3000,title:"LEGENDARY ACHIEVEMENT",sub:"Highest competitive rank",reveal:.35},
     beyond:{duration:2850,title:"BEYOND THE LIMIT",sub:"Supersonic Legend",reveal:.40},
     diamond:{duration:3000,title:"DIAMOND BRILLIANCE",sub:"Highest competitive rank",reveal:.30},
     final:{duration:3200,title:"THE FINAL RANK",sub:"No rank above",reveal:.34}
   };
-  const config=styles[variant]||styles.coronation,duration=config.duration,reveal=config.reveal,fx={duration,easing:"linear",fill:"both"};
+  const ultimate=variant==="ultimate",config=styles[variant]||styles.ultimate,duration=config.duration,reveal=config.reveal,fx={duration,easing:"linear",fill:"both"};
   const old=rankBadgeImage(oldTier,"rank-transition-old");old.loading="eager";old.alt="";old.setAttribute("aria-hidden","true");
   emblem.classList.add("rank-transition-emblem");emblem.appendChild(old);
   card.classList.add("ssl-prestige-active");
   const overlays=[],animations=[];
   function add(parent,tag,cls){const n=createElement(tag,cls);n.setAttribute("aria-hidden","true");parent.appendChild(n);overlays.push(n);return n;}
   function play(node,frames){if(!node)return;const a=node.animate(frames,fx);animations.push(a);return a;}
-  const plaque=add(card,"div","ssl-prestige-plaque");
+  const plaque=add(card,"div","ssl-prestige-plaque"+(ultimate?" ssl-ultimate-plaque":""));
   plaque.appendChild(createElement("div","ssl-prestige-kicker",config.title));
   plaque.appendChild(createElement("div","ssl-prestige-title","SUPERSONIC LEGEND"));
   plaque.appendChild(createElement("div","ssl-prestige-sub",config.sub));
@@ -792,40 +793,40 @@ function animateSSLPrestige(card,previous,current,oldTier,variant="coronation"){
   // Mask the reflection to the actual PNG silhouette, not a rectangle.
   const imageURL="url("+badge.getAttribute("src")+")";
   shine.style.maskImage=imageURL;shine.style.webkitMaskImage=imageURL;
-  play(shade,[{opacity:0},{opacity:variant==="final"?.82:.52,offset:.22},{opacity:variant==="final"?.82:.52,offset:.62},{opacity:0,offset:.96},{opacity:0}]);
+  play(shade,[{opacity:0},{opacity:(ultimate||variant==="final")?.82:.52,offset:.22},{opacity:(ultimate||variant==="final")?.82:.52,offset:.62},{opacity:0,offset:.96},{opacity:0}]);
   play(plaque,[{opacity:0,transform:"translateY(5px)"},{opacity:0,offset:reveal+.09},{opacity:1,transform:"translateY(0)",offset:reveal+.26},{opacity:1,offset:.80},{opacity:0,transform:"translateY(-3px)",offset:.98},{opacity:0}]);
-  play(old,[{opacity:1,filter:"brightness(1)",transform:"scale(1)"},{opacity:1,filter:variant==="beyond"?"brightness(2.6) saturate(0)":"brightness(.55) saturate(.3)",offset:reveal-.12},{opacity:0,filter:variant==="beyond"?"brightness(4) saturate(0)":"brightness(.15)",transform:variant==="beyond"?"scale(.92)":"scale(1)",offset:reveal+.06},{opacity:0}]);
-  play(aura,[{opacity:0,transform:"scale(.7)"},{opacity:0,offset:reveal-.12},{opacity:variant==="beyond"?.75:.48,transform:"scale(1.12)",offset:reveal+.17},{opacity:.27,transform:"scale(1.04)",offset:.76},{opacity:0,transform:"scale(1)"}]);
-  const revealFilter=variant==="diamond"?"brightness(.38) contrast(1.2)":variant==="beyond"?"brightness(2.4) saturate(0)":"brightness(.72)";
+  play(old,[{opacity:1,filter:"brightness(1)",transform:"scale(1)"},{opacity:1,filter:(ultimate||variant==="beyond")?"brightness(2.6) saturate(0)":"brightness(.55) saturate(.3)",offset:reveal-.12},{opacity:0,filter:(ultimate||variant==="beyond")?"brightness(4) saturate(0)":"brightness(.15)",transform:(ultimate||variant==="beyond")?"scale(.92)":"scale(1)",offset:reveal+.06},{opacity:0}]);
+  play(aura,[{opacity:0,transform:"scale(.7)"},{opacity:0,offset:reveal-.12},{opacity:(ultimate||variant==="beyond")?.75:.48,transform:"scale(1.12)",offset:reveal+.17},{opacity:.27,transform:"scale(1.04)",offset:.76},{opacity:0,transform:"scale(1)"}]);
+  const revealFilter=ultimate?"brightness(1.85) saturate(0)":variant==="diamond"?"brightness(.38) contrast(1.2)":variant==="beyond"?"brightness(2.4) saturate(0)":"brightness(.72)";
   const incoming=play(badge,[{opacity:0,transform:"scale(.96)",filter:revealFilter},{opacity:0,offset:reveal-.05},{opacity:1,transform:"scale(1.035)",filter:"brightness(1.17)",offset:reveal+.22},{opacity:1,transform:"scale(1)",filter:"brightness(1)",offset:.87},{opacity:1,transform:"none",filter:"none"}]);
-  const sweepStart=variant==="diamond"?reveal+.02:reveal+.17;
-  play(shine,[{opacity:0,backgroundPosition:"-150% 0"},{opacity:0,offset:sweepStart-.01},{opacity:variant==="diamond"?.95:.62,backgroundPosition:"-70% 0",offset:sweepStart},{opacity:variant==="diamond"?.95:.62,backgroundPosition:"180% 0",offset:Math.min(.86,sweepStart+.24)},{opacity:0,offset:.92},{opacity:0}]);
+  const sweepStart=ultimate?reveal+.22:variant==="diamond"?reveal+.02:reveal+.17;
+  play(shine,[{opacity:0,backgroundPosition:"-150% 0"},{opacity:0,offset:sweepStart-.01},{opacity:(ultimate||variant==="diamond")?.95:.62,backgroundPosition:"-70% 0",offset:sweepStart},{opacity:(ultimate||variant==="diamond")?.95:.62,backgroundPosition:"180% 0",offset:Math.min(.86,sweepStart+.24)},{opacity:0,offset:.92},{opacity:0}]);
   // Each concept has a different visual center of gravity.
-  if(variant==="achievement"||variant==="coronation"){
+  if(ultimate||variant==="achievement"||variant==="coronation"){
     const ns="http://www.w3.org/2000/svg",border=document.createElementNS(ns,"svg");border.setAttribute("viewBox","0 0 100 100");border.setAttribute("preserveAspectRatio","none");border.setAttribute("aria-hidden","true");border.classList.add("ssl-prestige-border");card.appendChild(border);overlays.push(border);
-    const path=document.createElementNS(ns,"rect");for(const [key,val] of Object.entries({x:1,y:1,width:98,height:98,rx:5,fill:"none",stroke:"#d7e1ed","stroke-width":variant==="achievement"?1.8:1,"vector-effect":"non-scaling-stroke",pathLength:100,"stroke-dasharray":"100","stroke-dashoffset":"100"}))path.setAttribute(key,val);border.appendChild(path);
-    play(path,[{strokeDashoffset:100,opacity:0},{strokeDashoffset:100,opacity:1,offset:.08},{strokeDashoffset:0,opacity:1,offset:.51},{strokeDashoffset:0,opacity:.65,offset:.77},{strokeDashoffset:0,opacity:0}]);
+    const path=document.createElementNS(ns,"rect");for(const [key,val] of Object.entries({x:1,y:1,width:98,height:98,rx:5,fill:"none",stroke:"#d7e1ed","stroke-width":(ultimate||variant==="achievement")?1.8:1,"vector-effect":"non-scaling-stroke",pathLength:100,"stroke-dasharray":"100","stroke-dashoffset":"100"}))path.setAttribute(key,val);border.appendChild(path);
+    play(path,[{strokeDashoffset:100,opacity:0},{strokeDashoffset:100,opacity:1,offset:ultimate?.39:.08},{strokeDashoffset:0,opacity:1,offset:ultimate?.70:.51},{strokeDashoffset:0,opacity:.65,offset:.80},{strokeDashoffset:0,opacity:0}]);
     const finish=add(card,"span","ssl-prestige-finish");
-    play(finish,[{opacity:0},{opacity:0,offset:.30},{opacity:variant==="achievement"?.8:.35,offset:.53},{opacity:.25,offset:.78},{opacity:0}]);
+    play(finish,[{opacity:0},{opacity:0,offset:.30},{opacity:(ultimate||variant==="achievement")?.8:.35,offset:.53},{opacity:.25,offset:.78},{opacity:0}]);
   }
-  if(variant==="beyond"){
+  if(ultimate||variant==="beyond"){
     // A silhouette of pure white light, which resolves into the real rank.
     const crystal=add(emblem,"span","ssl-prestige-crystal");crystal.style.maskImage=imageURL;crystal.style.webkitMaskImage=imageURL;
     play(crystal,[{opacity:0,transform:"scale(.91)"},{opacity:0,offset:.25},{opacity:.90,transform:"scale(1)",offset:.42},{opacity:.38,transform:"scale(1.03)",offset:.55},{opacity:0,transform:"scale(1)",offset:.70},{opacity:0}]);
   }
   // Reveal the information in sequence; keep the real values and restore all styles afterward.
   const detail=[rank,mmr,card.querySelector(".mode-stats"),card.querySelector(".mode-peak")].filter(Boolean);
-  detail.forEach((node,i)=>{const start=variant==="final"?reveal+.09+i*.08:reveal+.10+i*.035;play(node,[{opacity:0,transform:"translateY(3px)"},{opacity:0,offset:start},{opacity:1,transform:"none",offset:Math.min(.89,start+.17)},{opacity:1}]);});
+  detail.forEach((node,i)=>{const start=ultimate?.66+i*.055:variant==="final"?reveal+.09+i*.08:reveal+.10+i*.035;play(node,[{opacity:0,transform:"translateY(3px)"},{opacity:0,offset:start},{opacity:1,transform:"none",offset:Math.min(.98,start+.14)},{opacity:1}]);});
   const counter=mmr?.firstChild,begun=performance.now();let frame=0;
   if(counter&&Number.isFinite(previous)&&Number.isFinite(current)){
     counter.nodeValue=previous.toLocaleString()+" ";
-    function tick(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-begun)/duration)),q=Math.max(0,Math.min(1,(p-reveal-.12)/.28)),e=q*q*(3-2*q);counter.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)frame=requestAnimationFrame(tick);}
+    function tick(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-begun)/duration)),q=Math.max(0,Math.min(1,ultimate?(p-.67)/.24:(p-reveal-.12)/.28)),e=q*q*(3-2*q);counter.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)frame=requestAnimationFrame(tick);}
     frame=requestAnimationFrame(tick);
   }
   function cleanup(){cancelAnimationFrame(frame);if(counter&&Number.isFinite(current))counter.nodeValue=current.toLocaleString()+" ";old.remove();overlays.forEach(n=>n.remove());animations.forEach(a=>a.cancel());card.classList.remove("ssl-prestige-active");emblem.classList.remove("rank-transition-emblem");}
   incoming.finished.then(cleanup,cleanup);
 }
-function animateRankCard(card,previous,current,oldTier,newTier,sslStyle="coronation"){
+function animateRankCard(card,previous,current,oldTier,newTier,sslStyle="ultimate"){
   if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate)return;
   const mmr=card.querySelector(".mode-mmr"),emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),rank=card.querySelector(".mode-rank"),division=card.querySelector(".mode-division");
   const kind=rankTransitionKind(oldTier,newTier),changed=kind!=="mmr"&&badge&&emblem;
@@ -1705,7 +1706,7 @@ initSocials();
   const host=document.getElementById("rankAnimationSample"),buttons=document.getElementById("rankAnimationExamples");if(!host||!buttons)return;
   const mock=(tier,mmr)=>({Playlist:11,Tier:tier,Division:0,MMR:(mmr-100)/20,MatchesPlayed:120,WinStreak:3});
   function render(tier,mmr){const card=makeModeCard(mock(tier,mmr),0,null,0,"");card.classList.add("no-enter");card.querySelector(".mode-peak")?.remove();host.replaceChildren(card);return card;}
-  const examples={league:[18,19,1420,1445],tier:[19,20,1560,1585],down:[20,19,1585,1555],leagueDown:[22,21,1870,1845],ssl:[21,22,1860,1885,"coronation"],sslAchievement:[21,22,1860,1885,"achievement"],sslBeyond:[21,22,1860,1885,"beyond"],sslDiamond:[21,22,1860,1885,"diamond"],sslFinal:[21,22,1860,1885,"final"]};
+  const examples={league:[18,19,1420,1445],tier:[19,20,1560,1585],down:[20,19,1585,1555],leagueDown:[22,21,1870,1845],ssl:[21,22,1860,1885,"coronation"],sslUltimate:[21,22,1860,1885,"ultimate"],sslAchievement:[21,22,1860,1885,"achievement"],sslBeyond:[21,22,1860,1885,"beyond"],sslDiamond:[21,22,1860,1885,"diamond"],sslFinal:[21,22,1860,1885,"final"]};
   const chooser=document.getElementById("rankDemotionChoice"),playChoice=document.getElementById("rankDemotionPlay");
   for(let oldTier=2;oldTier<=22;oldTier++){const newTier=oldTier-1,option=document.createElement("option");option.value=String(oldTier);option.textContent=rankNames[oldTier]+" → "+rankNames[newTier];chooser?.appendChild(option);}if(chooser)chooser.value="20";
   render(18,1420);
