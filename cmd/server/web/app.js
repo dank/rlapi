@@ -803,28 +803,46 @@ function animateRankCard(card,previous,current,oldTier,newTier){
     function el(tag,attrs,parent=art){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));parent.appendChild(n);return n;}
     const defs=el("defs",{}),clip=el("clipPath",{id:uid,clipPathUnits:"userSpaceOnUse"},defs),opening=el("path",{d:"M50 50Z"},clip);
     const darkness=el("g",{}),shadow=el("path",{fill:"#08080b",stroke:"#555b68","stroke-width":.65},darkness);
+    // A narrow mask makes the darkness split at precisely the same cut as the blade.
+    const splitMask=el("mask",{id:uid+"-split",maskUnits:"userSpaceOnUse",x:-40,y:-40,width:180,height:180},defs);
+    el("rect",{x:-40,y:-40,width:180,height:180,fill:"white"},splitMask);
+    const gap=el("path",{fill:"black",d:"M0 0Z"},splitMask);
+    darkness.setAttribute("mask","url(#"+uid+"-split)");
     const edges=Array.from({length:5},(_,i)=>el("path",{fill:"none",stroke:i===0?"#b4becd":"#525865","stroke-width":i===0?.8:.55,"stroke-linecap":"round"},darkness));
     const revealed=el("image",{href:badge.getAttribute("src"),x:0,y:0,width:100,height:100,"clip-path":"url(#"+uid+")",opacity:0});
-    const seam=el("path",{fill:"#eaf1ff",opacity:0}),hairline=el("path",{fill:"none",stroke:"#ffffff","stroke-width":.75,"stroke-linecap":"round",opacity:0});
+    const bladeGlow=el("path",{fill:"#a6c8f7",opacity:0}),seam=el("path",{fill:"#eaf1ff",opacity:0}),hairline=el("path",{fill:"none",stroke:"#ffffff","stroke-width":.85,"stroke-linecap":"round",opacity:0});
+    const cutEdges=Array.from({length:2},()=>el("path",{fill:"none",stroke:"#dbe9ff","stroke-width":.8,opacity:0}));
+    const wisps=Array.from({length:8},(_,i)=>el("path",{fill:"none",stroke:i%2?"#48505f":"#a6b6ce","stroke-width":i%2?1.1:.5,"stroke-linecap":"round",opacity:0}));
     const after=Array.from({length:4},(_,i)=>el("path",{fill:"none",stroke:i%2?"#767f91":"#d0dae8","stroke-width":.6,"stroke-linecap":"round",opacity:0}));
     const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
     const start=performance.now();let frame=0;
     function paint(now){
       if(!card.isConnected){art.remove();return;}
-      const t=Math.max(0,Math.min(1,(now-start)/duration)),charge=smooth((t-.07)/.30),release=smooth((t-.43)/.26),settle=smooth((t-.74)/.24),r=47+7*charge;
+      const t=Math.max(0,Math.min(1,(now-start)/duration)),charge=smooth((t-.07)/.30),release=smooth((t-.46)/.28),settle=smooth((t-.71)/.26),r=46+7*charge;
+      // Charge contracts briefly before the strike; the edge becomes tense and sharp.
+      const tension=smooth((t-.30)/.10)*(1-smooth((t-.43)/.06));
       // Animated pointed pressure contours, not circles or random confetti.
-      let pts=[];for(let i=0;i<32;i++){const a=i*Math.PI/16,rr=r*(1+.09*Math.sin(a*5+t*14)+.055*Math.sin(a*11-t*18));pts.push([50+Math.cos(a)*rr,50+Math.sin(a)*rr*.86]);}
+      let pts=[];for(let i=0;i<32;i++){const a=i*Math.PI/16,rr=(r-4*tension)*(1+.09*Math.sin(a*5+t*14)+.055*Math.sin(a*11-t*18)+.035*Math.sin(a*17+t*9));pts.push([50+Math.cos(a)*rr,50+Math.sin(a)*rr*.86]);}
       shadow.setAttribute("d",pts.map((v,i)=>(i?"L":"M")+v[0].toFixed(2)+" "+v[1].toFixed(2)).join(" ")+"Z");
       darkness.setAttribute("opacity",charge*(1-settle));
       edges.forEach((edge,i)=>{const a=i*1.26+t*.9,points=[];for(let j=0;j<=12;j++){const angle=a+j*.075,rr=r+2+i*.65+3*Math.sin(j*.8+t*19+i);points.push([50+Math.cos(angle)*rr,50+Math.sin(angle)*rr*.86]);}edge.setAttribute("d",points.map((v,j)=>(j?"L":"M")+v[0].toFixed(2)+" "+v[1].toFixed(2)).join(" "));edge.setAttribute("opacity",charge*(1-release)*.75);});
-      // Diagonal opening expands on both sides of a single sharp cut.
+      // The blade travels on the same diagonal as the widening cut.
+      // A curved tapered white core and cool silver outer edge give it a blade-like silhouette.
+      const travel=Math.max(0,Math.min(1,(t-.395)/.085)),slash=1-(1-travel)**3,fade=1-smooth((t-.49)/.13);
+      const x0=-12,y0=92.7,x1=112,y1=7.3,sx=x0+(x1-x0)*slash,sy=y0+(y1-y0)*slash;
+      const tail=Math.max(0,slash-.90*(1-smooth((t-.49)/.14))),tx=x0+(x1-x0)*tail,ty=y0+(y1-y0)*tail;
+      const mx=(tx+sx)/2,my=(ty+sy)/2,wBlade=5.2*fade*Math.min(1,slash*5);
+      function arc(thickness){return "M "+tx+" "+ty+" Q "+(mx-thickness*.57)+" "+(my-thickness*.82)+" "+sx+" "+sy+" Q "+(mx+thickness*.57)+" "+(my+thickness*.82)+" "+tx+" "+ty+" Z";}
+      bladeGlow.setAttribute("d",arc(wBlade*2.25));bladeGlow.setAttribute("opacity",slash*fade*.30);
+      seam.setAttribute("d",arc(wBlade));seam.setAttribute("opacity",slash*fade);
+      hairline.setAttribute("d","M "+tx+" "+ty+" Q "+mx+" "+my+" "+sx+" "+sy);hairline.setAttribute("opacity",slash*fade);
       const w=release*145;
-      opening.setAttribute("d","M -40 "+(112-w)+" L 140 "+(-12-w)+" L 140 "+(-12+w)+" L -40 "+(112+w)+" Z");
-      revealed.setAttribute("opacity",t>=.43?1-smooth((t-.84)/.10):0);
-      const slash=smooth((t-.405)/.075),slashFade=1-smooth((t-.49)/.16),sx=-8+116*slash,sy=90-80*slash,thickness=2.8*slashFade;
-      seam.setAttribute("d","M -8 90 L "+(sx-12)+" "+(sy-5-thickness)+" L "+sx+" "+sy+" L "+(sx-8)+" "+(sy+4+thickness)+" Z");
-      seam.setAttribute("opacity",slash*slashFade);
-      hairline.setAttribute("d","M -8 90 L "+sx+" "+sy);hairline.setAttribute("opacity",slash*slashFade);
+      const openingPath="M -40 "+(112-w)+" L 140 "+(-12-w)+" L 140 "+(-12+w)+" L -40 "+(112+w)+" Z";
+      opening.setAttribute("d",openingPath);gap.setAttribute("d",openingPath);
+      revealed.setAttribute("opacity",t>=.46?1-smooth((t-.84)/.10):0);
+      // Keep the two severed edges visible just long enough to read as a split.
+      for(let i=0;i<2;i++){const sign=i?1:-1,offset=sign*w;cutEdges[i].setAttribute("d","M -5 "+(88+offset)+" L 105 "+(12+offset));cutEdges[i].setAttribute("opacity",smooth((t-.46)/.025)*(1-smooth((t-.57)/.10))*.85);}
+      for(let i=0;i<wisps.length;i++){const q=smooth((t-.48-i*.009)/.27),side=i%2?1:-1,u=12+(i*23)%76,x=u+side*q*12,y=84-u*.69+side*q*27;wisps[i].setAttribute("d","M "+x+" "+y+" Q "+(x+5+side*q*6)+" "+(y-9)+" "+(x+side*q*14)+" "+(y-19-10*q));wisps[i].setAttribute("opacity",q*(1-smooth((t-.62)/.22))*.52);}
       after.forEach((path,i)=>{const q=smooth((t-.48-i*.022)/.23),side=i%2?1:-1,shift=side*(8+q*28+i*2);path.setAttribute("d","M "+(7+q*8)+" "+(82+shift)+" Q 43 "+(56+shift+4*Math.sin(t*15+i))+" "+(94-q*8)+" "+(22+shift));path.setAttribute("opacity",q*(1-smooth((t-.65)/.22))*.65);});
       if(t<1)frame=requestAnimationFrame(paint);else art.remove();
     }
