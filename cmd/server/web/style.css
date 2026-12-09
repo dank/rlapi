@@ -713,3 +713,14 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .history-playback-pill .history-speed-options button{width:auto;min-width:49px;height:36px;padding:0 7px;border-radius:16px;font-size:12px;white-space:nowrap}
 .history-playback-pill .history-speed-options button.selected{background:color-mix(in srgb,var(--history-line) 20%,var(--panel));color:var(--history-line)}
 @media(max-width:480px){.history-playback-pill{gap:5px;padding:4px}.history-playback-pill #historyPlayPause{width:42px;height:42px}.history-playback-pill .history-speed-options button{min-width:42px;padding:0 4px}.history-speed-toggle.expanded+.history-speed-options{max-width:145px}}
+
+/* Playback speed: neutral options, deliberate smooth slide-out. */
+.history-playback-pill{transition:gap .52s cubic-bezier(.22,1,.36,1),padding .52s cubic-bezier(.22,1,.36,1)}
+.history-playback-pill .history-speed-control{min-width:0}
+.history-playback-pill .history-speed-options{flex:0 0 auto;width:0;max-width:none;gap:6px;opacity:0;visibility:hidden;transform:translateX(-12px);pointer-events:none;transition:width .55s cubic-bezier(.22,1,.36,1),opacity .38s ease,transform .55s cubic-bezier(.22,1,.36,1),visibility 0s linear .55s}
+.history-playback-pill .history-speed-toggle.expanded+.history-speed-options{width:174px;max-width:none;opacity:1;visibility:visible;transform:translateX(0);pointer-events:auto;transition:width .55s cubic-bezier(.22,1,.36,1),opacity .45s ease .08s,transform .55s cubic-bezier(.22,1,.36,1),visibility 0s}
+.history-playback-pill .history-speed-options button,.history-playback-pill .history-speed-options button.selected,.history-playback-pill .history-speed-options button[aria-pressed="true"]{background:transparent;color:var(--text);box-shadow:none;border:1px solid transparent;transition:background .25s ease,border-color .25s ease}
+.history-playback-pill .history-speed-options button:focus-visible{outline:2px solid var(--history-line);outline-offset:1px}
+@media(hover:hover){.history-playback-pill .history-speed-options button:hover{background:color-mix(in srgb,var(--history-line) 12%,transparent)}}
+@media(max-width:480px){.history-playback-pill .history-speed-toggle.expanded+.history-speed-options{width:144px}}
+@media(prefers-reduced-motion:reduce){.history-playback-pill .history-speed-options{transition:none!important;transform:none!important}}
