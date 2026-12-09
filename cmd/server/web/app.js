@@ -770,10 +770,10 @@ function animateRankCard(card,previous,current,oldTier,newTier){
   if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate)return;
   const mmr=card.querySelector(".mode-mmr"),emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),rank=card.querySelector(".mode-rank"),division=card.querySelector(".mode-division");
   const kind=rankTransitionKind(oldTier,newTier),changed=kind!=="mmr"&&badge&&emblem;
-  const duration=kind==="ssl"?1700:kind==="league"?1050:kind==="league-down"?1800:kind==="down"?1050:kind==="tier"?680:480;
+  const duration=kind==="ssl"?2850:kind==="league"?1050:kind==="league-down"?1800:kind==="down"?1050:kind==="tier"?680:480;
   if(mmr&&Number.isFinite(previous)&&Number.isFinite(current)&&previous!==current){
     const text=mmr.firstChild,started=performance.now();text.nodeValue=previous.toLocaleString()+" ";
-    function step(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-started)/duration)),q=kind==="league-down"?Math.max(0,Math.min(1,(p-.30)/.48)):kind==="down"?Math.max(0,Math.min(1,(p-.29)/.43)):p,e=q*q*(3-2*q);text.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)requestAnimationFrame(step);}
+    function step(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-started)/duration)),q=kind==="ssl"?Math.max(0,Math.min(1,(p-.39)/.34)):kind==="league-down"?Math.max(0,Math.min(1,(p-.30)/.48)):kind==="down"?Math.max(0,Math.min(1,(p-.29)/.43)):p,e=q*q*(3-2*q);text.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)requestAnimationFrame(step);}
     requestAnimationFrame(step);
   }
   if(!changed)return;
@@ -782,23 +782,60 @@ function animateRankCard(card,previous,current,oldTier,newTier){
   const label=createElement("div","rank-transition-label rank-transition-"+kind,kind==="ssl"?"SUPERSONIC LEGEND":kind==="league"?"LEAGUE PROMOTION":kind==="tier"?"RANK UP":kind==="league-down"?"LEAGUE DEMOTION":"RANK DOWN");
   label.setAttribute("aria-hidden","true");card.appendChild(label);
   const ease="cubic-bezier(.2,.75,.2,1)";
-  const oldFrames=kind==="ssl"?[{opacity:1,transform:"scale(1)"},{opacity:1,transform:"scale(.72) rotate(-16deg)",offset:.23},{opacity:0,transform:"scale(.12) rotate(-60deg)",offset:.43},{opacity:0,transform:"scale(.12)"}]:kind==="league"?[{opacity:1,transform:"scale(1)"},{opacity:.8,transform:"scale(.75) rotate(-12deg)",offset:.24},{opacity:0,transform:"scale(.35) rotate(-25deg)",offset:.46},{opacity:0,transform:"scale(.35)"}]:kind==="tier"?[{opacity:1,transform:"translateY(0)"},{opacity:0,transform:"translateY(-26%) scale(.85)",offset:.48},{opacity:0,transform:"translateY(-30%)"}]:kind==="league-down"?[{opacity:1},{opacity:1,offset:.18},{opacity:0,offset:.22},{opacity:0}]:[{opacity:1},{opacity:0,offset:.09},{opacity:0}];
-  const newFrames=kind==="ssl"?[{opacity:0,transform:"scale(.15)",filter:"brightness(3)"},{opacity:0,transform:"scale(.15)",offset:.32},{opacity:1,transform:"scale(1.35)",filter:"brightness(1.9)",offset:.58},{opacity:1,transform:"scale(.97)",filter:"brightness(1.15)",offset:.82},{opacity:1,transform:"scale(1)",filter:"brightness(1)"}]:kind==="league"?[{opacity:0,transform:"scale(.55) rotate(15deg)"},{opacity:0,transform:"scale(.55)",offset:.32},{opacity:1,transform:"scale(1.18)",offset:.67},{opacity:1,transform:"scale(1) rotate(0)"}]:kind==="tier"?[{opacity:0,transform:"translateY(25%) scale(.85)"},{opacity:0,transform:"translateY(25%)",offset:.28},{opacity:1,transform:"translateY(-5%) scale(1.06)",offset:.75},{opacity:1,transform:"translateY(0) scale(1)"}]:kind==="league-down"?[{opacity:0},{opacity:0,offset:.83},{opacity:1,offset:.92},{opacity:1}]:[{opacity:0},{opacity:0,offset:.90},{opacity:1,offset:.97},{opacity:1}];
+  const oldFrames=kind==="ssl"?[{opacity:1,transform:"scale(1)",filter:"brightness(1)"},{opacity:1,transform:"scale(1.10)",filter:"brightness(1.5)",offset:.22},{opacity:1,transform:"scale(.77)",filter:"brightness(2.2) saturate(.4)",offset:.34},{opacity:0,transform:"scale(.12)",filter:"brightness(3) saturate(0)",offset:.44},{opacity:0,transform:"scale(.12)"}]:kind==="league"?[{opacity:1,transform:"scale(1)"},{opacity:.8,transform:"scale(.75) rotate(-12deg)",offset:.24},{opacity:0,transform:"scale(.35) rotate(-25deg)",offset:.46},{opacity:0,transform:"scale(.35)"}]:kind==="tier"?[{opacity:1,transform:"translateY(0)"},{opacity:0,transform:"translateY(-26%) scale(.85)",offset:.48},{opacity:0,transform:"translateY(-30%)"}]:kind==="league-down"?[{opacity:1},{opacity:1,offset:.18},{opacity:0,offset:.22},{opacity:0}]:[{opacity:1},{opacity:0,offset:.09},{opacity:0}];
+  const newFrames=kind==="ssl"?[{opacity:0,transform:"scale(.38)",filter:"brightness(2)"},{opacity:0,transform:"scale(.38)",offset:.40},{opacity:1,transform:"scale(1.22)",filter:"brightness(1.8)",offset:.53},{opacity:1,transform:"scale(1.08)",filter:"brightness(1.2)",offset:.72},{opacity:1,transform:"scale(1)",filter:"brightness(1)",offset:.91},{opacity:1,transform:"scale(1)",filter:"brightness(1)"}]:kind==="league"?[{opacity:0,transform:"scale(.55) rotate(15deg)"},{opacity:0,transform:"scale(.55)",offset:.32},{opacity:1,transform:"scale(1.18)",offset:.67},{opacity:1,transform:"scale(1) rotate(0)"}]:kind==="tier"?[{opacity:0,transform:"translateY(25%) scale(.85)"},{opacity:0,transform:"translateY(25%)",offset:.28},{opacity:1,transform:"translateY(-5%) scale(1.06)",offset:.75},{opacity:1,transform:"translateY(0) scale(1)"}]:kind==="league-down"?[{opacity:0},{opacity:0,offset:.83},{opacity:1,offset:.92},{opacity:1}]:[{opacity:0},{opacity:0,offset:.90},{opacity:1,offset:.97},{opacity:1}];
   const opts={duration,easing:ease,fill:"both"};
-  const badgeOpts=kind==="league-down"||kind==="down"?{...opts,easing:"linear"}:opts;
+  const badgeOpts=kind==="ssl"||kind==="league-down"||kind==="down"?{...opts,easing:"linear"}:opts;
   old.animate(oldFrames,badgeOpts);const incoming=badge.animate(newFrames,badgeOpts);
-  if(rank)rank.animate(kind==="league-down"?[{opacity:0,transform:"none"},{opacity:0,offset:.5},{opacity:1,transform:"translateX(-3px) skewX(5deg)",offset:.6},{opacity:1,transform:"translateX(2px)",offset:.7},{opacity:1,transform:"none",offset:.82},{opacity:1}]:[{opacity:0,transform:"translateY(4px)"},{opacity:0,offset:.28},{opacity:1,transform:"translateY(0)"}],badgeOpts);
-  if(division)division.animate([{opacity:0},{opacity:0,offset:kind==="league-down"?.55:kind==="down"?.48:.28},{opacity:1}],badgeOpts);
-  label.animate([{opacity:0,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)",offset:.22},{opacity:1,offset:.76},{opacity:0}],{duration:duration+650,fill:"both"});
+  if(rank)rank.animate(kind==="ssl"?[{opacity:0,transform:"translateY(8px)",filter:"blur(5px)"},{opacity:0,offset:.46},{opacity:1,transform:"translateY(0)",filter:"blur(0)",offset:.68},{opacity:1,transform:"translateY(0)",filter:"blur(0)"}]:kind==="league-down"?[{opacity:0,transform:"none"},{opacity:0,offset:.5},{opacity:1,transform:"translateX(-3px) skewX(5deg)",offset:.6},{opacity:1,transform:"translateX(2px)",offset:.7},{opacity:1,transform:"none",offset:.82},{opacity:1}]:[{opacity:0,transform:"translateY(4px)"},{opacity:0,offset:.28},{opacity:1,transform:"translateY(0)"}],badgeOpts);
+  if(division)division.animate([{opacity:0},{opacity:0,offset:kind==="ssl"?.53:kind==="league-down"?.55:kind==="down"?.48:.28},{opacity:1}],badgeOpts);
+  label.animate([{opacity:0,transform:"translateY(5px)"},{opacity:0,offset:kind==="ssl"?.36:.04},{opacity:1,transform:"translateY(0)",offset:kind==="ssl"?.52:.22},{opacity:1,offset:.82},{opacity:0}],{duration:duration+650,fill:"both"});
   if(kind==="league"){
     const ring=createElement("span","rank-transition-ring");emblem.appendChild(ring);
     const wave=ring.animate([{opacity:0,transform:"scale(.65)"},{opacity:.85,transform:"scale(.8)",offset:.38},{opacity:0,transform:"scale(1.8)"}],opts);
     wave.finished.then(()=>ring.remove(),()=>ring.remove());
   }
   if(kind==="ssl"){
-    const halo=createElement("span","rank-ssl-halo");emblem.appendChild(halo);
-    halo.animate([{opacity:0,transform:"scale(.3) rotate(0deg)"},{opacity:1,transform:"scale(.8) rotate(45deg)",offset:.4},{opacity:.85,transform:"scale(1.8) rotate(95deg)",offset:.67},{opacity:0,transform:"scale(2.2) rotate(150deg)"}],opts).finished.then(()=>halo.remove(),()=>halo.remove());
-    for(let i=0;i<12;i++){const ray=createElement("span","rank-ssl-ray");ray.style.setProperty("--angle",i*30+"deg");emblem.appendChild(ray);ray.animate([{opacity:0,transform:"rotate("+i*30+"deg) translateY(-8px) scale(.3)"},{opacity:0,offset:.35},{opacity:1,transform:"rotate("+i*30+"deg) translateY(-34px) scale(1)",offset:.59},{opacity:0,transform:"rotate("+i*30+"deg) translateY(-65px) scale(.25)"}],opts).finished.then(()=>ray.remove(),()=>ray.remove());}
+    // Ascension: charge the old badge, converge celestial energy, then unveil SSL.
+    const ns="http://www.w3.org/2000/svg",uid="ssl-"+(++spatialTransitionID),art=document.createElementNS(ns,"svg");
+    art.setAttribute("viewBox","-50 -50 200 200");art.setAttribute("aria-hidden","true");art.classList.add("rank-ssl-ascension");emblem.appendChild(art);
+    const fx={duration,easing:"linear",fill:"both"},effects=[];
+    function el(tag,attrs,parent=art){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));parent.appendChild(n);return n;}
+    function play(el,frames){const anim=el.animate(frames,fx);effects.push(anim);return anim;}
+    const defs=el("defs",{}),gradient=el("radialGradient",{id:uid},defs);
+    for(const [offset,opacity] of [["0%",.8],["30%",.28],["70%",.06],["100%",0]])el("stop",{offset,"stop-color":"#c5eaff","stop-opacity":opacity},gradient);
+    const aura=el("circle",{cx:50,cy:50,r:58,fill:"url(#"+uid+")"});
+    play(aura,[{opacity:0,transform:"scale(.5)"},{opacity:.8,transform:"scale(.95)",offset:.30},{opacity:1,transform:"scale(1.5)",offset:.47},{opacity:.5,transform:"scale(1.15)",offset:.67},{opacity:0,transform:"scale(1.1)",offset:.94},{opacity:0}]);
+    for(let j=0;j<3;j++){
+      const orbit=el("g",{}),radius=43+j*10;
+      el("circle",{cx:50,cy:50,r:radius,fill:"none",stroke:j===1?"#b7e7ff":"#f0f8ff","stroke-width":j===1?.9:1.2,"stroke-dasharray":j===1?"2 5":"28 14 6 14","stroke-opacity":.85},orbit);
+      for(let i=0;i<4;i++){const a=i*Math.PI/2+j*.35,x=50+radius*Math.cos(a),y=50+radius*Math.sin(a);el("path",{d:"M "+x+" "+(y-3)+" L "+(x+2)+" "+y+" L "+x+" "+(y+3)+" L "+(x-2)+" "+y+" Z",fill:"#e3f6ff"},orbit);}
+      const rot=j%2? -1:1;
+      play(orbit,[{opacity:0,transform:"rotate("+(-rot*55)+"deg) scale(1.35)"},{opacity:.9,transform:"rotate(0deg) scale(1)",offset:.18},{opacity:1,transform:"rotate("+(rot*115)+"deg) scale(.45)",offset:.40},{opacity:0,transform:"rotate("+(rot*150)+"deg) scale(.1)",offset:.45},{opacity:0}]);
+    }
+    for(let i=0;i<18;i++){
+      const a=i*2*Math.PI/18,rr=52+(i%3)*13,dx=Math.cos(a),dy=Math.sin(a),spark=el("g",{});
+      el("path",{d:"M 50 45 L 52 49 L 55 50 L 52 51 L 50 55 L 48 51 L 45 50 L 48 49 Z",fill:i%3?"#e8f7ff":"#8bcfff"},spark);
+      play(spark,[{opacity:0,transform:"translate("+dx*rr+"px,"+dy*rr+"px) scale(.45)"},{opacity:.85,offset:.12+i%3*.025},{opacity:1,transform:"translate("+dx*19+"px,"+dy*19+"px) scale(.7)",offset:.36},{opacity:0,transform:"translate(0px,0px) scale(.1)",offset:.43},{opacity:0}]);
+    }
+    // A narrow starburst and expanding rings radiate from the new rank, rather than a full-screen flash.
+    const star=el("path",{d:"M50 -23 L54 39 L88 12 L61 46 L123 50 L61 54 L88 88 L54 61 L50 123 L46 61 L12 88 L39 54 L-23 50 L39 46 L12 12 L46 39 Z",fill:"#e7f7ff",opacity:0});
+    play(star,[{opacity:0,transform:"scale(.15)"},{opacity:0,offset:.40},{opacity:.8,transform:"scale(.9)",offset:.46},{opacity:.25,transform:"scale(1.2)",offset:.53},{opacity:0,transform:"scale(1.35)",offset:.63},{opacity:0}]);
+    for(let i=0;i<3;i++){
+      const ring=el("circle",{cx:50,cy:50,r:40,fill:"none",stroke:i===1?"#91d9ff":"#e7f8ff","stroke-width":i===0?2:1});
+      const at=.44+i*.075;
+      play(ring,[{opacity:0,transform:"scale(.45)"},{opacity:0,offset:at-.01},{opacity:.9,transform:"scale(.65)",offset:at},{opacity:.32,transform:"scale(1.55)",offset:at+.16},{opacity:0,transform:"scale(2)",offset:at+.28},{opacity:0}]);
+    }
+    for(let i=0;i<14;i++){
+      const a=i*2*Math.PI/14+.13,dx=Math.cos(a),dy=Math.sin(a),r=52+(i%4)*8,particle=el("g",{});
+      el("path",{d:i%2?"M50 46 L52 50 L50 54 L48 50 Z":"M50 46 L51 49 L54 50 L51 51 L50 54 L49 51 L46 50 L49 49 Z",fill:i%3?"#d8f3ff":"#ffffff"},particle);
+      play(particle,[{opacity:0,transform:"scale(.3)"},{opacity:0,offset:.44},{opacity:1,transform:"translate("+dx*28+"px,"+dy*28+"px) scale(.95)",offset:.54},{opacity:.65,transform:"translate("+dx*r+"px,"+dy*r+"px) scale(.65)",offset:.72},{opacity:0,transform:"translate("+dx*(r+10)+"px,"+dy*(r+10)+"px) scale(.15)",offset:.92},{opacity:0}]);
+    }
+    const border=createElement("span","rank-ssl-card-aura");card.appendChild(border);
+    play(border,[{opacity:0},{opacity:.22,offset:.24},{opacity:.9,offset:.48},{opacity:.35,offset:.72},{opacity:0}]);
+    const sweep=createElement("span","rank-ssl-card-sweep");card.appendChild(sweep);
+    play(sweep,[{opacity:0,backgroundPosition:"160% 0"},{opacity:0,offset:.55},{opacity:.65,offset:.62},{opacity:.55,backgroundPosition:"-60% 0",offset:.82},{opacity:0}]);
+    incoming.finished.then(()=>{effects.forEach(a=>a.cancel());art.remove();border.remove();sweep.remove();},()=>{effects.forEach(a=>a.cancel());art.remove();border.remove();sweep.remove();});
   }else if(kind==="down"){
     // Three large shards with shared Y-shaped seams crossing the badge center.
     const pieces=[
