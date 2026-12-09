@@ -386,7 +386,7 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
   <div class="history-lifetime" id="historyLifetime" aria-live="polite"><span>🏆 All-time peak <strong id="historyLifetimeValue">—</strong></span><span id="historyLifetimeGap">—</span></div>
   <div class="history-recovery" id="historyRecovery" aria-live="polite">Recovery: —</div>
   <div class="history-graph-layout"><div class="history-plot" id="historyPlot"><svg id="historySvg" role="img" aria-label="Illustrative MMR progression"></svg>
-    <div id="historyTooltip" class="history-tooltip" hidden></div>
+    <div id="historyTooltip" class="history-tooltip" hidden></div><div id="historyPromotion" class="history-promotion" role="status" hidden></div>
   </div>
     </div>
   <section id="historySelection" class="history-selection" hidden aria-label="Selected match interval">
@@ -408,6 +408,7 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
     <div><span>Largest loss</span><strong id="historyLoss">—</strong></div>
     <div><span>Period low</span><strong id="historyLow">—</strong></div>
   </div>
+  <details class="history-time-analysis" id="historyTimeAnalysis"><summary>Time-of-day performance <small>· demo</small></summary><p id="historyTimeBest"></p><div id="historyTimeRows"></div><small>Grouped by local time of each simulated match. MMR change is not a win-rate measurement.</small></details>
   <div class="history-caption history-sync"><span>● Demo sync status · simulated</span><span>Rank guides and season markers are illustrative</span></div>
 </section>
 
