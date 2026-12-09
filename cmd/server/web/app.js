@@ -1440,6 +1440,7 @@ async function finishInitialLoading(success=true,stale=false) {
     loader.classList.add("loader-hidden");
     loader.setAttribute("aria-hidden","true");
   }
+  window.rlBoot?.ready();
 }
 let twitchCheckPending=false;
 async function updateTwitchLive() {
@@ -1468,6 +1469,7 @@ async function loadStats(initial=false) {
   let success=false,stale=false;
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),35000);
+  const apiStarted=performance.now();
   try {
     const response=await fetch("/get-skills",{cache:"no-store",signal:controller.signal});
     if(!response.ok) {
@@ -1488,8 +1490,9 @@ async function loadStats(initial=false) {
     status.textContent="Statistics unavailable. Try refreshing.";
   } finally {
     clearTimeout(timeout);
+    window.rlBoot?.api(performance.now()-apiStarted);
     button.disabled=false;
-    if(initial) await finishInitialLoading(success,stale);
+    if(initial) {try{await finishInitialLoading(success,stale);}catch(_){window.rlBoot?.recover("Loading animation failed");}}
   }
 }
 

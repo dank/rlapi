@@ -41,6 +41,80 @@ window.cakeFallback=function(img){
 </script>
 <link rel="stylesheet" href="/static/style.css">
 <noscript><style>.reveal-item{opacity:1 !important}#loadingScreen{display:none}</style></noscript>
+<style>
+html.boot-recovered #loadingScreen{display:none!important}
+html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;visibility:visible!important;animation:none!important;transform:none!important}
+#startupRecovery{padding:12px;margin:12px 0;border:1px solid currentColor;border-radius:8px}
+#startupRecovery button{font:inherit;padding:5px 9px}
+#rlDiagnostics{position:fixed;z-index:10001;bottom:max(12px,env(safe-area-inset-bottom));right:12px;max-width:calc(100vw - 24px);padding:12px;background:#111e;color:#eee;border:1px solid #666;border-radius:9px;font:12px system-ui;box-shadow:0 4px 20px #0005}
+#rlDiagnostics pre{font:11px/1.5 ui-monospace,monospace;white-space:pre-wrap;margin:8px 0 0}
+#rlDiagnostics button{float:right;margin-left:14px;background:none;color:inherit;border:0;font-size:16px;cursor:pointer}
+</style>
+<script id="rlBootGuard">
+(function(){
+  "use strict";
+  var debug=new URLSearchParams(location.search).get("debug")==="1";
+  var state={ready:false,recovered:false,errors:0,reason:"",apiMs:null,bootMs:null};
+  var start=performance.now(),timer=0,raf=0,frames=[],last=0,reportAt=0,panel=null;
+  function recover(reason){
+    if(state.ready||state.recovered)return;
+    state.recovered=true;state.reason=reason;
+    clearTimeout(timer);
+    document.documentElement.classList.add("boot-recovered");
+    function reveal(){
+      if(!document.body)return;
+      document.body.classList.add("revealed");
+      var loader=document.getElementById("loadingScreen");
+      if(loader){loader.classList.add("loader-hidden");loader.setAttribute("aria-hidden","true");}
+      var status=document.getElementById("status");
+      if(status)status.textContent="Startup interrupted. Reload to retry; available data remains visible.";
+      var button=document.getElementById("refresh");
+      if(button)button.disabled=false;
+      var notice=document.createElement("div");
+      notice.id="startupRecovery";notice.setAttribute("role","alert");
+      notice.appendChild(document.createTextNode("The loading animation was stopped. Some features may be unavailable. "));
+      var retry=document.createElement("button");retry.type="button";retry.textContent="Reload page";retry.onclick=function(){location.reload();};notice.appendChild(retry);
+      var main=document.querySelector("main");(main||document.body).prepend(notice);
+    }
+    if(document.body)reveal();else document.addEventListener("DOMContentLoaded",reveal,{once:true});
+  }
+  function markReady(){state.ready=true;state.bootMs=Math.round(performance.now()-start);clearTimeout(timer);}
+  window.rlBoot={ready:markReady,recover:recover,api:function(ms){state.apiMs=Math.round(ms);},state:state};
+  timer=setTimeout(function(){recover("Startup timeout");},45000);
+  window.addEventListener("error",function(e){
+    var target=e.target,src=e.filename||(target&&target.tagName==="SCRIPT"?target.src:"");
+    if(src&&/\/static\/app\.js(?:[?#]|$)/.test(src)){state.errors++;if(!state.ready)recover("Application script error");}
+    else if(e instanceof ErrorEvent)state.errors++;
+  },true);
+  window.addEventListener("unhandledrejection",function(){state.errors++;});
+  if(!debug)return;
+  function tick(now){
+    if(document.hidden){last=0;raf=0;return;}
+    if(last){frames.push(now-last);if(frames.length>240)frames.shift();}last=now;
+    if(now-reportAt>=1000&&panel){
+      reportAt=now;
+      var sorted=frames.slice().sort(function(a,b){return a-b;});
+      var sum=frames.reduce(function(a,b){return a+b;},0);
+      var fps=sum?Math.round(frames.length*1000/sum):0;
+      var p95=sorted.length?sorted[Math.floor((sorted.length-1)*.95)].toFixed(1):"—";
+      var max=sorted.length?sorted[sorted.length-1].toFixed(1):"—";
+      var slow=frames.filter(function(v){return v>25;}).length;
+      var chart=document.getElementById("historySvg");
+      panel.querySelector("pre").textContent="FPS ~"+fps+" | p95 "+p95+" ms | max "+max+" ms\nFrames >25 ms: "+slow+"/"+frames.length+"\nChart SVG nodes: "+(chart?chart.querySelectorAll("*").length:0)+"\nAPI: "+(state.apiMs===null?"—":state.apiMs+" ms")+" | Startup: "+(state.bootMs===null?"—":state.bootMs+" ms")+"\nErrors: "+state.errors+" | "+(state.recovered?"Recovered: "+state.reason:state.ready?"Ready":"Loading")+(performance.memory?"\nJS heap: "+(performance.memory.usedJSHeapSize/1048576).toFixed(1)+" MiB":"");
+    }
+    raf=requestAnimationFrame(tick);
+  }
+  function mount(){
+    panel=document.createElement("aside");panel.id="rlDiagnostics";
+    panel.setAttribute("aria-label","Performance diagnostics");
+    var title=document.createElement("strong");title.textContent="Performance diagnostics";panel.appendChild(title);
+    var close=document.createElement("button");close.textContent="×";close.type="button";close.setAttribute("aria-label","Close diagnostics");close.onclick=function(){cancelAnimationFrame(raf);raf=0;panel.remove();panel=null;};panel.appendChild(close);
+    panel.appendChild(document.createElement("pre"));document.body.appendChild(panel);
+    if(!document.hidden)raf=requestAnimationFrame(tick);
+  }
+  document.addEventListener("visibilitychange",function(){cancelAnimationFrame(raf);raf=0;last=0;frames=[];if(!document.hidden&&panel)raf=requestAnimationFrame(tick);});
+  document.addEventListener("DOMContentLoaded",mount,{once:true});
+})();</script>
 </head>
 <body>
 <div id="loadingScreen" role="status" aria-live="polite">

@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const html=fs.readFileSync('cmd/server/web/index.html','utf8');
+const js=fs.readFileSync('cmd/server/web/app.js','utf8');
+const guard=html.match(/<script id="rlBootGuard">([\s\S]*?)<\/script>/)[1];
+function fixture(){
+ const listeners={},timers=new Map(),ids={},classes=new Set();let n=0;
+ function element(){return {classList:{add(){}},setAttribute(){},appendChild(){},prepend(){},style:{},disabled:true};}
+ for(const key of ['loadingScreen','status','refresh'])ids[key]=element();
+ const body=element(),window={addEventListener:(k,fn)=>listeners[k]=fn};
+ const document={body,documentElement:{classList:{add:k=>classes.add(k)}},getElementById:k=>ids[k],querySelector:()=>body,createElement:element,createTextNode:x=>x,addEventListener(){}};
+ vm.runInNewContext(guard,{window,document,location:{search:''},URLSearchParams,performance:{now:()=>100},setTimeout:fn=>{timers.set(++n,fn);return n;},clearTimeout:id=>timers.delete(id),ErrorEvent:class{}});
+ return {window,timers,classes,ids,listeners};
+}
+test('application and inline scripts parse',()=>{new vm.Script(js);for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);});
+test('startup timeout reveals dashboard and enables refresh',()=>{const f=fixture();[...f.timers.values()][0]();assert.ok(f.classes.has('boot-recovered'));assert.equal(f.ids.refresh.disabled,false);assert.equal(f.window.rlBoot.state.recovered,true);});
+test('normal completion cancels watchdog',()=>{const f=fixture();f.window.rlBoot.ready();assert.equal(f.timers.size,0);assert.equal(f.classes.size,0);});
+test('app syntax or resource failure releases loader',()=>{const f=fixture();f.listeners.error({filename:'https://example.test/static/app.js?v=abc'});assert.ok(f.classes.has('boot-recovered'));});
+test('required chart elements exist',()=>{for(const id of ['historySvg','historyMiniSvg','historyMiniWindow','historyZoomIn','historyZoomOut','historyLatest','loadingScreen','refresh'])assert.ok(html.includes('id="'+id+'"'),id);});

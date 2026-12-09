@@ -1,0 +1,15 @@
+name: Frontend regression checks
+on:
+  push:
+    paths: ['cmd/server/web/**', 'tools/frontend-regression.test.mjs', '.github/workflows/frontend-regression.yml']
+  pull_request:
+    paths: ['cmd/server/web/**', 'tools/frontend-regression.test.mjs', '.github/workflows/frontend-regression.yml']
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/frontend-regression.test.mjs
