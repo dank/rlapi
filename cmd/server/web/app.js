@@ -766,11 +766,71 @@ function rankTransitionKind(oldTier,newTier){
   return Math.floor((oldTier-1)/3)!==Math.floor((newTier-1)/3)||newTier===22?"league":"tier";
 }
 let spatialTransitionID=0;
-function animateRankCard(card,previous,current,oldTier,newTier){
+function animateSSLPrestige(card,previous,current,oldTier,variant="coronation"){
+  const emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),mmr=card.querySelector(".mode-mmr"),rank=card.querySelector(".mode-rank");
+  if(!badge||!emblem)return;
+  const styles={
+    coronation:{duration:3000,title:"THE CORONATION",sub:"Highest competitive rank",reveal:.40},
+    achievement:{duration:3000,title:"LEGENDARY ACHIEVEMENT",sub:"Highest competitive rank",reveal:.35},
+    beyond:{duration:2850,title:"BEYOND THE LIMIT",sub:"Supersonic Legend",reveal:.40},
+    diamond:{duration:3000,title:"DIAMOND BRILLIANCE",sub:"Highest competitive rank",reveal:.30},
+    final:{duration:3200,title:"THE FINAL RANK",sub:"No rank above",reveal:.34}
+  };
+  const config=styles[variant]||styles.coronation,duration=config.duration,reveal=config.reveal,fx={duration,easing:"linear",fill:"both"};
+  const old=rankBadgeImage(oldTier,"rank-transition-old");old.loading="eager";old.alt="";old.setAttribute("aria-hidden","true");
+  emblem.classList.add("rank-transition-emblem");emblem.appendChild(old);
+  card.classList.add("ssl-prestige-active");
+  const overlays=[],animations=[];
+  function add(parent,tag,cls){const n=createElement(tag,cls);n.setAttribute("aria-hidden","true");parent.appendChild(n);overlays.push(n);return n;}
+  function play(node,frames){if(!node)return;const a=node.animate(frames,fx);animations.push(a);return a;}
+  const plaque=add(card,"div","ssl-prestige-plaque");
+  plaque.appendChild(createElement("div","ssl-prestige-kicker",config.title));
+  plaque.appendChild(createElement("div","ssl-prestige-title","SUPERSONIC LEGEND"));
+  plaque.appendChild(createElement("div","ssl-prestige-sub",config.sub));
+  const aura=add(emblem,"span","ssl-prestige-aura"),shade=add(card,"span","ssl-prestige-shade");
+  const shine=add(emblem,"span","ssl-prestige-shine");
+  // Mask the reflection to the actual PNG silhouette, not a rectangle.
+  const imageURL="url("+badge.getAttribute("src")+")";
+  shine.style.maskImage=imageURL;shine.style.webkitMaskImage=imageURL;
+  play(shade,[{opacity:0},{opacity:variant==="final"?.82:.52,offset:.22},{opacity:variant==="final"?.82:.52,offset:.62},{opacity:0,offset:.96},{opacity:0}]);
+  play(plaque,[{opacity:0,transform:"translateY(5px)"},{opacity:0,offset:reveal+.09},{opacity:1,transform:"translateY(0)",offset:reveal+.26},{opacity:1,offset:.80},{opacity:0,transform:"translateY(-3px)",offset:.98},{opacity:0}]);
+  play(old,[{opacity:1,filter:"brightness(1)",transform:"scale(1)"},{opacity:1,filter:variant==="beyond"?"brightness(2.6) saturate(0)":"brightness(.55) saturate(.3)",offset:reveal-.12},{opacity:0,filter:variant==="beyond"?"brightness(4) saturate(0)":"brightness(.15)",transform:variant==="beyond"?"scale(.92)":"scale(1)",offset:reveal+.06},{opacity:0}]);
+  play(aura,[{opacity:0,transform:"scale(.7)"},{opacity:0,offset:reveal-.12},{opacity:variant==="beyond"?.75:.48,transform:"scale(1.12)",offset:reveal+.17},{opacity:.27,transform:"scale(1.04)",offset:.76},{opacity:0,transform:"scale(1)"}]);
+  const revealFilter=variant==="diamond"?"brightness(.38) contrast(1.2)":variant==="beyond"?"brightness(2.4) saturate(0)":"brightness(.72)";
+  const incoming=play(badge,[{opacity:0,transform:"scale(.96)",filter:revealFilter},{opacity:0,offset:reveal-.05},{opacity:1,transform:"scale(1.035)",filter:"brightness(1.17)",offset:reveal+.22},{opacity:1,transform:"scale(1)",filter:"brightness(1)",offset:.87},{opacity:1,transform:"none",filter:"none"}]);
+  const sweepStart=variant==="diamond"?reveal+.02:reveal+.17;
+  play(shine,[{opacity:0,backgroundPosition:"-150% 0"},{opacity:0,offset:sweepStart-.01},{opacity:variant==="diamond"?.95:.62,backgroundPosition:"-70% 0",offset:sweepStart},{opacity:variant==="diamond"?.95:.62,backgroundPosition:"180% 0",offset:Math.min(.86,sweepStart+.24)},{opacity:0,offset:.92},{opacity:0}]);
+  // Each concept has a different visual center of gravity.
+  if(variant==="achievement"||variant==="coronation"){
+    const ns="http://www.w3.org/2000/svg",border=document.createElementNS(ns,"svg");border.setAttribute("viewBox","0 0 100 100");border.setAttribute("preserveAspectRatio","none");border.setAttribute("aria-hidden","true");border.classList.add("ssl-prestige-border");card.appendChild(border);overlays.push(border);
+    const path=document.createElementNS(ns,"rect");for(const [key,val] of Object.entries({x:1,y:1,width:98,height:98,rx:5,fill:"none",stroke:"#d7e1ed","stroke-width":variant==="achievement"?1.8:1,"vector-effect":"non-scaling-stroke",pathLength:100,"stroke-dasharray":"100","stroke-dashoffset":"100"}))path.setAttribute(key,val);border.appendChild(path);
+    play(path,[{strokeDashoffset:100,opacity:0},{strokeDashoffset:100,opacity:1,offset:.08},{strokeDashoffset:0,opacity:1,offset:.51},{strokeDashoffset:0,opacity:.65,offset:.77},{strokeDashoffset:0,opacity:0}]);
+    const finish=add(card,"span","ssl-prestige-finish");
+    play(finish,[{opacity:0},{opacity:0,offset:.30},{opacity:variant==="achievement"?.8:.35,offset:.53},{opacity:.25,offset:.78},{opacity:0}]);
+  }
+  if(variant==="beyond"){
+    // A silhouette of pure white light, which resolves into the real rank.
+    const crystal=add(emblem,"span","ssl-prestige-crystal");crystal.style.maskImage=imageURL;crystal.style.webkitMaskImage=imageURL;
+    play(crystal,[{opacity:0,transform:"scale(.91)"},{opacity:0,offset:.25},{opacity:.90,transform:"scale(1)",offset:.42},{opacity:.38,transform:"scale(1.03)",offset:.55},{opacity:0,transform:"scale(1)",offset:.70},{opacity:0}]);
+  }
+  // Reveal the information in sequence; keep the real values and restore all styles afterward.
+  const detail=[rank,mmr,card.querySelector(".mode-stats"),card.querySelector(".mode-peak")].filter(Boolean);
+  detail.forEach((node,i)=>{const start=variant==="final"?reveal+.09+i*.08:reveal+.10+i*.035;play(node,[{opacity:0,transform:"translateY(3px)"},{opacity:0,offset:start},{opacity:1,transform:"none",offset:Math.min(.89,start+.17)},{opacity:1}]);});
+  const counter=mmr?.firstChild,begun=performance.now();let frame=0;
+  if(counter&&Number.isFinite(previous)&&Number.isFinite(current)){
+    counter.nodeValue=previous.toLocaleString()+" ";
+    function tick(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-begun)/duration)),q=Math.max(0,Math.min(1,(p-reveal-.12)/.28)),e=q*q*(3-2*q);counter.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)frame=requestAnimationFrame(tick);}
+    frame=requestAnimationFrame(tick);
+  }
+  function cleanup(){cancelAnimationFrame(frame);if(counter&&Number.isFinite(current))counter.nodeValue=current.toLocaleString()+" ";old.remove();overlays.forEach(n=>n.remove());animations.forEach(a=>a.cancel());card.classList.remove("ssl-prestige-active");emblem.classList.remove("rank-transition-emblem");}
+  incoming.finished.then(cleanup,cleanup);
+}
+function animateRankCard(card,previous,current,oldTier,newTier,sslStyle="coronation"){
   if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate)return;
   const mmr=card.querySelector(".mode-mmr"),emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),rank=card.querySelector(".mode-rank"),division=card.querySelector(".mode-division");
   const kind=rankTransitionKind(oldTier,newTier),changed=kind!=="mmr"&&badge&&emblem;
-  const duration=kind==="ssl"?1950:kind==="league"?1050:kind==="league-down"?1800:kind==="down"?1050:kind==="tier"?680:480;
+  if(kind==="ssl"){animateSSLPrestige(card,previous,current,oldTier,sslStyle);return;}
+  const duration=kind==="league"?1050:kind==="league-down"?1800:kind==="down"?1050:kind==="tier"?680:480;
   if(mmr&&Number.isFinite(previous)&&Number.isFinite(current)&&previous!==current){
     const text=mmr.firstChild,started=performance.now();text.nodeValue=previous.toLocaleString()+" ";
     function step(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-started)/duration)),q=kind==="ssl"?Math.max(0,Math.min(1,(p-.42)/.34)):kind==="league-down"?Math.max(0,Math.min(1,(p-.30)/.48)):kind==="down"?Math.max(0,Math.min(1,(p-.29)/.43)):p,e=q*q*(3-2*q);text.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)requestAnimationFrame(step);}
@@ -795,60 +855,7 @@ function animateRankCard(card,previous,current,oldTier,newTier){
     const wave=ring.animate([{opacity:0,transform:"scale(.65)"},{opacity:.85,transform:"scale(.8)",offset:.38},{opacity:0,transform:"scale(1.8)"}],opts);
     wave.finished.then(()=>ring.remove(),()=>ring.remove());
   }
-  if(kind==="ssl"){
-    // Bankai awakening: black spiritual pressure wraps the old badge,
-    // then a single silver cut opens the darkness and reveals the new emblem.
-    const ns="http://www.w3.org/2000/svg",uid="bankai-"+(++spatialTransitionID),art=document.createElementNS(ns,"svg");
-    art.setAttribute("viewBox","-20 -20 140 140");art.setAttribute("aria-hidden","true");art.classList.add("rank-bankai-art");emblem.appendChild(art);
-    function el(tag,attrs,parent=art){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));parent.appendChild(n);return n;}
-    const defs=el("defs",{}),clip=el("clipPath",{id:uid,clipPathUnits:"userSpaceOnUse"},defs),opening=el("path",{d:"M50 50Z"},clip);
-    const darkness=el("g",{}),shadow=el("path",{fill:"#08080b",stroke:"#555b68","stroke-width":.65},darkness);
-    // A narrow mask makes the darkness split at precisely the same cut as the blade.
-    const splitMask=el("mask",{id:uid+"-split",maskUnits:"userSpaceOnUse",x:-40,y:-40,width:180,height:180},defs);
-    el("rect",{x:-40,y:-40,width:180,height:180,fill:"white"},splitMask);
-    const gap=el("path",{fill:"black",d:"M0 0Z"},splitMask);
-    darkness.setAttribute("mask","url(#"+uid+"-split)");
-    const edges=Array.from({length:5},(_,i)=>el("path",{fill:"none",stroke:i===0?"#b4becd":"#525865","stroke-width":i===0?.8:.55,"stroke-linecap":"round"},darkness));
-    const revealed=el("image",{href:badge.getAttribute("src"),x:0,y:0,width:100,height:100,"clip-path":"url(#"+uid+")",opacity:0});
-    const bladeGlow=el("path",{fill:"#a6c8f7",opacity:0}),seam=el("path",{fill:"#eaf1ff",opacity:0}),hairline=el("path",{fill:"none",stroke:"#ffffff","stroke-width":.85,"stroke-linecap":"round",opacity:0});
-    const cutEdges=Array.from({length:2},()=>el("path",{fill:"none",stroke:"#dbe9ff","stroke-width":.8,opacity:0}));
-    const wisps=Array.from({length:8},(_,i)=>el("path",{fill:"none",stroke:i%2?"#48505f":"#a6b6ce","stroke-width":i%2?1.1:.5,"stroke-linecap":"round",opacity:0}));
-    const after=Array.from({length:4},(_,i)=>el("path",{fill:"none",stroke:i%2?"#767f91":"#d0dae8","stroke-width":.6,"stroke-linecap":"round",opacity:0}));
-    const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
-    const start=performance.now();let frame=0;
-    function paint(now){
-      if(!card.isConnected){art.remove();return;}
-      const t=Math.max(0,Math.min(1,(now-start)/duration)),charge=smooth((t-.07)/.30),release=smooth((t-.46)/.28),settle=smooth((t-.71)/.26),r=46+7*charge;
-      // Charge contracts briefly before the strike; the edge becomes tense and sharp.
-      const tension=smooth((t-.30)/.10)*(1-smooth((t-.43)/.06));
-      // Animated pointed pressure contours, not circles or random confetti.
-      let pts=[];for(let i=0;i<32;i++){const a=i*Math.PI/16,rr=(r-4*tension)*(1+.09*Math.sin(a*5+t*14)+.055*Math.sin(a*11-t*18)+.035*Math.sin(a*17+t*9));pts.push([50+Math.cos(a)*rr,50+Math.sin(a)*rr*.86]);}
-      shadow.setAttribute("d",pts.map((v,i)=>(i?"L":"M")+v[0].toFixed(2)+" "+v[1].toFixed(2)).join(" ")+"Z");
-      darkness.setAttribute("opacity",charge*(1-settle));
-      edges.forEach((edge,i)=>{const a=i*1.26+t*.9,points=[];for(let j=0;j<=12;j++){const angle=a+j*.075,rr=r+2+i*.65+3*Math.sin(j*.8+t*19+i);points.push([50+Math.cos(angle)*rr,50+Math.sin(angle)*rr*.86]);}edge.setAttribute("d",points.map((v,j)=>(j?"L":"M")+v[0].toFixed(2)+" "+v[1].toFixed(2)).join(" "));edge.setAttribute("opacity",charge*(1-release)*.75);});
-      // The blade travels on the same diagonal as the widening cut.
-      // A curved tapered white core and cool silver outer edge give it a blade-like silhouette.
-      const travel=Math.max(0,Math.min(1,(t-.395)/.085)),slash=1-(1-travel)**3,fade=1-smooth((t-.49)/.13);
-      const x0=-12,y0=92.7,x1=112,y1=7.3,sx=x0+(x1-x0)*slash,sy=y0+(y1-y0)*slash;
-      const tail=Math.max(0,slash-.90*(1-smooth((t-.49)/.14))),tx=x0+(x1-x0)*tail,ty=y0+(y1-y0)*tail;
-      const mx=(tx+sx)/2,my=(ty+sy)/2,wBlade=5.2*fade*Math.min(1,slash*5);
-      function arc(thickness){return "M "+tx+" "+ty+" Q "+(mx-thickness*.57)+" "+(my-thickness*.82)+" "+sx+" "+sy+" Q "+(mx+thickness*.57)+" "+(my+thickness*.82)+" "+tx+" "+ty+" Z";}
-      bladeGlow.setAttribute("d",arc(wBlade*2.25));bladeGlow.setAttribute("opacity",slash*fade*.30);
-      seam.setAttribute("d",arc(wBlade));seam.setAttribute("opacity",slash*fade);
-      hairline.setAttribute("d","M "+tx+" "+ty+" Q "+mx+" "+my+" "+sx+" "+sy);hairline.setAttribute("opacity",slash*fade);
-      const w=release*145;
-      const openingPath="M -40 "+(112-w)+" L 140 "+(-12-w)+" L 140 "+(-12+w)+" L -40 "+(112+w)+" Z";
-      opening.setAttribute("d",openingPath);gap.setAttribute("d",openingPath);
-      revealed.setAttribute("opacity",t>=.46?1-smooth((t-.84)/.10):0);
-      // Keep the two severed edges visible just long enough to read as a split.
-      for(let i=0;i<2;i++){const sign=i?1:-1,offset=sign*w;cutEdges[i].setAttribute("d","M -5 "+(88+offset)+" L 105 "+(12+offset));cutEdges[i].setAttribute("opacity",smooth((t-.46)/.025)*(1-smooth((t-.57)/.10))*.85);}
-      for(let i=0;i<wisps.length;i++){const q=smooth((t-.48-i*.009)/.27),side=i%2?1:-1,u=12+(i*23)%76,x=u+side*q*12,y=84-u*.69+side*q*27;wisps[i].setAttribute("d","M "+x+" "+y+" Q "+(x+5+side*q*6)+" "+(y-9)+" "+(x+side*q*14)+" "+(y-19-10*q));wisps[i].setAttribute("opacity",q*(1-smooth((t-.62)/.22))*.52);}
-      after.forEach((path,i)=>{const q=smooth((t-.48-i*.022)/.23),side=i%2?1:-1,shift=side*(8+q*28+i*2);path.setAttribute("d","M "+(7+q*8)+" "+(82+shift)+" Q 43 "+(56+shift+4*Math.sin(t*15+i))+" "+(94-q*8)+" "+(22+shift));path.setAttribute("opacity",q*(1-smooth((t-.65)/.22))*.65);});
-      if(t<1)frame=requestAnimationFrame(paint);else art.remove();
-    }
-    frame=requestAnimationFrame(paint);
-    incoming.finished.then(()=>{cancelAnimationFrame(frame);art.remove();},()=>{cancelAnimationFrame(frame);art.remove();});
-  }else if(kind==="down"){
+  if(kind==="down"){
     // Three large shards with shared Y-shaped seams crossing the badge center.
     const pieces=[
   {
@@ -1698,12 +1705,12 @@ initSocials();
   const host=document.getElementById("rankAnimationSample"),buttons=document.getElementById("rankAnimationExamples");if(!host||!buttons)return;
   const mock=(tier,mmr)=>({Playlist:11,Tier:tier,Division:0,MMR:(mmr-100)/20,MatchesPlayed:120,WinStreak:3});
   function render(tier,mmr){const card=makeModeCard(mock(tier,mmr),0,null,0,"");card.classList.add("no-enter");card.querySelector(".mode-peak")?.remove();host.replaceChildren(card);return card;}
-  const examples={league:[18,19,1420,1445],tier:[19,20,1560,1585],down:[20,19,1585,1555],leagueDown:[22,21,1870,1845],ssl:[21,22,1860,1885]};
+  const examples={league:[18,19,1420,1445],tier:[19,20,1560,1585],down:[20,19,1585,1555],leagueDown:[22,21,1870,1845],ssl:[21,22,1860,1885,"coronation"],sslAchievement:[21,22,1860,1885,"achievement"],sslBeyond:[21,22,1860,1885,"beyond"],sslDiamond:[21,22,1860,1885,"diamond"],sslFinal:[21,22,1860,1885,"final"]};
   const chooser=document.getElementById("rankDemotionChoice"),playChoice=document.getElementById("rankDemotionPlay");
   for(let oldTier=2;oldTier<=22;oldTier++){const newTier=oldTier-1,option=document.createElement("option");option.value=String(oldTier);option.textContent=rankNames[oldTier]+" → "+rankNames[newTier];chooser?.appendChild(option);}if(chooser)chooser.value="20";
   render(18,1420);
   let previewTimer=0;
-  function playExample([oldTier,newTier,oldMMR,newMMR]){clearTimeout(previewTimer);render(oldTier,oldMMR);previewTimer=setTimeout(()=>{const card=render(newTier,newMMR);animateRankCard(card,oldMMR,newMMR,oldTier,newTier);},350);}
+  function playExample([oldTier,newTier,oldMMR,newMMR,sslStyle]){clearTimeout(previewTimer);render(oldTier,oldMMR);previewTimer=setTimeout(()=>{const card=render(newTier,newMMR);animateRankCard(card,oldMMR,newMMR,oldTier,newTier,sslStyle);},350);}
   buttons.addEventListener("click",e=>{const button=e.target.closest("[data-rank-example]");if(!button||!buttons.contains(button))return;const example=examples[button.dataset.rankExample];if(example)playExample(example);});
   playChoice?.addEventListener("click",()=>{const oldTier=Number(chooser?.value);if(!Number.isInteger(oldTier)||oldTier<2||oldTier>22)return;const thresholds=[0,0,155,215,275,335,395,455,515,575,635,695,755,815,875,935,995,1075,1195,1435,1575,1700,1875];const oldMMR=thresholds[oldTier]+5;playExample([oldTier,oldTier-1,oldMMR,oldMMR-12]);});
 })();

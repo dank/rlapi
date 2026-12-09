@@ -798,4 +798,24 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 
 
 
-.rank-bankai-art{position:absolute;inset:-20%;width:140%;height:140%;overflow:visible;pointer-events:none;z-index:3}.rank-transition-ssl{color:#f4f5f8;border-color:#aab2c1;background:#16171d;box-shadow:0 0 9px #c4cfdd33}
+.rank-transition-ssl{color:#f4f5f8;border-color:#aab2c1;background:#16171d;box-shadow:0 0 9px #c4cfdd33}
+
+/* Prestige ceremonies: restrained, card-local platinum finish. */
+.ssl-prestige-active{isolation:isolate}
+.ssl-prestige-active .mode-emblem{z-index:4}
+.ssl-prestige-active .mode-emblem>img:not(.rank-transition-old){position:relative;z-index:2}
+.ssl-prestige-shade,.ssl-prestige-finish{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;opacity:0}
+.ssl-prestige-shade{background:linear-gradient(105deg,#0b0e15cc,#0b0e15 65%)}
+.ssl-prestige-finish{z-index:1;background:linear-gradient(125deg,#c2d0e21a,transparent 47%,#f0f3ff14 76%,transparent);box-shadow:inset 0 0 20px #dce8f32b}
+.ssl-prestige-active .mode-rank,.ssl-prestige-active .mode-mmr,.ssl-prestige-active .mode-stats,.ssl-prestige-active .mode-peak{position:relative;z-index:3}
+.ssl-prestige-plaque{position:absolute;z-index:6;right:12px;top:10px;max-width:calc(100% - 90px);text-align:right;pointer-events:none;opacity:0;padding:7px 10px;border-radius:8px;background:linear-gradient(135deg,#1c212b,#10141b);border:1px solid #8794a966;box-shadow:0 3px 15px #0004;color:#f4f7ff}
+.ssl-prestige-kicker{font-size:8px;letter-spacing:.16em;color:#b7c5d7;font-weight:650}
+.ssl-prestige-title{font-size:clamp(9px,2.5vw,13px);letter-spacing:.07em;font-weight:800;margin:4px 0;white-space:normal}
+.ssl-prestige-sub{font-size:9px;color:#aeb9c8}
+.ssl-prestige-aura{position:absolute;inset:-15%;border-radius:50%;background:radial-gradient(ellipse,#e3edff55,transparent 68%);opacity:0;pointer-events:none;z-index:0}
+.ssl-prestige-shine,.ssl-prestige-crystal{position:absolute;inset:0;pointer-events:none;z-index:5;opacity:0;mask-size:contain;-webkit-mask-size:contain;mask-repeat:no-repeat;-webkit-mask-repeat:no-repeat;mask-position:center;-webkit-mask-position:center}
+.ssl-prestige-shine{background:linear-gradient(115deg,transparent 40%,#f1f7ff44 46%,#fff 50%,#f1f7ff44 54%,transparent 60%);background-size:250% 100%;background-repeat:no-repeat}
+.ssl-prestige-crystal{background:linear-gradient(135deg,#dae8ff,#fff 50%,#bacbdf)}
+.ssl-prestige-border{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;overflow:visible}
+.ssl-prestige-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;flex-basis:100%;margin-top:6px;padding-top:9px;border-top:1px solid var(--border)}
+.ssl-prestige-choice-label{width:100%;text-align:center;font-size:10px;color:var(--muted);margin-bottom:3px}
