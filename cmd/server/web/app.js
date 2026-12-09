@@ -759,7 +759,42 @@ function prepareCard(card,index) {
 }
 // Compare only successful fresh snapshots in this browser tab. No polling.
 const previousMMR=new Map(),previousCardTier=new Map();
-function animateRankCard(card,previous,current,oldTier,newTier){if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate)return;const mmr=card.querySelector(".mode-mmr"),badge=card.querySelector(".mode-emblem img");if(mmr&&previous!==undefined&&previous!==current&&current!==null){const text=mmr.firstChild,started=performance.now();function step(now){if(!card.isConnected)return;const p=Math.min(1,(now-started)/480),e=p*p*(3-2*p);text.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)requestAnimationFrame(step);}requestAnimationFrame(step);mmr.animate([{opacity:.65},{opacity:1}],{duration:480});}if(badge&&oldTier!==undefined&&oldTier!==newTier)badge.animate([{opacity:.3,transform:"scale(.82)"},{opacity:1,transform:"scale(1.08)",offset:.65},{opacity:1,transform:"scale(1)"}],{duration:500,easing:"ease-out"});}
+function rankTransitionKind(oldTier,newTier){
+  if(!Number.isInteger(oldTier)||!Number.isInteger(newTier)||oldTier===newTier||oldTier<1||newTier<1)return "mmr";
+  if(newTier<oldTier)return "down";
+  return Math.floor((oldTier-1)/3)!==Math.floor((newTier-1)/3)||newTier===22?"league":"tier";
+}
+function animateRankCard(card,previous,current,oldTier,newTier){
+  if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate)return;
+  const mmr=card.querySelector(".mode-mmr"),emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),rank=card.querySelector(".mode-rank"),division=card.querySelector(".mode-division");
+  const kind=rankTransitionKind(oldTier,newTier),changed=kind!=="mmr"&&badge&&emblem;
+  const duration=kind==="league"?1050:kind==="down"?800:kind==="tier"?680:480;
+  if(mmr&&Number.isFinite(previous)&&Number.isFinite(current)&&previous!==current){
+    const text=mmr.firstChild,started=performance.now();text.nodeValue=previous.toLocaleString()+" ";
+    function step(now){if(!card.isConnected)return;const p=Math.max(0,Math.min(1,(now-started)/duration)),e=p*p*(3-2*p);text.nodeValue=Math.round(previous+(current-previous)*e).toLocaleString()+" ";if(p<1)requestAnimationFrame(step);}
+    requestAnimationFrame(step);
+  }
+  if(!changed)return;
+  const old=rankBadgeImage(oldTier,"rank-transition-old");old.loading="eager";old.setAttribute("aria-hidden","true");old.alt="";
+  emblem.classList.add("rank-transition-emblem");emblem.appendChild(old);
+  const label=createElement("div","rank-transition-label rank-transition-"+kind,kind==="league"?"LEAGUE PROMOTION":kind==="tier"?"RANK UP":"RANK DOWN");
+  label.setAttribute("aria-hidden","true");card.appendChild(label);
+  const ease="cubic-bezier(.2,.75,.2,1)";
+  const oldFrames=kind==="league"?[{opacity:1,transform:"scale(1)"},{opacity:.8,transform:"scale(.75) rotate(-12deg)",offset:.24},{opacity:0,transform:"scale(.35) rotate(-25deg)",offset:.46},{opacity:0,transform:"scale(.35)"}]:kind==="tier"?[{opacity:1,transform:"translateY(0)"},{opacity:0,transform:"translateY(-26%) scale(.85)",offset:.48},{opacity:0,transform:"translateY(-30%)"}]:[{opacity:1,transform:"translateY(0)"},{opacity:0,transform:"translateY(28%) scale(.8)",offset:.55},{opacity:0,transform:"translateY(30%)"}];
+  const newFrames=kind==="league"?[{opacity:0,transform:"scale(.55) rotate(15deg)"},{opacity:0,transform:"scale(.55)",offset:.32},{opacity:1,transform:"scale(1.18)",offset:.67},{opacity:1,transform:"scale(1) rotate(0)"}]:kind==="tier"?[{opacity:0,transform:"translateY(25%) scale(.85)"},{opacity:0,transform:"translateY(25%)",offset:.28},{opacity:1,transform:"translateY(-5%) scale(1.06)",offset:.75},{opacity:1,transform:"translateY(0) scale(1)"}]:[{opacity:0,transform:"translateY(-25%) scale(.9)"},{opacity:0,transform:"translateY(-25%)",offset:.32},{opacity:1,transform:"translateY(5%) scale(.96)",offset:.75},{opacity:1,transform:"translateY(0) scale(1)"}];
+  const opts={duration,easing:ease,fill:"both"};
+  old.animate(oldFrames,opts);const incoming=badge.animate(newFrames,opts);
+  if(rank)rank.animate([{opacity:0,transform:"translateY(4px)"},{opacity:0,offset:.28},{opacity:1,transform:"translateY(0)"}],opts);
+  if(division)division.animate([{opacity:0},{opacity:0,offset:.28},{opacity:1}],opts);
+  label.animate([{opacity:0,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)",offset:.22},{opacity:1,offset:.76},{opacity:0}],{duration:duration+650,fill:"both"});
+  if(kind==="league"){
+    const ring=createElement("span","rank-transition-ring");emblem.appendChild(ring);
+    const wave=ring.animate([{opacity:0,transform:"scale(.65)"},{opacity:.85,transform:"scale(.8)",offset:.38},{opacity:0,transform:"scale(1.8)"}],opts);
+    wave.finished.then(()=>ring.remove(),()=>ring.remove());
+  }
+  incoming.finished.then(()=>{old.remove();incoming.cancel();emblem.classList.remove("rank-transition-emblem");},()=>old.remove());
+  setTimeout(()=>label.remove(),duration+700);
+}
 
 function numericMMR(skill) {
   if(!skill||skill.MMR==null||Number(skill.Tier)<=0) return null;
@@ -1515,11 +1550,13 @@ async function loadProfile() {
 initAppearance();
 initSocials();
 (function initRankAnimationSample(){
-  const host=document.getElementById("rankAnimationSample"),button=document.getElementById("rankAnimationTest");if(!host||!button)return;
+  const host=document.getElementById("rankAnimationSample"),buttons=document.getElementById("rankAnimationExamples");if(!host||!buttons)return;
   const mock=(tier,mmr)=>({Playlist:11,Tier:tier,Division:0,MMR:(mmr-100)/20,MatchesPlayed:120,WinStreak:3});
   function render(tier,mmr){const card=makeModeCard(mock(tier,mmr),0,null,0,"");card.classList.add("no-enter");card.querySelector(".mode-peak")?.remove();host.replaceChildren(card);return card;}
+  const examples={league:[18,19,1420,1445],tier:[19,20,1560,1585],down:[20,19,1585,1555]};
   render(18,1420);
-  let previewTimer=0;button.addEventListener("click",()=>{clearTimeout(previewTimer);render(18,1420);previewTimer=setTimeout(()=>{const card=render(19,1445);animateRankCard(card,1420,1445,18,19);},280);});
+  let previewTimer=0;
+  buttons.addEventListener("click",e=>{const button=e.target.closest("[data-rank-example]");if(!button||!buttons.contains(button))return;const [oldTier,newTier,oldMMR,newMMR]=examples[button.dataset.rankExample];clearTimeout(previewTimer);render(oldTier,oldMMR);previewTimer=setTimeout(()=>{const card=render(newTier,newMMR);animateRankCard(card,oldMMR,newMMR,oldTier,newTier);},350);});
 })();
 
 loadProfile();
