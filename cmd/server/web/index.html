@@ -283,9 +283,14 @@ window.cakeFallback=function(img){
       <button type="button" data-history-range="1" aria-pressed="false">24H</button>
       <button type="button" data-history-range="7" aria-pressed="true">7D</button>
       <button type="button" data-history-range="30" aria-pressed="false">30D</button>
-      <button type="button" data-history-range="all" aria-pressed="false">ALL</button>
+      <button type="button" data-history-range="all" aria-pressed="false">ALL</button><button type="button" id="historyCustomButton" aria-pressed="false" aria-expanded="false">Custom</button>
     </div>
   </div>
+  <div class="history-custom-panel" id="historyCustomPanel" hidden>
+  <div class="history-custom-row"><label>Last <input id="historyCustomCount" type="number" min="1" max="10" value="3" step="1"></label><label>Unit <select id="historyCustomUnit"><option value="minutes">Minutes</option><option value="hours">Hours</option><option value="days">Days</option><option value="months" selected>Months</option><option value="years">Years</option></select></label><button id="historyCustomApply" type="button">Apply</button></div>
+  <div class="history-custom-divider">Or choose months between two dates</div>
+  <div class="history-custom-row"><label>From <input type="month" id="historyCustomFrom"></label><label>To <input type="month" id="historyCustomTo"></label><button id="historyCustomBetween" type="button">Show period</button></div>
+  <div class="history-custom-hint" id="historyCustomHint" role="status">Up to 10 years · preview data</div></div>
   <div class="history-options">
     <button type="button" id="historyColors" aria-pressed="true">Dynamic line</button>
     <button type="button" id="historyRanks" aria-pressed="true">Rank guides</button>
