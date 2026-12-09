@@ -1521,6 +1521,8 @@ loadStats(true);
   const ns="http://www.w3.org/2000/svg",day=86400000;
   const offsets=[0,55,112,76,-35,-92,25,145,218,130,65,190,275,160,35,-65,95,230,320,185,70,155,285,390,250,105,-45,90,210,345,190,50,160,315,420,255,115,20,180,340,465,280,145,60,220,395,260,335];
   const base={10:1130,11:1430,13:1290};
+  const demoLifetime={10:2180,11:2350,13:2480}; // PREVIEW only; later replace with persisted per-playlist peak
+  let peakFull=false;
   let mode=11,range="7",points=[],coords=[],active=0,width=0,height=0,marker,line,circle,comparisonSeries=[],comparisonMarkers=[],colors=false,ranks=true,compare=false,zoom=1;
   const signed=n=>(n>0?"+":"")+n;
   const demoRanks={10:[[1150,"GC I"],[1250,"GC II"],[1350,"GC III"]],11:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]],13:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]]};
@@ -1567,7 +1569,10 @@ loadStats(true);
     const others=compare?[10,11,13].filter(m=>m!==mode).map(m=>({m,points:seriesFor(m,span,count,now).slice(-points.length)})):[];
     comparisonSeries=others;comparisonMarkers=[];
     const allVals=vals.concat(others.flatMap(s=>s.points.map(p=>p.v)));
-    const low=Math.min(...allVals)-15,high=Math.max(...allVals)+15;
+    const lifetime=demoLifetime[mode],gap=Math.max(0,lifetime-last);
+    document.getElementById("historyLifetimeValue").textContent=lifetime.toLocaleString()+" MMR · demo";
+    document.getElementById("historyLifetimeGap").textContent=gap?("↑ "+gap.toLocaleString()+" MMR to peak"):"At all-time peak!";
+    const low=Math.min(...allVals)-15,high=Math.max(...allVals,peakFull?lifetime:-Infinity)+15;
     const rawStep=(high-low)/4, magnitude=10**Math.floor(Math.log10(rawStep));
     const step=([1,2,2.5,5,10].find(n=>n*magnitude>=rawStep)||10)*magnitude;
     const min=Math.floor(low/step)*step,max=Math.ceil(high/step)*step;
@@ -1579,6 +1584,15 @@ loadStats(true);
     node("stop",{offset:"0%","stop-color":"var(--history-line)","stop-opacity":".22"},gradient);
     node("stop",{offset:"100%","stop-color":"var(--history-line)","stop-opacity":"0"},gradient);
     for(let v=min;v<=max+step/1000;v+=step){const yy=y(v);node("line",{x1:l,x2:width-r,y1:yy,y2:yy,stroke:"var(--border)","stroke-dasharray":"3 5"});label(l-7,yy+4,Math.round(v),"end");}
+    if(lifetime>=min&&lifetime<=max){
+      const yy=y(lifetime);
+      node("line",{x1:l,x2:width-r,y1:yy,y2:yy,stroke:"#e8b95b","stroke-width":"1.7","stroke-dasharray":"8 5","stroke-opacity":".9"});
+      const tag=label(width-r-4,Math.max(t+12,yy-7),"★ Peak "+lifetime,"end");tag.setAttribute("fill","#e8b95b");
+    }else if(lifetime>max){
+      const edge=node("g",{});
+      node("rect",{x:Math.max(l+5,width-151),y:t+2,width:137,height:23,rx:8,fill:"var(--panel2)",stroke:"#e8b95b","stroke-opacity":".75"},edge);
+      const tag=label(width-20,t+18,"↑ ★ "+lifetime+" · +"+gap,"end");tag.setAttribute("fill","#e8b95b");
+    }
     if(ranks){
       const guides=new Map();
       for(const m of (compare?[10,11,13]:[mode]))for(const [v,name] of demoRanks[m])if(v>min&&v<max){
@@ -1615,6 +1629,8 @@ loadStats(true);
     zoom=1;document.getElementById("historyResetZoom").hidden=true;draw(true);
   }));
   for(const [id,change] of [["historyColors",()=>colors=!colors],["historyRanks",()=>ranks=!ranks],["historyCompare",()=>compare=!compare]]){const btn=document.getElementById(id);btn.addEventListener("click",()=>{btn.setAttribute("aria-pressed",String(change()));draw();});}
+  const peakScale=document.getElementById("historyPeakScale");
+  peakScale.addEventListener("click",()=>{peakFull=!peakFull;peakScale.setAttribute("aria-pressed",String(peakFull));peakScale.textContent=peakFull?"Peak: Full scale":"Peak: Smart";draw();});
   const resetZoom=document.getElementById("historyResetZoom");
   function setZoom(z){zoom=Math.max(1,Math.min(4,z));resetZoom.hidden=zoom===1;draw(true);}
   resetZoom.addEventListener("click",()=>setZoom(1));

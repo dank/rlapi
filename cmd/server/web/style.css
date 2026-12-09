@@ -572,3 +572,8 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .history-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:10px}
 .history-sync{border-top:1px solid var(--border);padding-top:12px;margin-top:14px}
 @media(max-width:540px){.history-extra{grid-template-columns:repeat(2,minmax(0,1fr))}.history-extra>div{padding:9px}.history-extra strong{font-size:17px}}
+
+/* Lifetime peak preview: compact and responsive across all themes. */
+.history-lifetime{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px 16px;margin:10px 0 4px;padding:9px 12px;border:1px solid color-mix(in srgb,#e8b95b 35%,var(--border));border-radius:10px;background:color-mix(in srgb,#e8b95b 7%,var(--panel));font-size:12px;color:var(--muted)}
+.history-lifetime strong{color:#e8b95b;font-weight:750}.history-lifetime span:last-child{color:var(--text);font-weight:650}
+@media(max-width:520px){.history-lifetime{font-size:11px}.history-options{flex-wrap:wrap}}

@@ -290,6 +290,7 @@ window.cakeFallback=function(img){
     <button type="button" id="historyColors" aria-pressed="false">Gain/loss colors</button>
     <button type="button" id="historyRanks" aria-pressed="true">Rank guides</button>
     <button type="button" id="historyCompare" aria-pressed="false">Compare</button>
+    <button type="button" id="historyPeakScale" aria-pressed="false" title="Expand the graph to include the lifetime peak">Peak: Smart</button>
     <button type="button" id="historyResetZoom" hidden>Reset zoom</button>
   </div>
   <div class="history-summary">
@@ -297,6 +298,7 @@ window.cakeFallback=function(img){
     <div><div class="stat-label">Net change</div><div class="history-number" id="historyDelta">—</div></div>
     <div><div class="stat-label">Period peak</div><div class="history-number" id="historyPeak">—</div></div>
   </div>
+  <div class="history-lifetime" id="historyLifetime" aria-live="polite"><span>🏆 All-time peak <strong id="historyLifetimeValue">—</strong></span><span id="historyLifetimeGap">—</span></div>
   <div class="history-plot" id="historyPlot">
     <svg id="historySvg" role="img" aria-label="Illustrative MMR progression"></svg>
     <div id="historyTooltip" class="history-tooltip" hidden></div>
