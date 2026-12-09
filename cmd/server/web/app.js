@@ -5,7 +5,7 @@ const rlPerf=(()=>{
   let enabled=false,raf=0,last=0,uiAt=0,timer=0,server=null,serverError="",serverRTT=null,fetchAbort=null,cpuPercent=null,previousCPU=null,observer=null,eventObserver=null,longTasks=0,longTaskMS=0,eventMax=0,overlapFrames=0;
   const recent=[],records=new Map(),active=new Map(),limit=360,timeline=[],traces=[],memory=[],serverHistory=[];
   let isolation="",baseline=null,bench=null,benchRun=0,benchmarking=false,lastMem=0,lastTrace=0,workspaceStarted=false,testing=false;
-  const debugEntry=document.documentElement.classList.contains("debug-entry");
+  const debugEntry=document.documentElement.classList.contains("debug-entry"),debugTest=document.documentElement.classList.contains("debug-test");
   const version=()=>document.querySelector('script[src*="/static/app.js"]')?.src.split("?v=")[1]||"unknown";
   function event(kind,detail=""){if(!enabled)return;timeline.push({at:Math.round(performance.now()),kind,detail:String(detail).slice(0,160)});if(timeline.length>240)timeline.shift();}
   function loadBaseline(){try{return JSON.parse(localStorage.getItem("rlPerfBaseline")||"null");}catch(_){return null;}}
@@ -120,13 +120,9 @@ const rlPerf=(()=>{
   }
   function workspace(){
     if(!enabled)return;
-    if(!debugEntry){$("perfDashboard").classList.toggle("perf-compact");return;}
-    testing=!testing;document.documentElement.classList.toggle("debug-entry",!testing);
-    $("perfWorkspace").textContent=testing?"Back to debug":"Test website";
-    $("perfDashboard").classList.toggle("perf-compact",testing);
-    if(testing&&!workspaceStarted){workspaceStarted=true;document.body.classList.add("revealed");window.rlBoot?.ready();loadProfile();loadStats(false);window.dispatchEvent(new Event("resize"));}
-    else if(testing)window.dispatchEvent(new Event("resize"));
-    event("Workspace",testing?"Website testing":"Debug dashboard");
+    if(debugTest){try{sessionStorage.setItem("rlLastStartupReport",JSON.stringify(report()));}catch(_){}location.assign("/debug");return;}
+    if(debugEntry){location.assign("/debug/test");return;}
+    $("perfDashboard").classList.toggle("perf-compact");
   }
   $("perfWorkspace")?.addEventListener("click",workspace);
   $("perfCompact")?.addEventListener("click",()=>$("perfDashboard").classList.toggle("perf-compact"));
@@ -142,7 +138,7 @@ const rlPerf=(()=>{
   window.addEventListener("unhandledrejection",()=>event("Error","Promise rejection (details omitted)"));
   $("perfBench")?.addEventListener("click",async()=>{
     if(!enabled||benchmarking||isolation)return;
-    if(debugEntry&&!testing)workspace();
+    if(debugEntry){event("Benchmark","Open Test website first");return;}
     const token=++benchRun;benchmarking=true;bench=null;const results=[];
     try{const d=$("rankAnimationExamples")?.closest("details");if(d)d.open=true;
       for(const [key,wait] of [["league",2100],["tier",1700],["down",2100],["leagueDown",2900]]){
@@ -158,7 +154,7 @@ const rlPerf=(()=>{
   });
   function reset(){recent.length=0;records.clear();active.clear();timeline.length=traces.length=memory.length=serverHistory.length=0;last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
   function open(){
-    if(enabled)return;baseline=loadBaseline();$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
+    if(enabled)return;baseline=loadBaseline();if(debugTest){testing=true;$("perfWorkspace").textContent="Back to debug";$("perfDashboard").classList.add("perf-compact");}$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
     if(typeof PerformanceObserver==="function"){
       try{observer=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskMS+=x.duration;}});observer.observe({type:"longtask"});}catch(_){observer=null;}
       try{eventObserver=new PerformanceObserver(list=>{for(const x of list.getEntries())eventMax=Math.max(eventMax,x.duration);});eventObserver.observe({type:"event",durationThreshold:16});}catch(_){eventObserver=null;}
@@ -170,7 +166,7 @@ const rlPerf=(()=>{
   $("perfOpen")?.addEventListener("click",()=>enabled?close():checkSession());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
   $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(report(),null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
   let authBusy=false;
-  function showLogin(message=""){if(debugEntry){document.documentElement.classList.add("debug-entry");testing=false;$("perfWorkspace").textContent="Test website";} $("perfLogin").hidden=false;$("perfLoginStatus").textContent=message;}
+  function showLogin(message=""){if(debugTest){location.replace("/debug");return;}if(debugEntry){document.documentElement.classList.add("debug-entry");testing=false;$("perfWorkspace").textContent="Test website";} $("perfLogin").hidden=false;$("perfLoginStatus").textContent=message;}
   async function checkSession(){
     if(authBusy)return;authBusy=true;
     try{const r=await fetch("/debug/session",{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json();if(data.authenticated)open();else showLogin(data.configured?"Sign in with your owner credentials.":"Set DEBUG_USERNAME and DEBUG_PASSWORD in Render Environment.");}
@@ -184,10 +180,11 @@ const rlPerf=(()=>{
     try{const r=await fetch("/debug/login",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username,password})});const data=await r.json();if(!r.ok)throw Error(data.error||"Login failed");open();}catch(err){$("perfLoginStatus").textContent=err.message;}finally{authBusy=false;}
   });
   $("perfLogout")?.addEventListener("click",async()=>{try{const r=await fetch("/debug/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("Logout failed");close();reset();server=null;serverRTT=null;previousCPU=null;cpuPercent=null;}catch(_){$("perfStatus").textContent="Logout failed; retry.";}});
-  if(debugEntry){showLogin("Checking owner session…");checkSession();}
+  if(debugEntry){showLogin("Checking owner session…");checkSession();}else if(debugTest){open();event("Startup","Full intro test");}
   return{begin,cost,wrap,isolated:key=>enabled&&isolation===key};
 })();
 
+window.rlBoot?.mark?.("Application initialized");
 const DASH = "\u2014";
 const LOADER_MS = 2800; /* keep in sync with the 2.8s loader animations in the CSS (cake / Sharingan loaders) */
 const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -1334,6 +1331,7 @@ function renderSkills(skills,data) {
 }
 
 /* Stationary horizontal katana with an HTML overflow-based colour fill. */
+window.rlBoot?.mark?.("Theme loader initialization");
 const katana=(function() {
   const none={active:false,introDone:Promise.resolve(),finish(cb){if(cb)cb();return Promise.resolve();}};
   if(document.documentElement.classList.contains("debug-entry")||currentTheme()!=="bw") return none;
@@ -1800,6 +1798,7 @@ const loaderFinished=new Promise(resolve=>{
 });
 let initialLoadFinished=false;
 async function finishInitialLoading(success=true,stale=false) {
+  window.rlBoot?.mark?.("Loader finish requested");
   rlPerf.begin("Initial loading / reveal",LOADER_MS+1600);
   if(initialLoadFinished) return;
   initialLoadFinished=true;
@@ -1856,7 +1855,7 @@ async function loadStats(initial=false) {
   let success=false,stale=false;
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),35000);
-  const apiStarted=performance.now();
+  const apiStarted=performance.now();window.rlBoot?.mark?.("Skills request started");
   try {
     const response=await fetch("/get-skills",{cache:"no-store",signal:controller.signal});
     if(!response.ok) {
@@ -1866,7 +1865,7 @@ async function loadStats(initial=false) {
     }
     const data=await response.json();
     if(!Array.isArray(data.Skills)) throw new Error("The API response did not contain a Skills list.");
-    renderSkills(data.Skills,data);
+    window.rlBoot?.mark?.("Skills decoded");renderSkills(data.Skills,data);window.rlBoot?.mark?.("Stats rendered");
     success=true;
     stale=Boolean(data.StatsStale);
     const fetched=new Date(data.StatsFetchedAt||Date.now());

@@ -57,9 +57,15 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
   var debug=new URLSearchParams(location.search).get("debug")==="1";
   var state={ready:false,recovered:false,errors:0,reason:"",apiMs:null,bootMs:null};
   var start=performance.now(),timer=0,raf=0,frames=[],last=0,reportAt=0,panel=null;
+  var testMode=document.documentElement.classList.contains("debug-test"),milestones=[],startupFrames=[],prevFrame=0;
+  function mark(name){if(testMode&&!state.ready&&milestones.length<100)milestones.push({name:name,at:Math.round(performance.now())});}
+  function sample(now){if(state.ready||state.recovered)return;if(!document.hidden&&prevFrame){startupFrames.push(now-prevFrame);if(startupFrames.length>3000)startupFrames.shift();}prevFrame=document.hidden?0:now;requestAnimationFrame(sample);}
+  function profile(){return {milestones:milestones.slice(),frames:startupFrames.slice(),state:Object.assign({},state)};}
+  function persist(){if(testMode){try{sessionStorage.setItem("rlBootProfile",JSON.stringify(profile()));}catch(_){}}}
+  if(testMode&&typeof requestAnimationFrame==="function"){mark("Early boot guard");requestAnimationFrame(sample);}
   function recover(reason){
     if(state.ready||state.recovered)return;
-    state.recovered=true;state.reason=reason;
+    mark("Recovery: "+reason);state.recovered=true;state.reason=reason;persist();
     clearTimeout(timer);
     document.documentElement.classList.add("boot-recovered");
     function reveal(){
@@ -79,8 +85,8 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
     }
     if(document.body)reveal();else document.addEventListener("DOMContentLoaded",reveal,{once:true});
   }
-  function markReady(){state.ready=true;state.bootMs=Math.round(performance.now()-start);clearTimeout(timer);}
-  window.rlBoot={ready:markReady,recover:recover,api:function(ms){state.apiMs=Math.round(ms);},state:state};
+  function markReady(){mark("Reveal complete");state.ready=true;state.bootMs=Math.round(performance.now()-start);clearTimeout(timer);persist();}
+  window.rlBoot={ready:markReady,recover:recover,api:function(ms){state.apiMs=Math.round(ms);},state:state,mark:mark,profile:profile};
   if(!document.documentElement.classList.contains("debug-entry"))timer=setTimeout(function(){recover("Startup timeout");},45000);
   window.addEventListener("error",function(e){
     var target=e.target,src=e.filename||(target&&target.tagName==="SCRIPT"?target.src:"");

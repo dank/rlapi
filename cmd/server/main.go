@@ -1185,7 +1185,9 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 		w.Header().Set("Cache-Control", "no-store, max-age=0")
 		page := strings.ReplaceAll(versionedHTML, "{{TRACKER_URL}}", trackerURL())
-		if r.URL.Path=="/debug" || r.URL.Query().Get("debug")=="1" {
+		if r.URL.Path=="/debug/test" && debugAuthorized(r) {
+			page=strings.Replace(page,"<html lang=\"en\">","<html lang=\"en\" class=\"debug-test\">",1)
+		} else if r.URL.Path=="/debug" || r.URL.Path=="/debug/test" || r.URL.Query().Get("debug")=="1" {
 			page=strings.Replace(page,"<html lang=\"en\">","<html lang=\"en\" class=\"debug-entry\">",1)
 		}
 		_, _ = io.WriteString(w,page)
@@ -1194,6 +1196,7 @@ func main() {
 	mux.HandleFunc("GET /", dashboardHandler)
 	mux.HandleFunc("GET /stats", dashboardHandler)
 	mux.HandleFunc("GET /debug", dashboardHandler)
+	mux.HandleFunc("GET /debug/test", dashboardHandler)
 	mux.HandleFunc("GET /player-profile", playerProfileHandler)
 	mux.HandleFunc("GET /twitch-live", twitchLiveHandler)
 
