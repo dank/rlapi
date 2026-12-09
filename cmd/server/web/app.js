@@ -1634,7 +1634,22 @@ loadStats(true);
   const motionReduced=window.matchMedia("(prefers-reduced-motion: reduce)");
 
 
-  function setPlayState(playing){playPause.querySelector(".history-play-icon").hidden=playing;playPause.querySelector(".history-pause-icon").hidden=!playing;playPause.classList.toggle("is-playing",playing);playPause.setAttribute("aria-label",playing?"Pause history":"Play history");}
+  // Two compatible polygons form the play triangle, then separate into pause bars.
+  const playGlyph=[[8,5,13.5,8.5,13.5,15.5,8,19],[13.5,8.5,19,12,19,12,13.5,15.5]];
+  const pauseGlyph=[[7,5,11,5,11,19,7,19],[13,5,17,5,17,19,13,19]];
+  const morphParts=[...playPause.querySelectorAll("[data-morph-part]")];
+  let playbackMorphFrame=0,playbackMorphProgress=0,playbackMorphTarget=0;
+  function paintPlaybackGlyph(p){playbackMorphProgress=p;morphParts.forEach((el,i)=>{const v=playGlyph[i].map((n,k)=>n+(pauseGlyph[i][k]-n)*p);el.setAttribute("d","M"+v[0]+" "+v[1]+" L"+v[2]+" "+v[3]+" L"+v[4]+" "+v[5]+" L"+v[6]+" "+v[7]+" Z");});}
+  function setPlayState(playing){
+    playPause.classList.toggle("is-playing",playing);
+    playPause.setAttribute("aria-label",playing?"Pause history":pausedAt?"Resume history":"Play history");
+    const target=playing?1:0;if(target===playbackMorphTarget)return;
+    playbackMorphTarget=target;cancelAnimationFrame(playbackMorphFrame);
+    if(motionReduced.matches){paintPlaybackGlyph(target);return;}
+    const from=playbackMorphProgress,started=performance.now(),duration=Math.max(90,300*Math.abs(target-from));
+    function tick(now){const p=Math.max(0,Math.min(1,(now-started)/duration)),ease=p*p*(3-2*p);paintPlaybackGlyph(from+(target-from)*ease);if(p<1)playbackMorphFrame=requestAnimationFrame(tick);}
+    playbackMorphFrame=requestAnimationFrame(tick);
+  }
   const baseDuration=()=>range==="1"?2400:range==="7"?3000:range==="30"?3600:4400;
   function displayMMR(value){const el=document.getElementById("historyCurrent");const target=Math.round(value);if(motionReduced.matches){el.textContent=target;animatedCounter=target;return;}const from=Number(el.textContent.replace(/,/g,""));if(!Number.isFinite(from)){el.textContent=target;animatedCounter=target;return;}cancelAnimationFrame(animatedCounter);const started=performance.now();function tick(t){const p=Math.min(1,(t-started)/230);el.textContent=Math.round(from+(target-from)*(1-Math.pow(1-p,3)));if(p<1)animatedCounter=requestAnimationFrame(tick);}animatedCounter=requestAnimationFrame(tick);}
   function clearReplayVisuals(){svg.querySelectorAll("[data-history-animated]").forEach(n=>n.removeAttribute("clip-path"));if(animationClip){animationClip.remove();animationClip=null;}clipRect=null;if(miniLineEl)miniLineEl.style.clipPath="";if(miniDotsEl)miniDotsEl.style.clipPath="";if(miniProgressEl)miniProgressEl.style.width="100%";}

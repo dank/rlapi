@@ -771,3 +771,5 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .history-selection-sliders{display:grid;grid-template-columns:1fr 1fr;gap:12px}.history-selection-sliders label{font-size:12px;color:var(--muted);min-width:0}.history-selection-sliders input{display:block;width:100%;accent-color:var(--history-line)}
 .history-selection-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:12px 0}.history-selection-stats div{padding:8px;background:var(--panel2);border-radius:8px}.history-selection-stats small{display:block;color:var(--muted);font-size:11px}.history-selection-stats strong{display:block;font-size:15px;font-variant-numeric:tabular-nums}
 .history-plot.is-selecting{touch-action:none;cursor:crosshair}.history-plot.is-selecting svg{touch-action:none}.history-range-shade{pointer-events:none}
+
+#historyPlayPause .history-morph-icon{width:21px;height:21px;overflow:visible;fill:currentColor;pointer-events:none}
