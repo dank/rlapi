@@ -451,9 +451,10 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
   </div>
 </div>
 
+<aside id="perfLogin" class="perf-dashboard perf-login" aria-label="Owner debug login" hidden><div class="perf-heading"><div><strong>Owner debug login</strong><small>Private performance lab · BETA</small></div><button id="perfLoginClose" type="button" aria-label="Close login">×</button></div><form id="perfLoginForm"><label for="perfUser">Username</label><input id="perfUser" name="username" autocomplete="username" required maxlength="128"><label for="perfPassword">Password</label><input id="perfPassword" name="password" type="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Sign in</button><p id="perfLoginStatus" role="status"></p></form></aside>
 <aside id="perfDashboard" class="perf-dashboard" aria-label="Performance dashboard" hidden>
 <div class="perf-heading"><div><strong>Performance lab</strong> <span class="perf-beta">BETA</span><small>Live diagnostics · local device + server</small></div><button id="perfClose" type="button" aria-label="Close performance dashboard">×</button></div>
-<div class="perf-actions"><button id="perfRefresh" type="button">Refresh server</button><button id="perfReset" type="button">Reset local samples</button><button id="perfCopy" type="button">Copy report</button></div>
+<div class="perf-actions"><button id="perfRefresh" type="button">Refresh server</button><button id="perfReset" type="button">Reset local samples</button><button id="perfCopy" type="button">Copy report</button><button id="perfLogout" type="button">Log out</button></div>
 <p id="perfStatus" role="status">Collecting samples…</p>
 <div id="perfCards" class="perf-cards"></div>
 <canvas id="perfFrameGraph" width="320" height="78" aria-label="Recent frame times in milliseconds"></canvas>

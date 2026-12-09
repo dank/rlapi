@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/rand"
+	"encoding/base64"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -1001,6 +1003,54 @@ func historyBridge(method string, payload interface{}) ([]byte, error) {
 // Beta telemetry: bounded route aggregates, no request URLs, credentials,
 // account identifiers, client IPs or bodies. All counters reset on restart.
 var perfStarted = time.Now()
+var debugSessions = struct {
+ sync.Mutex
+ tokens map[[32]byte]time.Time
+ failures int
+ retryAt time.Time
+}{tokens:make(map[[32]byte]time.Time)}
+func debugConfigured() bool {return os.Getenv("DEBUG_USERNAME")!="" && len(os.Getenv("DEBUG_PASSWORD"))>=16}
+func debugAuthorized(r *http.Request) bool {
+ if !debugConfigured(){return false}
+ c,err:=r.Cookie("__Host-rl_debug");if err!=nil{return false}
+ hash:=sha256.Sum256([]byte(c.Value))
+ debugSessions.Lock();defer debugSessions.Unlock()
+ expiry,ok:=debugSessions.tokens[hash]
+ return ok && time.Now().Before(expiry)
+}
+func debugSameOrigin(r *http.Request) bool {
+ u,err:=url.Parse(r.Header.Get("Origin"))
+ return err==nil && u.Scheme=="https" && strings.EqualFold(u.Host,r.Host)
+}
+func debugLogin(w http.ResponseWriter,r *http.Request){
+ if !debugSameOrigin(r){writeJSON(w,403,map[string]string{"error":"Same-origin HTTPS required"});return}
+ if !debugConfigured(){writeJSON(w,503,map[string]string{"error":"Set DEBUG_USERNAME and DEBUG_PASSWORD (16+ characters) on Render"});return}
+ r.Body=http.MaxBytesReader(w,r.Body,4096)
+ var input struct{Username string;Password string}
+ if json.NewDecoder(r.Body).Decode(&input)!=nil{writeJSON(w,400,map[string]string{"error":"Invalid login"});return}
+ debugSessions.Lock();defer debugSessions.Unlock()
+ now:=time.Now()
+ if !now.Before(debugSessions.retryAt){debugSessions.failures=0;debugSessions.retryAt=now.Add(5*time.Minute)}
+ if debugSessions.failures>=12{w.Header().Set("Retry-After","300");writeJSON(w,429,map[string]string{"error":"Too many attempts. Try again later."});return}
+ uh,ph:=sha256.Sum256([]byte(os.Getenv("DEBUG_USERNAME"))),sha256.Sum256([]byte(os.Getenv("DEBUG_PASSWORD")))
+ iu,ip:=sha256.Sum256([]byte(input.Username)),sha256.Sum256([]byte(input.Password))
+ if subtle.ConstantTimeCompare(uh[:],iu[:]) & subtle.ConstantTimeCompare(ph[:],ip[:]) !=1{debugSessions.failures++;writeJSON(w,401,map[string]string{"error":"Invalid credentials"});return}
+ debugSessions.failures=0
+ for key,expiry:=range debugSessions.tokens{if !now.Before(expiry){delete(debugSessions.tokens,key)}}
+ if len(debugSessions.tokens)>=32{for key:=range debugSessions.tokens{delete(debugSessions.tokens,key);break}}
+ nonce:=make([]byte,32);if _,err:=rand.Read(nonce);err!=nil{writeJSON(w,500,map[string]string{"error":"Session creation failed"});return}
+ token:=base64.RawURLEncoding.EncodeToString(nonce);expiry:=now.Add(8*time.Hour)
+ debugSessions.tokens[sha256.Sum256([]byte(token))]=expiry
+ http.SetCookie(w,&http.Cookie{Name:"__Host-rl_debug",Value:token,Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteStrictMode,Expires:expiry,MaxAge:28800})
+ writeJSON(w,200,map[string]bool{"authenticated":true})
+}
+func debugLogout(w http.ResponseWriter,r *http.Request){
+ if !debugSameOrigin(r){writeJSON(w,403,map[string]string{"error":"Same-origin HTTPS required"});return}
+ if c,err:=r.Cookie("__Host-rl_debug");err==nil{debugSessions.Lock();delete(debugSessions.tokens,sha256.Sum256([]byte(c.Value)));debugSessions.Unlock()}
+ http.SetCookie(w,&http.Cookie{Name:"__Host-rl_debug",Value:"",Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteStrictMode,MaxAge:-1})
+ writeJSON(w,200,map[string]bool{"authenticated":false})
+}
+
 type perfRoute struct {
  Count uint64
  Failures uint64
@@ -1047,7 +1097,7 @@ func perfRouteName(path string) string {
 }
 func perfMiddleware(next http.Handler) http.Handler {
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-  if r.URL.Path=="/debug/performance" {next.ServeHTTP(w,r);return}
+  if strings.HasPrefix(r.URL.Path,"/debug/") {next.ServeHTTP(w,r);return}
   start:=time.Now();pw:=&perfWriter{ResponseWriter:w,started:start}
   perfState.Lock();perfState.active++;perfState.Unlock()
   defer func(){
@@ -1154,7 +1204,13 @@ func main() {
 	mux.HandleFunc("POST /unlock-theme", themeUnlockHandler(limiter))
 
 	// Opt-in debug endpoint. Only aggregate, non-secret process measurements.
+	mux.HandleFunc("POST /debug/login",debugLogin)
+	mux.HandleFunc("POST /debug/logout",debugLogout)
+	mux.HandleFunc("GET /debug/session",func(w http.ResponseWriter,r *http.Request){
+	 writeJSON(w,200,map[string]bool{"configured":debugConfigured(),"authenticated":debugAuthorized(r)})
+	})
 	mux.HandleFunc("GET /debug/performance",func(w http.ResponseWriter,r *http.Request){
+	 if !debugAuthorized(r){writeJSON(w,401,map[string]string{"error":"Debug login required"});return}
 	 writeJSON(w,http.StatusOK,perfSnapshot(app))
 	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {

@@ -47,7 +47,7 @@ const rlPerf=(()=>{
   async function refresh(){
     if(!enabled||document.hidden||fetchAbort)return;
     const ctrl=new AbortController();fetchAbort=ctrl;const start=performance.now(),timeout=setTimeout(()=>ctrl.abort(),8000);
-    try{const resp=await fetch("/debug/performance",{cache:"no-store",signal:ctrl.signal});if(!resp.ok)throw Error("HTTP "+resp.status);const data=await resp.json();if(!enabled||fetchAbort!==ctrl)return;serverRTT=performance.now()-start;serverError="";
+    try{const resp=await fetch("/debug/performance",{cache:"no-store",signal:ctrl.signal});if(resp.status===401){close();showLogin("Session expired. Sign in again.");return;}if(!resp.ok)throw Error("HTTP "+resp.status);const data=await resp.json();if(!enabled||fetchAbort!==ctrl)return;serverRTT=performance.now()-start;serverError="";
       if(typeof data.go_cpu_seconds==="number"&&typeof data.go_capacity_seconds==="number"){
         if(previousCPU&&data.go_capacity_seconds>previousCPU.cap&&data.go_cpu_seconds>=previousCPU.cpu)cpuPercent=Math.max(0,Math.min(100,100*(data.go_cpu_seconds-previousCPU.cpu)/(data.go_capacity_seconds-previousCPU.cap)));else cpuPercent=null;
         previousCPU={cpu:data.go_cpu_seconds,cap:data.go_capacity_seconds};
@@ -57,7 +57,7 @@ const rlPerf=(()=>{
   }
   function reset(){recent.length=0;records.clear();active.clear();last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
   function open(){
-    if(enabled)return;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
+    if(enabled)return;$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
     if(typeof PerformanceObserver==="function"){
       try{observer=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskMS+=x.duration;}});observer.observe({type:"longtask"});}catch(_){observer=null;}
       try{eventObserver=new PerformanceObserver(list=>{for(const x of list.getEntries())eventMax=Math.max(eventMax,x.duration);});eventObserver.observe({type:"event",durationThreshold:16});}catch(_){eventObserver=null;}
@@ -66,9 +66,24 @@ const rlPerf=(()=>{
   }
   function close(){enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
   document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;active.clear();if(document.hidden){if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refresh();}});
-  $("perfOpen")?.addEventListener("click",()=>enabled?close():open());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
+  $("perfOpen")?.addEventListener("click",()=>enabled?close():checkSession());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
   $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify({device:device(),network:networkText(),frames:stats(recent),animations:[...records.values()].map(r=>({...r,js:stats(r.js),frames:stats(r.frames)})),server,serverRTT,cpuPercent},null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
-  if(new URLSearchParams(location.search).get("debug")==="1")open();
+  let authBusy=false;
+  function showLogin(message=""){$("perfLogin").hidden=false;$("perfLoginStatus").textContent=message;}
+  async function checkSession(){
+    if(authBusy)return;authBusy=true;
+    try{const r=await fetch("/debug/session",{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json();if(data.authenticated)open();else showLogin(data.configured?"Sign in with your owner credentials.":"Set DEBUG_USERNAME and DEBUG_PASSWORD (16+ characters) in Render Environment.");}
+    catch(_){showLogin("Could not check owner session.");}finally{authBusy=false;}
+  }
+  $("perfLoginClose")?.addEventListener("click",()=>{$("perfLogin").hidden=true;$("perfPassword").value="";});
+  $("perfLoginForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();if(authBusy)return;authBusy=true;
+    const field=$("perfPassword"),username=$("perfUser").value,password=field.value;field.value="";
+    $("perfLoginStatus").textContent="Signing in…";
+    try{const r=await fetch("/debug/login",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username,password})});const data=await r.json();if(!r.ok)throw Error(data.error||"Login failed");open();}catch(err){$("perfLoginStatus").textContent=err.message;}finally{authBusy=false;}
+  });
+  $("perfLogout")?.addEventListener("click",async()=>{try{const r=await fetch("/debug/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("Logout failed");close();reset();server=null;serverRTT=null;previousCPU=null;cpuPercent=null;}catch(_){$("perfStatus").textContent="Logout failed; retry.";}});
+  if(new URLSearchParams(location.search).get("debug")==="1")checkSession();
   return{begin,cost,wrap};
 })();
 
