@@ -24,3 +24,5 @@ test('debug entry does not arm normal startup watchdog',()=>{const f=fixture(tru
 test('all lab sections and controls are present',()=>{for(const tab of ['overview','rendering','server','timeline','tools','failures','device']){assert.ok(html.includes('data-perf-tab="'+tab+'"'));assert.ok(html.includes('data-perf-page="'+tab+'"'));}for(const id of ['perfFilter','perfFrameGraph','perfBudget','perfUpdated','perfLogin','perfWorkspace','perfBench','perfCopy','perfDownload'])assert.ok(html.includes('id="'+id+'"'),id);});
 
 test('failure diagnostics controls exist',()=>{for(const id of ['perfStartup','perfHealth','perfLifecycle','perfFaults','perfSelfTest','perfIncident','perfStress','perfStopStress'])assert.ok(html.includes('id="'+id+'"'),id);});
+
+test('functional diagnostic fields exist',()=>{for(const id of ['perfCritical','perfHealthScore','perfAPIHealth','perfDependencies','perfUIState','perfResources','perfAnalysis'])assert.ok(html.includes('id="'+id+'"'),id);});

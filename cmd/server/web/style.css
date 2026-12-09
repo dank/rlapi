@@ -863,3 +863,5 @@ html.debug-test #perfDashboard{z-index:9998}html.debug-test body.revealed #perfD
 
 /* Independent non-interactive diagnostics HUD above every theme effect and intro. */
 .perf-live-hud{position:fixed;z-index:2147483000;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));max-width:calc(100vw - 20px);box-sizing:border-box;padding:8px 11px;background:#101419ed;color:#e8edf5;border:1px solid #60758b;border-radius:8px;pointer-events:none;font:11px/1.5 ui-monospace,monospace;white-space:pre-line;box-shadow:0 4px 14px #0005;font-variant-numeric:tabular-nums}.perf-live-hud strong{display:block;font-size:9px;color:#a9c6e3;letter-spacing:.08em;margin-bottom:3px}.perf-live-hud[hidden]{display:none!important}
+
+.perf-critical{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 20px;background:#b6454520;border-bottom:1px solid #c75555;color:var(--text);font-size:12px}.perf-critical[hidden]{display:none!important}.perf-critical strong{overflow-wrap:anywhere}.perf-lab.perf-compact>.perf-critical:not([hidden]){display:flex;padding:4px 8px;font-size:10px}
