@@ -860,3 +860,6 @@ html.debug-entry #perfDashboard.perf-lab{width:min(1180px,calc(100% - 32px));mar
 html.debug-test #perfDashboard{z-index:9998}html.debug-test body.revealed #perfDashboard{z-index:10001}
 
 .perf-lab [data-perf-page="failures"] pre{max-height:300px;overflow:auto}.perf-lab [data-perf-page="failures"] .perf-module>button{margin-top:8px}
+
+/* Independent non-interactive diagnostics HUD above every theme effect and intro. */
+.perf-live-hud{position:fixed;z-index:2147483000;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));max-width:calc(100vw - 20px);box-sizing:border-box;padding:8px 11px;background:#101419ed;color:#e8edf5;border:1px solid #60758b;border-radius:8px;pointer-events:none;font:11px/1.5 ui-monospace,monospace;white-space:pre-line;box-shadow:0 4px 14px #0005;font-variant-numeric:tabular-nums}.perf-live-hud strong{display:block;font-size:9px;color:#a9c6e3;letter-spacing:.08em;margin-bottom:3px}.perf-live-hud[hidden]{display:none!important}

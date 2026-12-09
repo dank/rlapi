@@ -33,7 +33,29 @@ const rlPerf=(()=>{
     event("Error",kind+" · "+name);
     captureIncident(kind);
   }
-  let labTab="overview";
+  let labTab="overview",hud=null,hudText=null,hudAt=0,hudPeak=0,hudFrames=0,hudSlow=0,hudWasFX=false;
+  const hudRecent=[];
+  function mountHUD(){
+    if(hud)return;
+    hud=document.createElement("aside");hud.className="perf-live-hud";hud.setAttribute("aria-label","Live performance overlay");
+    const title=document.createElement("strong");title.textContent="LIVE PERFORMANCE";
+    hudText=document.createElement("div");hudText.textContent="Collecting frames…";
+    hud.append(title,hudText);document.body.appendChild(hud);
+  }
+  function updateHUD(now,dt){
+    const intro=debugTest&&!window.rlBoot?.state.ready&&!window.rlBoot?.state.recovered;
+    const fx=["fxCanvas","scrollFx"].some(id=>{const n=$(id);return n&&n.style.display&&n.style.display!=="none";});
+    const busy=intro||fx;
+    if(busy&&!hudWasFX){hudRecent.length=0;hudPeak=0;hudFrames=0;hudSlow=0;hudAt=0;}
+    hudWasFX=busy;
+    if(dt>0){hudRecent.push(dt);if(hudRecent.length>30)hudRecent.shift();hudPeak=Math.max(hudPeak,dt);hudFrames++;if(dt>25)hudSlow++;}
+    if(!hud)return;
+    hud.hidden=!busy;
+    if(!busy||now-hudAt<200)return;
+    hudAt=now;
+    const f=stats(hudRecent),fps=f.avg?1000/f.avg:0;
+    hudText.textContent=(intro?"STARTUP INTRO":"THEME TRANSITION")+"\n"+(f.count?fmt(fps,0)+" FPS  ·  "+ms(f.p95)+" p95":"Sampling…")+"\nWorst "+ms(hudPeak)+"  ·  "+hudSlow+"/"+hudFrames+" >25 ms";
+  }
   function chooseTab(name){if(!["overview","rendering","server","timeline","tools","failures","device"].includes(name))return;labTab=name;document.querySelectorAll("[data-perf-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.perfTab===name)));document.querySelectorAll("[data-perf-page]").forEach(p=>p.hidden=p.dataset.perfPage!==name);if(enabled)render();}
   document.querySelectorAll("[data-perf-tab],[data-perf-go]").forEach(b=>b.addEventListener("click",()=>chooseTab(b.dataset.perfTab||b.dataset.perfGo)));
   document.querySelectorAll("[data-perf-refresh]").forEach(b=>b.addEventListener("click",()=>refresh()));
@@ -46,6 +68,7 @@ const rlPerf=(()=>{
   function wrap(name,fn){return function(...args){if(!enabled)return fn.apply(this,args);const start=performance.now();try{return fn.apply(this,args);}finally{cost(name,performance.now()-start);}};}
   function tick(now){
     if(!enabled||document.hidden){last=0;raf=0;return;}
+    updateHUD(now,last?now-last:0);
     if(last){const dt=now-last;push(recent,dt);const names=[];for(const [name,until] of active){if(until>=now)names.push(name);else {active.delete(name);event("Effect window ended",name);}}if(names.length>1)overlapFrames++;if(dt>35)event("Frame spike",dt.toFixed(1)+" ms · "+(names.join(", ")||"unattributed"));for(const name of names){const r=record(name);push(r.frames,dt);r.totalFrames++;if(dt>25)r.slow++;}}
     last=now;if(now-uiAt>1000){uiAt=now;render();}raf=requestAnimationFrame(tick);
   }
@@ -226,10 +249,10 @@ const rlPerf=(()=>{
       try{observer=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskMS+=x.duration;}});observer.observe({type:"longtask"});}catch(_){observer=null;}
       try{eventObserver=new PerformanceObserver(list=>{for(const x of list.getEntries())eventMax=Math.max(eventMax,x.duration);});eventObserver.observe({type:"event",durationThreshold:16});}catch(_){eventObserver=null;}
     }
-    if(!document.hidden){raf=requestAnimationFrame(tick);refresh();}timer=setInterval(refresh,15000);render();
+    mountHUD();if(hud)hud.hidden=true;if(!document.hidden){raf=requestAnimationFrame(tick);refresh();}timer=setInterval(refresh,15000);render();
   }
-  function close(){stressToken++;benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
-  document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;active.clear();if(document.hidden){if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refresh();}});
+  function close(){if(hud)hud.hidden=true;hudRecent.length=0;hudWasFX=false;stressToken++;benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
+  document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;active.clear();if(document.hidden){if(hud)hud.hidden=true;if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refresh();}});
   $("perfOpen")?.addEventListener("click",()=>enabled?close():checkSession());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
   $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(report(),null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
   let authBusy=false;
