@@ -789,6 +789,5 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 
 .history-lifetime{padding:7px 10px;gap:6px 12px}.history-lifetime-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px}.history-lifetime .history-peak-range{font-size:10px;color:#e8b95b;font-weight:600;white-space:nowrap}
 
-.rank-transition-emblem .rank-glitch-slice{position:absolute;inset:0;margin:auto;pointer-events:none;z-index:4;filter:drop-shadow(2px 0 0 #8bc8e488) drop-shadow(-2px 0 0 #e1849e77);will-change:transform,opacity}
 
-.rank-corruption-scan{position:absolute;left:-8%;right:-8%;height:2px;background:linear-gradient(90deg,transparent,#f2a1a8 20%,#f9e7ee 50%,#8de4ee 80%,transparent);box-shadow:0 0 7px #ef657d;z-index:6;pointer-events:none}.rank-corruption-glow{position:absolute;inset:-12%;background:radial-gradient(ellipse,#d9364833 0%,transparent 70%);z-index:0;pointer-events:none}.rank-corruption-bit{position:absolute;height:2px;background:#e8a6bd;box-shadow:2px 0 #7bd8e4;z-index:5;pointer-events:none}.rank-corruption-slice{filter:drop-shadow(3px 0 #78c8e699) drop-shadow(-3px 0 #e85c7c99)}
+.rank-spatial-art{position:absolute;left:-22%;top:-22%;width:144%;height:144%;overflow:visible;pointer-events:none;z-index:5;filter:drop-shadow(0 0 3px #9561d54d)}
