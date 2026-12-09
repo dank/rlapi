@@ -1,0 +1,16 @@
+name = "rocketleagueapi"
+main = "worker.js"
+compatibility_date = "2026-12-08"
+workers_dev = true
+keep_vars = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rocketleague-db"
+database_id = "1180cfaf-f8c5-4c74-8522-e1c88db5c6fd"
+
+[triggers]
+crons = []
