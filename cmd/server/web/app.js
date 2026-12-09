@@ -1559,7 +1559,7 @@ loadStats(true);
     customWindow={start:start.getTime(),end:Math.min(now,finish.getTime())};activateCustom(customFrom.value.slice(0,7)+" – "+customTo.value.slice(0,7));
   });
   setLimit();
-  let mode=11,range="7",points=[],coords=[],active=0,width=0,height=0,marker,line,circle,comparisonSeries=[],comparisonMarkers=[],segmentLines=[],colors=true,ranks=true,compare=false,zoom=1;
+  let mode=11,range="7",points=[],fullPoints=[],viewStart=0,coords=[],active=0,width=0,height=0,marker,line,circle,comparisonSeries=[],comparisonMarkers=[],segmentLines=[],colors=true,ranks=true,compare=false,zoom=1;
   const signed=n=>(n>0?"+":"")+n;
   const changeDirection=n=>n>0?"gain":n<0?"loss":"flat";
   const demoRanks={10:[[1150,"GC I"],[1250,"GC II"],[1350,"GC III"]],11:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]],13:[[1435,"GC I"],[1575,"GC II"],[1700,"GC III"]]};
@@ -1596,8 +1596,9 @@ loadStats(true);
 
   function makePoints(){
     const now=range==="custom"&&customWindow?customWindow.end:Date.now(),span=range==="custom"&&customWindow?Math.max(1/1440,(customWindow.end-customWindow.start)/day):range==="all"?60:Number(range),count=range==="1"?24:range==="7"?140:range==="30"?480:range==="all"?1800:Math.min(1800,Math.max(24,Math.round(span*16)));
-    return seriesFor(mode,span,count,now).slice(-Math.max(3,Math.ceil(count/zoom)));
+    fullPoints=seriesFor(mode,span,count,now);return visiblePoints();
   }
+  function visiblePoints(){const n=Math.max(3,Math.ceil(fullPoints.length/zoom)),start=Math.round(viewStart*(fullPoints.length-n));return fullPoints.slice(start,start+n);}
   function show(i,hover=false,fromReplay=false){
     active=Math.max(0,Math.min(coords.length-1,i));if(!coords.length)return;
     const p=points[active],c=coords[active],delta=active?p.v-points[active-1].v:0;
@@ -1622,7 +1623,7 @@ loadStats(true);
   function draw(reset=false){
     if(reset)stopReplay();
     width=Math.floor(plot.clientWidth);height=Math.floor(svg.clientHeight);if(width<100||height<100)return;
-    if(reset||!points.length)points=makePoints();
+    if(reset||!fullPoints.length)points=makePoints();else points=visiblePoints();
     const vals=points.map(p=>p.v),first=vals[0],last=vals[vals.length-1],delta=last-first;
     document.getElementById("historyCurrent").textContent=last;
     const d=document.getElementById("historyDelta");d.textContent=(delta>0?"+":"")+delta;d.dataset.direction=delta>0?"up":delta<0?"down":"flat";
@@ -1701,28 +1702,33 @@ loadStats(true);
     marker=node("g",{visibility:"hidden","class":"history-marker"});line=node("line",{y1:t,y2:b,stroke:"var(--history-line)","stroke-opacity":".5","stroke-dasharray":"3 4"},marker);circle=node("circle",{r:"4.5",fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"2"},marker);
     for(const series of others)comparisonMarkers.push({series,y,dot:node("circle",{r:"4.5",fill:compareColors[series.m],stroke:"var(--bg)","stroke-width":"2"},marker)});
     scrub.max=points.length-1;show(reset?points.length-1:active);
-    const mini=document.getElementById("historyMiniSvg");mini.replaceChildren();mini.setAttribute("viewBox","0 0 "+width+" 55");const minV=Math.min(...vals),maxV=Math.max(...vals),spread=Math.max(1,maxV-minV);const miniPath=vals.map((v,i)=>(i?"L":"M")+(i/(vals.length-1)*width).toFixed(1)+" "+(49-(v-minV)/spread*42).toFixed(1)).join(" ");const miniLine=document.createElementNS(ns,"path");miniLine.setAttribute("id","historyMiniLine");miniLine.setAttribute("d",miniPath);miniLine.setAttribute("fill","none");miniLine.setAttribute("stroke","var(--history-line)");miniLine.setAttribute("stroke-width","2");mini.appendChild(miniLine);const dots=document.createElementNS(ns,"g");dots.setAttribute("id","historyMiniDots");const showMiniDots=width/Math.max(1,vals.length-1)>=14;dots.style.display=showMiniDots?"":"none";vals.forEach((v,i)=>{const dot=document.createElementNS(ns,"circle");dot.setAttribute("cx",(i/(vals.length-1)*width).toFixed(1));dot.setAttribute("cy",(49-(v-minV)/spread*42).toFixed(1));dot.setAttribute("r",width<420?"2.3":"2.8");dot.setAttribute("fill","var(--history-line)");dot.setAttribute("opacity",".7");dot.setAttribute("data-mini-point",i);dots.appendChild(dot);});mini.appendChild(dots);const halo=document.createElementNS(ns,"circle");halo.setAttribute("id","historyMiniHalo");halo.setAttribute("r","6");halo.setAttribute("fill","var(--history-line)");halo.setAttribute("stroke","var(--bg)");halo.setAttribute("stroke-width","2");halo.setAttribute("pointer-events","none");mini.appendChild(halo);
+    const mini=document.getElementById("historyMiniSvg");mini.replaceChildren();mini.setAttribute("viewBox","0 0 "+width+" 55");const overviewVals=fullPoints.map(p=>p.v),minV=Math.min(...overviewVals),maxV=Math.max(...overviewVals),spread=Math.max(1,maxV-minV);const miniPath=overviewVals.map((v,i)=>(i?"L":"M")+(i/(overviewVals.length-1)*width).toFixed(1)+" "+(49-(v-minV)/spread*42).toFixed(1)).join(" ");const miniLine=document.createElementNS(ns,"path");miniLine.setAttribute("id","historyMiniLine");miniLine.setAttribute("d",miniPath);miniLine.setAttribute("fill","none");miniLine.setAttribute("stroke","var(--history-line)");miniLine.setAttribute("stroke-width","2");mini.appendChild(miniLine);const dots=document.createElementNS(ns,"g");dots.setAttribute("id","historyMiniDots");const showMiniDots=width/Math.max(1,overviewVals.length-1)>=14;dots.style.display=showMiniDots?"":"none";overviewVals.forEach((v,i)=>{const dot=document.createElementNS(ns,"circle");dot.setAttribute("cx",(i/(overviewVals.length-1)*width).toFixed(1));dot.setAttribute("cy",(49-(v-minV)/spread*42).toFixed(1));dot.setAttribute("r",width<420?"2.3":"2.8");dot.setAttribute("fill","var(--history-line)");dot.setAttribute("opacity",".7");dot.setAttribute("data-mini-point",i);dots.appendChild(dot);});mini.appendChild(dots);const halo=document.createElementNS(ns,"circle");halo.setAttribute("id","historyMiniHalo");halo.setAttribute("r","6");halo.setAttribute("fill","var(--history-line)");halo.setAttribute("stroke","var(--bg)");halo.setAttribute("stroke-width","2");halo.setAttribute("pointer-events","none");mini.appendChild(halo);
     let progressEl=document.getElementById("historyMiniProgress");if(!progressEl){progressEl=document.createElement("div");progressEl.id="historyMiniProgress";document.getElementById("historyMinimap").appendChild(progressEl);}progressEl.style.width=replaying?"0%":"100%";miniLine.style.clipPath="inset(0 0 0 0)";
-    const windowEl=document.getElementById("historyMiniWindow");windowEl.style.left=(zoom>1?Math.max(0,100-100/zoom):0)+"%";windowEl.style.width=(zoom>1?100/zoom:100)+"%";windowEl.classList.toggle("history-mini-zoomed",zoom>1);windowEl.style.pointerEvents=zoom>1?"auto":"none";
+    const windowEl=document.getElementById("historyMiniWindow");windowEl.style.left=(viewStart*(100-100/zoom))+"%";windowEl.style.width=(100/zoom)+"%";windowEl.classList.toggle("history-mini-zoomed",zoom>1);windowEl.style.pointerEvents=zoom>1?"auto":"none";
     const milestones=document.getElementById("historyMilestones");milestones.replaceChildren();const thresholds=demoRanks[mode];for(const [threshold,name] of thresholds){const i=vals.findIndex((v,k)=>k>0&&v>=threshold&&vals[k-1]<threshold);if(i>=0){const badge=document.createElement("span");badge.textContent="🏆 "+name+" · "+new Date(points[i].t).toLocaleDateString()+" · demo";milestones.appendChild(badge);}}
 
   }
-  const minimap=document.getElementById("historyMinimap");let miniDragging=false;
-  function seekMini(e){if(!coords.length)return;const rect=minimap.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));if(replaying||pausedAt)stopReplay();show(Math.round(fraction*(points.length-1)),true);displayMMR(points[active].v);const progress=document.getElementById("historyMiniProgress");if(progress)progress.style.width=(fraction*100)+"%";}
-  minimap.addEventListener("pointerdown",e=>{miniDragging=true;minimap.setPointerCapture(e.pointerId);seekMini(e);});
+
+  const minimap=document.getElementById("historyMinimap");let miniDragging=false,dragOffset=0;
+  const zoomIn=document.getElementById("historyZoomIn"),zoomOut=document.getElementById("historyZoomOut"),zoomReset=document.getElementById("historyZoomReset");
+  function updateNavigator(){document.getElementById("historyZoomLevel").textContent=zoom.toFixed(zoom%1?1:0)+"×";zoomOut.disabled=zoom<=1;zoomIn.disabled=zoom>=64;zoomReset.disabled=zoom<=1;if(points.length){const fmt=p=>new Date(p.t).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});document.getElementById("historyNavDates").textContent=fmt(points[0])+" – "+fmt(points.at(-1))+" · "+points.length+" matches";}}
+  zoomIn.addEventListener("click",()=>setZoom(zoom*2));zoomOut.addEventListener("click",()=>setZoom(zoom/2));zoomReset.addEventListener("click",()=>setZoom(1));
+  function seekMini(e){if(!fullPoints.length)return;const rect=minimap.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));if(replaying||pausedAt)stopReplay();if(zoom>1){viewStart=Math.max(0,Math.min(1,(fraction-dragOffset)/(1-1/zoom)));draw();updateNavigator();}else{show(Math.round(fraction*(points.length-1)),true);displayMMR(points[active].v);}}
+  minimap.addEventListener("pointerdown",e=>{const rect=minimap.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)),left=viewStart*(1-1/zoom);dragOffset=zoom>1&&fraction>=left&&fraction<=left+1/zoom?fraction-left:1/(2*zoom);miniDragging=true;minimap.setPointerCapture(e.pointerId);seekMini(e);});
   minimap.addEventListener("pointermove",e=>{if(miniDragging)seekMini(e);});
   for(const ev of ["pointerup","pointercancel","lostpointercapture"])minimap.addEventListener(ev,()=>{miniDragging=false;});
+  minimap.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const rect=minimap.getBoundingClientRect();setZoom(zoom*(e.deltaY<0?2:.5),Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)));},{passive:false});
   root.querySelectorAll("[data-history-mode],[data-history-range]").forEach(btn=>btn.addEventListener("click",()=>{
     const key=btn.hasAttribute("data-history-mode")?"mode":"range";
     if(key==="mode")mode=Number(btn.dataset.historyMode);else {range=btn.dataset.historyRange;customButton.setAttribute("aria-pressed","false");}
     root.querySelectorAll("[data-history-"+key+"]").forEach(b=>b.setAttribute("aria-pressed",String(b===btn)));
-    zoom=1;document.getElementById("historyResetZoom").hidden=true;draw(true);replay();
+    zoom=1;viewStart=0;document.getElementById("historyResetZoom").hidden=true;draw(true);updateNavigator();replay();
   }));
   for(const [id,change] of [["historyColors",()=>colors=!colors],["historyRanks",()=>ranks=!ranks],["historyCompare",()=>compare=!compare]]){const btn=document.getElementById(id);btn.addEventListener("click",()=>{btn.setAttribute("aria-pressed",String(change()));draw();});}
   const peakScale=document.getElementById("historyPeakScale");
   peakScale.addEventListener("click",()=>{peakFull=!peakFull;peakScale.setAttribute("aria-pressed",String(peakFull));peakScale.textContent=peakFull?"Peak: Full scale":"Peak: Smart";draw();});
   const resetZoom=document.getElementById("historyResetZoom");
-  function setZoom(z){zoom=Math.max(1,Math.min(4,z));resetZoom.hidden=zoom===1;draw(true);}
+  function setZoom(z,focus){const center=focus===undefined?(viewStart*(1-1/zoom)+1/(2*zoom)):focus;zoom=Math.max(1,Math.min(64,z));viewStart=zoom===1?0:Math.max(0,Math.min(1,(center-1/(2*zoom))/(1-1/zoom)));resetZoom.hidden=zoom===1;draw();updateNavigator();}
   resetZoom.addEventListener("click",()=>setZoom(1));
   svg.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();setZoom(zoom*(e.deltaY<0?1.25:.8));},{passive:false});
   let pinch=0,pinchZoom=1;
@@ -1737,5 +1743,5 @@ loadStats(true);
   scrub.addEventListener("input",()=>{show(Number(scrub.value),true);displayMMR(points[active].v);});
   scrub.addEventListener("blur",()=>{tip.hidden=true;});
   if("ResizeObserver" in window)new ResizeObserver(()=>draw()).observe(plot);else window.addEventListener("resize",()=>draw());
-  draw(true);
+  draw(true);updateNavigator();
 })();
