@@ -3,17 +3,22 @@
    not a claim that the browser exposes per-animation GPU cost. */
 const rlPerf=(()=>{
   let enabled=false,raf=0,last=0,uiAt=0,timer=0,server=null,serverError="",serverRTT=null,fetchAbort=null,cpuPercent=null,previousCPU=null,observer=null,eventObserver=null,longTasks=0,longTaskMS=0,eventMax=0,overlapFrames=0;
-  const recent=[],records=new Map(),active=new Map(),limit=360;
+  const recent=[],records=new Map(),active=new Map(),limit=360,timeline=[],traces=[],memory=[],serverHistory=[];
+  let isolation="",baseline=null,bench=null,benchRun=0,benchmarking=false,lastMem=0,lastTrace=0,workspaceStarted=false,testing=false;
+  const debugEntry=document.documentElement.classList.contains("debug-entry");
+  const version=()=>document.querySelector('script[src*="/static/app.js"]')?.src.split("?v=")[1]||"unknown";
+  function event(kind,detail=""){if(!enabled)return;timeline.push({at:Math.round(performance.now()),kind,detail:String(detail).slice(0,160)});if(timeline.length>240)timeline.shift();}
+  function loadBaseline(){try{return JSON.parse(localStorage.getItem("rlPerfBaseline")||"null");}catch(_){return null;}}
   const $=id=>document.getElementById(id);
   const push=(a,v,max=limit)=>{a.push(v);if(a.length>max)a.shift();};
   const stats=a=>{if(!a.length)return {avg:0,p95:0,max:0,count:0};const sorted=a.slice().sort((a,b)=>a-b);return{avg:a.reduce((x,y)=>x+y,0)/a.length,p95:sorted[Math.ceil(a.length*.95)-1],max:sorted[sorted.length-1],count:a.length};};
   function record(name){let r=records.get(name);if(!r){r={name,runs:0,calls:0,js:[],frames:[],slow:0,totalFrames:0};records.set(name,r);}return r;}
-  function begin(name,ms){if(!enabled)return;record(name).runs++;active.set(name,Math.max(active.get(name)||0,performance.now()+ms));}
+  function begin(name,ms){if(!enabled)return;record(name).runs++;event("Effect started",name);active.set(name,Math.max(active.get(name)||0,performance.now()+ms));}
   function cost(name,ms){if(!enabled)return;const r=record(name);r.calls++;push(r.js,ms);active.set(name,Math.max(active.get(name)||0,performance.now()+50));}
   function wrap(name,fn){return function(...args){if(!enabled)return fn.apply(this,args);const start=performance.now();try{return fn.apply(this,args);}finally{cost(name,performance.now()-start);}};}
   function tick(now){
     if(!enabled||document.hidden){last=0;raf=0;return;}
-    if(last){const dt=now-last;push(recent,dt);const names=[];for(const [name,until] of active){if(until>=now)names.push(name);else active.delete(name);}if(names.length>1)overlapFrames++;for(const name of names){const r=record(name);push(r.frames,dt);r.totalFrames++;if(dt>25)r.slow++;}}
+    if(last){const dt=now-last;push(recent,dt);const names=[];for(const [name,until] of active){if(until>=now)names.push(name);else {active.delete(name);event("Effect window ended",name);}}if(names.length>1)overlapFrames++;if(dt>35)event("Frame spike",dt.toFixed(1)+" ms · "+(names.join(", ")||"unattributed"));for(const name of names){const r=record(name);push(r.frames,dt);r.totalFrames++;if(dt>25)r.slow++;}}
     last=now;if(now-uiAt>1000){uiAt=now;render();}raf=requestAnimationFrame(tick);
   }
   function fmt(n,d=1){return typeof n==="number"&&Number.isFinite(n)?n.toFixed(d):"Unavailable";}
@@ -33,6 +38,7 @@ const rlPerf=(()=>{
   function rows(id,data){const body=$(id);if(!body)return;const frag=document.createDocumentFragment();for(const line of data){const tr=document.createElement("tr");for(const value of line){const td=document.createElement("td");td.textContent=String(value);tr.appendChild(td);}frag.appendChild(tr);}body.replaceChildren(frag);}
   function render(){
     if(!enabled)return;
+    collectExtra();
     const st=stats(recent),fps=st.avg?1000/st.avg:0;
     const ranked=[...records.values()].map(r=>({...r,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>(b.f.p95||b.j.p95)-(a.f.p95||a.j.p95));
     const top=ranked.find(r=>r.f.count>=3)||ranked[0],chart=$("historySvg");
@@ -42,6 +48,7 @@ const rlPerf=(()=>{
     rows("perfRoutes",server?.routes?.length?server.routes.map(r=>[r.route,r.requests,r.server_errors+" / "+r.client_errors,ms(r.avg_ms),ms(r.p95_ms),ms(r.max_ms)]):[["No server sample","—","—","—","—","—"]]);
     $("perfDevice").textContent=device();$("perfServer").textContent=serverText();$("perfNetwork").textContent=networkText();
     $("perfStatus").textContent=(serverError||"Sampling enabled · updates every second")+" · "+(document.hidden?"paused in background":"visible tab");
+    renderExtra();
     const canvas=$("perfFrameGraph"),ctx=canvas?.getContext("2d");if(ctx){const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle="#536174";ctx.beginPath();ctx.moveTo(0,h-25);ctx.lineTo(w,h-25);ctx.stroke();const scale=Math.max(50,Math.min(150,st.max));ctx.strokeStyle="#95c6e8";ctx.beginPath();recent.forEach((v,i)=>{const x=i*w/Math.max(1,recent.length-1),y=h-Math.min(h,v/scale*h);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();}
   }
   async function refresh(){
@@ -51,25 +58,97 @@ const rlPerf=(()=>{
       if(typeof data.go_cpu_seconds==="number"&&typeof data.go_capacity_seconds==="number"){
         if(previousCPU&&data.go_capacity_seconds>previousCPU.cap&&data.go_cpu_seconds>=previousCPU.cpu)cpuPercent=Math.max(0,Math.min(100,100*(data.go_cpu_seconds-previousCPU.cpu)/(data.go_capacity_seconds-previousCPU.cap)));else cpuPercent=null;
         previousCPU={cpu:data.go_cpu_seconds,cap:data.go_capacity_seconds};
-      }server=data;
+      }server=data;serverHistory.push({at:Date.now(),cpu:cpuPercent,heap:data.heap_bytes,rtt:serverRTT,requests:data.requests});if(serverHistory.length>120)serverHistory.shift();event("Server sample",ms(serverRTT));
     }catch(e){if(enabled&&fetchAbort===ctrl)serverError="Server sample failed: "+e.message;}
     finally{clearTimeout(timeout);if(fetchAbort===ctrl)fetchAbort=null;if(enabled&&!document.hidden)render();}
   }
-  function reset(){recent.length=0;records.clear();active.clear();last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
+
+  function collectExtra(){
+    const now=performance.now();
+    if(now-lastMem>=5000){lastMem=now;memory.push({at:Math.round(now),heap:performance.memory?.usedJSHeapSize??null,dom:document.getElementsByTagName("*").length,svg:$("historySvg")?.querySelectorAll("*").length||0,animations:document.getAnimations?.().length??null});if(memory.length>120)memory.shift();}
+    for(const r of performance.getEntriesByType("resource")){
+      if(r.responseEnd<=lastTrace)continue;
+      let u;try{u=new URL(r.name);}catch(_){continue;}
+      if(u.origin!==location.origin||u.pathname.startsWith("/debug/")||u.pathname.startsWith("/auth/"))continue;
+      const name=u.pathname.startsWith("/assets/")?"Artwork":u.pathname.startsWith("/badges/")?"Badge":u.pathname.slice(0,90);
+      const phase=(r.serverTiming||[]).map(x=>x.name+" "+fmt(x.duration)+"ms").join(" · ");
+      traces.push({name,ms:r.duration,ttfb:r.responseStart&&r.requestStart?r.responseStart-r.requestStart:null,phase});if(traces.length>80)traces.shift();
+      event("Request completed",name+" · "+ms(r.duration));
+    }lastTrace=now;
+  }
+  function summary(){return {version:version(),date:new Date().toISOString(),frame:stats(recent),effects:[...records.values()].map(r=>({name:r.name,js:stats(r.js),frames:stats(r.frames),slow:r.slow,total:r.totalFrames})),benchmark:bench};}
+  function report(){return {...summary(),device:device(),network:networkText(),server,serverRTT,cpuPercent,timeline:timeline.slice(),traces:traces.slice(),memory:memory.slice(),serverHistory:serverHistory.slice(),baseline,isolation};}
+  function renderExtra(){
+    const f=stats(recent),ranked=[...records.values()].map(r=>({name:r.name,j:stats(r.js),f:stats(r.frames)})).sort((a,b)=>b.f.p95-a.f.p95),notes=[];
+    const sorted=recent.slice().sort((a,b)=>a-b),budget=sorted.length>=30?sorted[Math.floor(sorted.length*.15)]:null;
+    if(budget)notes.push("Observed fast-frame budget: "+ms(budget)+" (approx. "+fmt(1000/budget,0)+" Hz; not physical refresh rate).");
+    if(f.count>30&&budget&&f.p95>budget*1.5)notes.push("Frame budget pressure: p95 "+ms(f.p95)+".");
+    for(const r of ranked.filter(r=>r.j.p95>5))notes.push("High JS cost: "+r.name+" · "+ms(r.j.p95));
+    const lag=ranked.find(r=>r.f.count>=10&&r.f.p95>25);if(lag)notes.push("Largest correlated delay: "+lag.name+". Compare using isolation; not proven cause.");
+    if(serverRTT>500)notes.push("High API round trip; inspect request phases/cache.");
+    if(memory.length>=6){const a=memory[0],z=memory[memory.length-1];if(z.dom-a.dom>100)notes.push("DOM grew "+(z.dom-a.dom)+" nodes. Check repeated cleanup.");if(a.heap!==null&&z.heap!==null&&z.heap-a.heap>16*1048576)notes.push("Heap growth "+mb(z.heap-a.heap)+"; GC/cache growth is not proof of leakage.");}
+    if(baseline){notes.push("Saved baseline "+baseline.version+" · "+baseline.date);if(f.count>10&&baseline.frame?.count>10)notes.push("Frame p95 difference "+fmt(f.p95-baseline.frame.p95)+" ms (same device/workload only).");for(const r of ranked){const old=baseline.effects?.find(x=>x.name===r.name);if(old?.frames.count&&r.f.count)notes.push(r.name+": "+fmt(r.f.p95-old.frames.p95)+" ms vs baseline");}}
+    notes.push("Build "+version()+" · isolation "+(isolation||"off"));
+    $("perfInsights").textContent=notes.join("\n");
+    $("perfBenchResult").textContent=benchmarking?"Running standard rank previews…":bench?JSON.stringify(bench,null,2):"Benchmark: 4 rank transitions, excluding SSL.";
+    rows("perfTimeline",timeline.slice(-35).reverse().map(x=>[fmt(x.at/1000,2)+"s",x.kind,x.detail]));
+    rows("perfTrace",traces.slice(-12).reverse().map(x=>[x.name,ms(x.ms),ms(x.ttfb),x.phase||"Unavailable"]));
+    const m=memory[memory.length-1],a=memory[0],q=serverHistory[serverHistory.length-1];
+    $("perfTrend").textContent=["Local samples: "+memory.length+" · server samples: "+serverHistory.length,m?"DOM "+m.dom+" (change "+(m.dom-a.dom)+") · SVG "+m.svg+" · active animations "+(m.animations??"Unavailable"):"No memory samples",m?"JS heap "+mb(m.heap):"",q?"Latest server heap "+mb(q.heap)+" · CPU "+fmt(q.cpu)+"% · RTT "+ms(q.rtt):"No server samples"].filter(Boolean).join("\n");
+  }
+  function workspace(){
+    if(!enabled)return;
+    if(!debugEntry){$("perfDashboard").classList.toggle("perf-compact");return;}
+    testing=!testing;document.documentElement.classList.toggle("debug-entry",!testing);
+    $("perfWorkspace").textContent=testing?"Back to debug":"Test website";
+    $("perfDashboard").classList.toggle("perf-compact",testing);
+    if(testing&&!workspaceStarted){workspaceStarted=true;document.body.classList.add("revealed");window.rlBoot?.ready();loadProfile();loadStats(false);window.dispatchEvent(new Event("resize"));}
+    else if(testing)window.dispatchEvent(new Event("resize"));
+    event("Workspace",testing?"Website testing":"Debug dashboard");
+  }
+  $("perfWorkspace")?.addEventListener("click",workspace);
+  $("perfCompact")?.addEventListener("click",()=>$("perfDashboard").classList.toggle("perf-compact"));
+  $("perfTheme")?.addEventListener("click",()=>openThemeModal());
+  $("perfLoginTheme")?.addEventListener("click",()=>openThemeModal());
+  $("perfIsolation")?.addEventListener("change",e=>{isolation=e.target.value;document.documentElement.classList.toggle("perf-isolate-css",isolation==="css");event("Isolation",isolation||"Off");});
+  $("perfBaseline")?.addEventListener("click",()=>{baseline=summary();try{localStorage.setItem("rlPerfBaseline",JSON.stringify(baseline));event("Baseline","Saved locally");}catch(_){event("Baseline","Storage unavailable");}render();});
+  $("perfClearBase")?.addEventListener("click",()=>{baseline=null;try{localStorage.removeItem("rlPerfBaseline");}catch(_){}render();});
+  $("perfDownload")?.addEventListener("click",()=>{const blob=new Blob([JSON.stringify(report(),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="rl-performance-"+Date.now()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+  document.addEventListener("click",e=>{if(!enabled||e.target.closest("#perfDashboard,#perfLogin,#themeModal"))return;const b=e.target.closest("button");if(b)event("Interaction",b.dataset.rankExample||b.dataset.historyRange||b.dataset.historyMode||b.id||"button");},true);
+  for(const type of ["pointerdown","pointerup","pointercancel"])document.addEventListener(type,e=>{if(enabled&&e.target.closest("#historySvg,#historyPlot"))event("Chart",type);},true);
+  window.addEventListener("error",()=>event("Error","Browser error (details omitted)"));
+  window.addEventListener("unhandledrejection",()=>event("Error","Promise rejection (details omitted)"));
+  $("perfBench")?.addEventListener("click",async()=>{
+    if(!enabled||benchmarking||isolation)return;
+    if(debugEntry&&!testing)workspace();
+    const token=++benchRun;benchmarking=true;bench=null;const results=[];
+    try{const d=$("rankAnimationExamples")?.closest("details");if(d)d.open=true;
+      for(const [key,wait] of [["league",2100],["tier",1700],["down",2100],["leagueDown",2900]]){
+        if(!enabled||token!==benchRun||document.hidden)break;
+        const button=document.querySelector('[data-rank-example="'+key+'"]');if(!button)continue;
+        const name=key==="leagueDown"?"Rank league-down":"Rank "+key;records.delete(name);active.delete(name);button.click();
+        await new Promise(resolve=>setTimeout(resolve,wait));
+        if(!enabled||token!==benchRun||document.hidden)break;
+        const r=records.get(name);results.push({effect:name,frame:r?stats(r.frames):null,js:r?stats(r.js):null,slow:r?.slow??0});event("Benchmark stage",name);
+      }
+      if(token===benchRun){bench={version:version(),completed:results.length===4,results};event("Benchmark","Finished "+results.length+"/4");}
+    }finally{if(token===benchRun){benchmarking=false;render();}}
+  });
+  function reset(){recent.length=0;records.clear();active.clear();timeline.length=traces.length=memory.length=serverHistory.length=0;last=0;longTasks=longTaskMS=eventMax=overlapFrames=0;if(enabled)render();}
   function open(){
-    if(enabled)return;$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
+    if(enabled)return;baseline=loadBaseline();$("perfLogin").hidden=true;enabled=true;$("perfDashboard").hidden=false;$("perfOpen").setAttribute("aria-expanded","true");
     if(typeof PerformanceObserver==="function"){
       try{observer=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskMS+=x.duration;}});observer.observe({type:"longtask"});}catch(_){observer=null;}
       try{eventObserver=new PerformanceObserver(list=>{for(const x of list.getEntries())eventMax=Math.max(eventMax,x.duration);});eventObserver.observe({type:"event",durationThreshold:16});}catch(_){eventObserver=null;}
     }
     if(!document.hidden){raf=requestAnimationFrame(tick);refresh();}timer=setInterval(refresh,15000);render();
   }
-  function close(){enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
+  function close(){benchRun++;benchmarking=false;isolation="";document.documentElement.classList.remove("perf-isolate-css");$("perfIsolation").value="";enabled=false;cancelAnimationFrame(raf);raf=0;clearInterval(timer);last=0;active.clear();if(fetchAbort)fetchAbort.abort();fetchAbort=null;observer?.disconnect();eventObserver?.disconnect();observer=eventObserver=null;$("perfDashboard").hidden=true;$("perfOpen").setAttribute("aria-expanded","false");}
   document.addEventListener("visibilitychange",()=>{if(!enabled)return;cancelAnimationFrame(raf);raf=0;last=0;active.clear();if(document.hidden){if(fetchAbort)fetchAbort.abort();}else{raf=requestAnimationFrame(tick);refresh();}});
   $("perfOpen")?.addEventListener("click",()=>enabled?close():checkSession());$("perfClose")?.addEventListener("click",close);$("perfRefresh")?.addEventListener("click",refresh);$("perfReset")?.addEventListener("click",reset);
-  $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify({device:device(),network:networkText(),frames:stats(recent),animations:[...records.values()].map(r=>({...r,js:stats(r.js),frames:stats(r.frames)})),server,serverRTT,cpuPercent},null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
+  $("perfCopy")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(report(),null,2));$("perfStatus").textContent="Report copied.";}catch(_){$("perfStatus").textContent="Clipboard unavailable on this browser.";}});
   let authBusy=false;
-  function showLogin(message=""){$("perfLogin").hidden=false;$("perfLoginStatus").textContent=message;}
+  function showLogin(message=""){if(debugEntry){document.documentElement.classList.add("debug-entry");testing=false;$("perfWorkspace").textContent="Test website";} $("perfLogin").hidden=false;$("perfLoginStatus").textContent=message;}
   async function checkSession(){
     if(authBusy)return;authBusy=true;
     try{const r=await fetch("/debug/session",{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json();if(data.authenticated)open();else showLogin(data.configured?"Sign in with your owner credentials.":"Set DEBUG_USERNAME and DEBUG_PASSWORD in Render Environment.");}
@@ -83,8 +162,8 @@ const rlPerf=(()=>{
     try{const r=await fetch("/debug/login",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username,password})});const data=await r.json();if(!r.ok)throw Error(data.error||"Login failed");open();}catch(err){$("perfLoginStatus").textContent=err.message;}finally{authBusy=false;}
   });
   $("perfLogout")?.addEventListener("click",async()=>{try{const r=await fetch("/debug/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("Logout failed");close();reset();server=null;serverRTT=null;previousCPU=null;cpuPercent=null;}catch(_){$("perfStatus").textContent="Logout failed; retry.";}});
-  if(new URLSearchParams(location.search).get("debug")==="1")checkSession();
-  return{begin,cost,wrap};
+  if(debugEntry){showLogin("Checking owner session…");checkSession();}
+  return{begin,cost,wrap,isolated:key=>enabled&&isolation===key};
 })();
 
 const DASH = "\u2014";
@@ -217,6 +296,7 @@ function newChakra() {
   return p;
 }
 function emberFrame(ts) {
+  if(rlPerf.isolated("embers")){embersRAF=requestAnimationFrame(emberFrame);return;}
   const dt=Math.min(.05,(ts-embersLast)/1000)||.016;
   embersLast=ts;
   embersCtx.clearRect(0,0,ew,eh);
@@ -590,6 +670,7 @@ function playRibbon(onPeak) { return runFx(renderRibbon,RB_EXPAND,RB_DUR,onPeak)
 let fxBusy=false;
 function switchTheme(name) {
   if(name===currentTheme()||fxBusy) return;
+  rlPerf.begin("Theme switch "+name,5500);
   if(reduceMotion || SECRET_THEMES.indexOf(name)<0) { applyTheme(name); return; }
   fxBusy=true;
   const effect=name==="naruto"?playScroll:playRibbon;
@@ -918,7 +999,7 @@ function animateSSLPrestige(card,previous,current,oldTier,variant="ultimate"){
   incoming.finished.then(cleanup,cleanup);
 }
 function animateRankCard(card,previous,current,oldTier,newTier,sslStyle="ultimate"){
-  if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate)return;
+  if(!document.body.classList.contains("revealed")||reduceMotion||!card.animate||rlPerf.isolated("rank"))return;
   const mmr=card.querySelector(".mode-mmr"),emblem=card.querySelector(".mode-emblem"),badge=emblem?.querySelector("img"),rank=card.querySelector(".mode-rank"),division=card.querySelector(".mode-division");
   const kind=rankTransitionKind(oldTier,newTier),changed=kind!=="mmr"&&badge&&emblem;
   rlPerf.begin(kind==="ssl"?"SSL "+sslStyle:"Rank "+kind,kind==="ssl"?3500:kind==="league-down"?1800:kind==="down"?1050:kind==="league"?1050:kind==="tier"?680:480);
@@ -1233,7 +1314,7 @@ function renderSkills(skills,data) {
 /* Stationary horizontal katana with an HTML overflow-based colour fill. */
 const katana=(function() {
   const none={active:false,introDone:Promise.resolve(),finish(cb){if(cb)cb();return Promise.resolve();}};
-  if(currentTheme()!=="bw") return none;
+  if(document.documentElement.classList.contains("debug-entry")||currentTheme()!=="bw") return none;
   const $=id=>document.getElementById(id);
   const loader=$("loadingScreen"),wrap=$("kWrap");
   if(!loader||!wrap) return none;
@@ -1537,7 +1618,7 @@ const katana=(function() {
 /* Naruto loader: eyelids open, tomoe awaken, then the Mangekyou folds space. */
 const kamuiLoader=(function(){
   const none={active:false,introDone:Promise.resolve(),finish:async()=>{}};
-  if(currentTheme()!=="naruto")return none;
+  if(document.documentElement.classList.contains("debug-entry")||currentTheme()!=="naruto")return none;
   const loader=document.getElementById("loadingScreen"),variant=loader&&loader.querySelector(".v-naruto");
   if(!variant)return none;
   const ns="http://www.w3.org/2000/svg";
@@ -1684,6 +1765,7 @@ const kamuiLoader=(function(){
 
 /* Let the blade reveal and initial statistics load concurrently. */
 const loaderFinished=new Promise(resolve=>{
+  if(document.documentElement.classList.contains("debug-entry")){resolve();return;}
   if(katana.active) { katana.introDone.then(resolve); return; }
   if(kamuiLoader.active) { kamuiLoader.introDone.then(resolve); return; }
   const clock=document.getElementById("loaderClock");
@@ -1809,9 +1891,8 @@ initSocials();
   playChoice?.addEventListener("click",()=>{const oldTier=Number(chooser?.value);if(!Number.isInteger(oldTier)||oldTier<2||oldTier>22)return;const thresholds=[0,0,155,215,275,335,395,455,515,575,635,695,755,815,875,935,995,1075,1195,1435,1575,1700,1875];const oldMMR=thresholds[oldTier]+5;playExample([oldTier,oldTier-1,oldMMR,oldMMR-12]);});
 })();
 
-loadProfile();
 document.getElementById("refresh").addEventListener("click",()=>loadStats(false));
-loadStats(true);
+if(!document.documentElement.classList.contains("debug-entry")){loadProfile();loadStats(true);}else{document.getElementById("loadingScreen")?.classList.add("loader-hidden");document.body.classList.add("revealed");window.rlBoot?.ready();}
 
 /* Isolated illustrative MMR chart. Never writes or mixes in real history. */
 (function initHistoryPreview(){

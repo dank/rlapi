@@ -1070,7 +1070,7 @@ func (w *perfWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (w *perfWriter) WriteHeader(status int) {
  if w.status!=0 {return}
  w.status=status
- w.Header().Set("Server-Timing",fmt.Sprintf("app;dur=%.2f",float64(time.Since(w.started))/float64(time.Millisecond)))
+ w.Header().Add("Server-Timing",fmt.Sprintf("app;dur=%.2f",float64(time.Since(w.started))/float64(time.Millisecond)))
  w.ResponseWriter.WriteHeader(status)
 }
 func (w *perfWriter) Write(p []byte)(int,error) {
@@ -1141,7 +1141,7 @@ func perfSnapshot(a *App) map[string]interface{} {
  }else{cache["busy"]=true}
  var connected interface{}
  if a.mu.TryLock(){connected=a.rpc!=nil && a.rpc.IsConnected() && time.Now().Before(a.expiresAt);a.mu.Unlock()}
- return map[string]interface{}{"beta":true,"sampled_at":time.Now().UTC(),"uptime_seconds":time.Since(perfStarted).Seconds(),"requests":count,"server_errors":failures,"bytes":bytes,"in_flight":active,"routes":routes,"go_version":runtime.Version(),"logical_cpus":runtime.NumCPU(),"gomaxprocs":runtime.GOMAXPROCS(0),"goroutines":runtime.NumGoroutine(),"heap_bytes":memory.HeapAlloc,"heap_reserved_bytes":memory.HeapSys,"runtime_sys_bytes":memory.Sys,"gc_cycles":memory.NumGC,"gc_pause_total_ms":float64(memory.PauseTotalNs)/1e6,"go_cpu_seconds":cpu,"go_capacity_seconds":capacity,"game_connected":connected,"cache":cache}
+ return map[string]interface{}{"beta":true,"revision":os.Getenv("RENDER_GIT_COMMIT"),"sampled_at":time.Now().UTC(),"uptime_seconds":time.Since(perfStarted).Seconds(),"requests":count,"server_errors":failures,"bytes":bytes,"in_flight":active,"routes":routes,"go_version":runtime.Version(),"logical_cpus":runtime.NumCPU(),"gomaxprocs":runtime.GOMAXPROCS(0),"goroutines":runtime.NumGoroutine(),"heap_bytes":memory.HeapAlloc,"heap_reserved_bytes":memory.HeapSys,"runtime_sys_bytes":memory.Sys,"gc_cycles":memory.NumGC,"gc_pause_total_ms":float64(memory.PauseTotalNs)/1e6,"go_cpu_seconds":cpu,"go_capacity_seconds":capacity,"game_connected":connected,"cache":cache}
 }
 
 func main() {
@@ -1184,11 +1184,16 @@ func main() {
 	dashboardHandler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 		w.Header().Set("Cache-Control", "no-store, max-age=0")
-		_, _ = io.WriteString(w, strings.ReplaceAll(versionedHTML, "{{TRACKER_URL}}", trackerURL()))
+		page := strings.ReplaceAll(versionedHTML, "{{TRACKER_URL}}", trackerURL())
+		if r.URL.Path=="/debug" || r.URL.Query().Get("debug")=="1" {
+			page=strings.Replace(page,"<html lang=\"en\">","<html lang=\"en\" class=\"debug-entry\">",1)
+		}
+		_, _ = io.WriteString(w,page)
 	}
 
 	mux.HandleFunc("GET /", dashboardHandler)
 	mux.HandleFunc("GET /stats", dashboardHandler)
+	mux.HandleFunc("GET /debug", dashboardHandler)
 	mux.HandleFunc("GET /player-profile", playerProfileHandler)
 	mux.HandleFunc("GET /twitch-live", twitchLiveHandler)
 
@@ -1331,7 +1336,9 @@ func main() {
  })
 
 	mux.HandleFunc("GET /get-skills", func(w http.ResponseWriter, r *http.Request) {
+		phaseStart:=time.Now()
 		snapshot, stale, err := app.sharedStats(r.Context())
+		w.Header().Set("Server-Timing",fmt.Sprintf("stats;dur=%.2f",float64(time.Since(phaseStart))/float64(time.Millisecond)))
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Player statistics temporarily unavailable"})
 			return

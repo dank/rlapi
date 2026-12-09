@@ -830,3 +830,16 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .perf-dashboard button{color:#e8edf5;background:#212934;border:1px solid #455262;border-radius:7px;padding:7px 10px;cursor:pointer;font:inherit}.perf-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.perf-dashboard h3{font-size:13px;margin:17px 0 6px}.perf-dashboard h3 small{font-size:10px;font-weight:400;color:#a6b1c1}.perf-note,#perfStatus{color:#a6b1c1;font-size:11px;margin:8px 0}.perf-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:6px}.perf-metric{border:1px solid #303b48;background:#171e27;border-radius:8px;padding:9px;min-width:0}.perf-metric small{display:block;color:#a6b1c1;font-size:10px}.perf-metric strong{display:block;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.perf-metric em{font-style:normal;color:#8e9eaf;font-size:10px}.perf-scroll{overflow:auto}.perf-dashboard table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}.perf-dashboard th,.perf-dashboard td{padding:6px;text-align:left;border-bottom:1px solid #28313e}.perf-dashboard th{color:#a6b1c1;font-weight:600;font-size:10px}.perf-dashboard tr:first-child td{color:#e9c57e}.perf-dashboard pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:9px;background:#171e27;border-radius:7px;font:11px/1.6 ui-monospace,monospace;color:#ccd7e5}.perf-dashboard canvas{display:block;width:100%;height:78px;margin-top:9px;background:#0c1117;border-radius:6px}
 
 .perf-login{max-width:360px}.perf-login form{display:grid;gap:8px;margin-top:12px}.perf-login input{background:#171e27;color:#e8edf5;border:1px solid #455262;border-radius:6px;padding:9px;font:inherit;min-width:0}
+
+/* First-paint owner workspace: keep theme overlays above both login and lab. */
+html.debug-entry body{min-height:100dvh}
+html.debug-entry #perfLogin{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(360px,calc(100vw - 32px));max-height:90dvh}
+html.debug-entry #perfLoginClose,html.debug-entry #perfClose{display:none}
+html.debug-entry #perfDashboard{position:relative;inset:auto;width:min(1100px,calc(100% - 24px));max-height:none;margin:18px auto;overflow:visible}
+html.debug-entry #perfCompact{display:none}
+#perfLogin,#perfDashboard{background:var(--panel,#101419);color:var(--text,#e8edf5);border-color:var(--border,#46505e)}
+#perfLogin button,#perfLogin input,#perfDashboard button,#perfIsolation{background:var(--panel2,#212934);color:var(--text,#e8edf5);border:1px solid var(--border,#455262)}
+#perfLoginTheme{margin-top:12px}#themeModal{z-index:10010}#fxCanvas,#scrollFx{z-index:10011}
+.perf-timeline{max-height:220px;overflow:auto}#perfTools label{display:flex;align-items:center;gap:8px;margin:10px 0}#perfIsolation{padding:7px;border-radius:6px}#perfTools pre{margin:7px 0}
+.perf-dashboard.perf-compact{width:min(310px,calc(100vw - 20px));max-height:175px}.perf-dashboard.perf-compact>:not(.perf-heading):not(.perf-actions):not(#perfStatus){display:none}.perf-dashboard.perf-compact .perf-actions button{font-size:10px;padding:4px}
+html.perf-isolate-css main *,html.perf-isolate-css .bg-layer{animation-play-state:paused!important;transition-duration:0s!important}

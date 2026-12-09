@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#050505">
 <title>Rocket League Stats</title>
+<style>html.debug-entry main,html.debug-entry #loadingScreen{display:none!important}html.debug-entry #perfLogin:not([hidden]){display:block}</style>
 <script>
 window.cakeFallback=function(img){
   var list=["/assets/loader-cake.webp","/assets/loader-cake.jpeg","/assets/loader-cake.jpg","/assets/loader-cake.JPG","/assets/loader-cake.JPEG"];
@@ -80,7 +81,7 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
   }
   function markReady(){state.ready=true;state.bootMs=Math.round(performance.now()-start);clearTimeout(timer);}
   window.rlBoot={ready:markReady,recover:recover,api:function(ms){state.apiMs=Math.round(ms);},state:state};
-  timer=setTimeout(function(){recover("Startup timeout");},45000);
+  if(!document.documentElement.classList.contains("debug-entry"))timer=setTimeout(function(){recover("Startup timeout");},45000);
   window.addEventListener("error",function(e){
     var target=e.target,src=e.filename||(target&&target.tagName==="SCRIPT"?target.src:"");
     if(src&&/\/static\/app\.js(?:[?#]|$)/.test(src)){state.errors++;if(!state.ready)recover("Application script error");}
@@ -451,13 +452,14 @@ html.boot-recovered main,html.boot-recovered .reveal-item{opacity:1!important;vi
   </div>
 </div>
 
-<aside id="perfLogin" class="perf-dashboard perf-login" aria-label="Owner debug login" hidden><div class="perf-heading"><div><strong>Owner debug login</strong><small>Private performance lab · BETA</small></div><button id="perfLoginClose" type="button" aria-label="Close login">×</button></div><form id="perfLoginForm"><label for="perfUser">Username</label><input id="perfUser" name="username" autocomplete="username" required maxlength="128"><label for="perfPassword">Password</label><input id="perfPassword" name="password" type="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Sign in</button><p id="perfLoginStatus" role="status"></p></form></aside>
+<aside id="perfLogin" class="perf-dashboard perf-login" aria-label="Owner debug login" hidden><div class="perf-heading"><div><strong>Owner debug login</strong><small>Private performance lab · BETA</small></div><button id="perfLoginClose" type="button" aria-label="Close login">×</button></div><button id="perfLoginTheme" type="button">Change Theme</button><form id="perfLoginForm"><label for="perfUser">Username</label><input id="perfUser" name="username" autocomplete="username" required maxlength="128"><label for="perfPassword">Password</label><input id="perfPassword" name="password" type="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Sign in</button><p id="perfLoginStatus" role="status"></p></form></aside>
 <aside id="perfDashboard" class="perf-dashboard" aria-label="Performance dashboard" hidden>
 <div class="perf-heading"><div><strong>Performance lab</strong> <span class="perf-beta">BETA</span><small>Live diagnostics · local device + server</small></div><button id="perfClose" type="button" aria-label="Close performance dashboard">×</button></div>
-<div class="perf-actions"><button id="perfRefresh" type="button">Refresh server</button><button id="perfReset" type="button">Reset local samples</button><button id="perfCopy" type="button">Copy report</button><button id="perfLogout" type="button">Log out</button></div>
+<div class="perf-actions"><button id="perfRefresh" type="button">Refresh server</button><button id="perfReset" type="button">Reset local samples</button><button id="perfCopy" type="button">Copy report</button><button id="perfLogout" type="button">Log out</button><button id="perfWorkspace" type="button">Test website</button><button id="perfTheme" type="button">Change Theme</button><button id="perfCompact" type="button">Compact</button></div>
 <p id="perfStatus" role="status">Collecting samples…</p>
 <div id="perfCards" class="perf-cards"></div>
 <canvas id="perfFrameGraph" width="320" height="78" aria-label="Recent frame times in milliseconds"></canvas>
+<section id="perfTools"><h3>Debug tools</h3><div class="perf-actions"><button id="perfBench" type="button">Run rank benchmark</button><button id="perfBaseline" type="button">Save baseline</button><button id="perfClearBase" type="button">Clear baseline</button><button id="perfDownload" type="button">Download JSON</button></div><label>Effect isolation <select id="perfIsolation"><option value="">Normal rendering</option><option value="rank">Skip rank effects</option><option value="embers">Pause embers</option><option value="css">Pause CSS effects</option></select></label><pre id="perfInsights"></pre><pre id="perfBenchResult"></pre><h3>Interaction timeline <small>Last 240 local events</small></h3><div class="perf-scroll perf-timeline"><table><thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead><tbody id="perfTimeline"></tbody></table></div><h3>Request traces</h3><div class="perf-scroll"><table><thead><tr><th>Resource</th><th>Total</th><th>TTFB</th><th>Server timing</th></tr></thead><tbody id="perfTrace"></tbody></table></div><h3>Memory and server history</h3><pre id="perfTrend"></pre></section>
 <h3>Animation profiling <small>Measured JS + observed frame timing</small></h3>
 <p class="perf-note">Run animation previews or use the chart. Shared frames are marked by overlapping effects; frame delays are correlation, not proof of causation.</p>
 <div class="perf-scroll"><table><thead><tr><th>Effect</th><th>Runs / calls</th><th>JS p95</th><th>Frame p95</th><th>Slow frames</th></tr></thead><tbody id="perfAnimations"></tbody></table></div>
