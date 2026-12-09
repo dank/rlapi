@@ -286,6 +286,12 @@ window.cakeFallback=function(img){
       <button type="button" data-history-range="all" aria-pressed="false">ALL</button>
     </div>
   </div>
+  <div class="history-options">
+    <button type="button" id="historyColors" aria-pressed="false">Gain/loss colors</button>
+    <button type="button" id="historyRanks" aria-pressed="true">Rank guides</button>
+    <button type="button" id="historyCompare" aria-pressed="false">Compare</button>
+    <button type="button" id="historyResetZoom" hidden>Reset zoom</button>
+  </div>
   <div class="history-summary">
     <div><div class="stat-label">Current MMR</div><div class="history-number" id="historyCurrent">—</div></div>
     <div><div class="stat-label">Net change</div><div class="history-number" id="historyDelta">—</div></div>
@@ -297,6 +303,16 @@ window.cakeFallback=function(img){
   </div>
   <input id="historyScrubber" class="history-scrubber" type="range" min="0" max="1" value="0" aria-label="Explore example history points">
   <div class="history-caption"><span id="historyDetail">Explore the graph</span><span>Example data only · not your actual MMR</span></div>
+  <div id="historyLegend" class="history-legend" hidden></div>
+  <div class="history-extra">
+    <div><span>Today</span><strong id="historyToday">—</strong></div>
+    <div><span>Last 7 days</span><strong id="historyWeek">—</strong></div>
+    <div><span>Latest session</span><strong id="historySession">—</strong></div>
+    <div><span>Largest gain</span><strong id="historyGain">—</strong></div>
+    <div><span>Largest loss</span><strong id="historyLoss">—</strong></div>
+    <div><span>Period low</span><strong id="historyLow">—</strong></div>
+  </div>
+  <div class="history-caption history-sync"><span>● Demo sync status · simulated</span><span>Rank guides and season markers are illustrative</span></div>
 </section>
 
 
