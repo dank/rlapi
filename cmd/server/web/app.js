@@ -1696,11 +1696,28 @@ loadStats(true);
     }else node("path",{"data-history-animated":"",d:path,fill:"none",stroke:"var(--history-line)","stroke-width":"2.3","stroke-linejoin":"round","stroke-linecap":"round"});
         for(const s of others)node("path",{"data-history-animated":"",d:s.points.map((p,i)=>(i?"L":"M")+x(i)+" "+y(p.v)).join(" "),fill:"none",stroke:compareColors[s.m],"stroke-width":"1.7","stroke-dasharray":"5 3","stroke-linejoin":"round"});
     const peakIndex=vals.indexOf(Math.max(...vals)),peak=coords[peakIndex],lowIndex=vals.indexOf(Math.min(...vals)),lowCoord=coords[lowIndex];
-    // Peak/trough use distinct glyphs; the circular dot belongs exclusively to the cursor.
-    node("path",{d:"M "+peak.x+" "+(peak.y-8)+" L "+(peak.x+7)+" "+peak.y+" L "+peak.x+" "+(peak.y+8)+" L "+(peak.x-7)+" "+peak.y+" Z",fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"1.4","data-history-animated":""});
-    node("path",{d:"M "+(lowCoord.x-7)+" "+(lowCoord.y-6)+" L "+(lowCoord.x+7)+" "+(lowCoord.y-6)+" L "+lowCoord.x+" "+(lowCoord.y+7)+" Z",fill:"var(--panel)",stroke:"var(--history-line)","stroke-width":"2","data-history-animated":""});
-    const peakLabel=label(Math.max(l+22,Math.min(width-r-22,peak.x)),Math.max(t+11,peak.y-13),"HIGH "+vals[peakIndex],"middle");peakLabel.setAttribute("class","history-extreme-label");
-    const lowLabel=label(Math.max(l+22,Math.min(width-r-22,lowCoord.x)),Math.min(b-5,lowCoord.y+19),"LOW "+vals[lowIndex],"middle");lowLabel.setAttribute("class","history-extreme-label");
+    // Compact, distinct extrema: diamond for peak, inverted triangle for trough.
+    // Labels float above/below the graph line and avoid overlapping each other.
+    const markerSize=4.8;
+    node("path",{d:`M ${peak.x} ${peak.y-markerSize} L ${peak.x+markerSize} ${peak.y} L ${peak.x} ${peak.y+markerSize} L ${peak.x-markerSize} ${peak.y} Z`,fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"1.5","class":"history-extreme-glyph","data-history-animated":""});
+    node("path",{d:`M ${lowCoord.x-markerSize} ${lowCoord.y-markerSize/2} L ${lowCoord.x+markerSize} ${lowCoord.y-markerSize/2} L ${lowCoord.x} ${lowCoord.y+markerSize} Z`,fill:"var(--panel)",stroke:"var(--history-line)","stroke-width":"1.8","class":"history-extreme-glyph","data-history-animated":""});
+    function extremeTag(point,value,kind,above){
+      const text=kind+" · "+value,tagWidth=Math.max(61,text.length*5.8+14),tagHeight=18;
+      const cx=Math.max(l+tagWidth/2,Math.min(width-r-tagWidth/2,point.x));
+      const ty=above?Math.max(t+2,point.y-27):Math.min(b-tagHeight-2,point.y+10);
+      const g=node("g",{"class":"history-extreme-tag","pointer-events":"none"});
+      node("rect",{x:cx-tagWidth/2,y:ty,width:tagWidth,height:tagHeight,rx:6,fill:"var(--panel)",stroke:"var(--history-line)","stroke-opacity":".32","stroke-width":".8"},g);
+      const caption=node("text",{x:cx,y:ty+12,"text-anchor":"middle",fill:"var(--history-line)","font-size":"10","font-weight":"650"},g);caption.textContent=text;
+      return {g,cx,ty,w:tagWidth,h:tagHeight};
+    }
+    const highTag=extremeTag(peak,vals[peakIndex],"HIGH",true);
+    const lowTag=extremeTag(lowCoord,vals[lowIndex],"LOW",false);
+    if(Math.abs(highTag.cx-lowTag.cx)<(highTag.w+lowTag.w)/2+5&&Math.abs(highTag.ty-lowTag.ty)<19){
+      const alternate=lowCoord.y-27>=t+2?lowCoord.y-27:lowCoord.y+12;
+      lowTag.ty=Math.max(t+2,Math.min(b-lowTag.h-2,alternate));
+      lowTag.g.setAttribute("transform","translate(0 "+(lowTag.ty-(lowCoord.y+10> b-lowTag.h-2?b-lowTag.h-2:lowCoord.y+10)) +")");
+      if(Math.abs(highTag.ty-lowTag.ty)<19)lowTag.g.setAttribute("opacity",".65");
+    }
     const marks=Math.max(3,Math.min(7,Math.floor(width/95)));
     for(let i=0;i<marks;i++){const k=Math.round(i*(points.length-1)/(marks-1)),date=new Date(points[k].t);label(x(k),height-8,(range==="1"||(range==="custom"&&span<=2))?date.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):date.toLocaleDateString(undefined,{month:"short",day:"numeric",year:span>365?"2-digit":undefined}),i===0?"start":i===marks-1?"end":"middle");}
     marker=node("g",{visibility:"hidden","class":"history-marker"});line=node("line",{y1:t,y2:b,stroke:"var(--history-line)","stroke-opacity":".5","stroke-dasharray":"3 4"},marker);circle=node("circle",{r:"4.5",fill:"var(--history-line)",stroke:"var(--bg)","stroke-width":"2"},marker);
