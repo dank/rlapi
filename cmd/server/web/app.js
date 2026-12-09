@@ -1634,21 +1634,31 @@ loadStats(true);
   const motionReduced=window.matchMedia("(prefers-reduced-motion: reduce)");
 
 
-  // Two compatible polygons form the play triangle, then separate into pause bars.
-  const playGlyph=[[8,5,13.5,8.5,13.5,15.5,8,19],[13.5,8.5,19,12,19,12,13.5,15.5]];
+  const playGlyph=[[7,5,12.5,8.5,12.5,15.5,7,19],[12.5,8.5,18,12,18,12,12.5,15.5]];
   const pauseGlyph=[[7,5,11,5,11,19,7,19],[13,5,17,5,17,19,13,19]];
-  const morphParts=[...playPause.querySelectorAll("[data-morph-part]")];
-  let playbackMorphFrame=0,playbackMorphProgress=0,playbackMorphTarget=0;
-  function paintPlaybackGlyph(p){playbackMorphProgress=p;morphParts.forEach((el,i)=>{const v=playGlyph[i].map((n,k)=>n+(pauseGlyph[i][k]-n)*p);el.setAttribute("d","M"+v[0]+" "+v[1]+" L"+v[2]+" "+v[3]+" L"+v[4]+" "+v[5]+" L"+v[6]+" "+v[7]+" Z");});}
+  const morphPath=playPause.querySelector("[data-playback-morph]");
+  let playbackMorphFrame=0,playbackMorphProgress=0,playbackMorphTarget=0,playbackMorphTime=0;
+  function paintPlaybackGlyph(p){
+    p=Math.max(0,Math.min(1,p));playbackMorphProgress=p;
+    if(p===0){morphPath.setAttribute("d","M7 5 L18 12 L7 19 Z");return;}
+    if(p===1){morphPath.setAttribute("d","M7 5 H11 V19 H7 Z M13 5 H17 V19 H13 Z");return;}
+    morphPath.setAttribute("d",playGlyph.map((part,i)=>{const v=part.map((n,k)=>(n+(pauseGlyph[i][k]-n)*p).toFixed(3));return "M"+v[0]+" "+v[1]+" L"+v[2]+" "+v[3]+" L"+v[4]+" "+v[5]+" L"+v[6]+" "+v[7]+" Z";}).join(" "));
+  }
+  function playbackMorphTick(now){
+    playbackMorphFrame=0;
+    const dt=Math.max(0,Math.min(40,now-playbackMorphTime));playbackMorphTime=now;
+    const delta=playbackMorphTarget-playbackMorphProgress;
+    // Keep a single clock when the direction changes; never reset geometry or position.
+    const step=Math.max(.003,dt/300);
+    paintPlaybackGlyph(Math.abs(delta)<=step?playbackMorphTarget:playbackMorphProgress+Math.sign(delta)*step);
+    if(playbackMorphProgress!==playbackMorphTarget)playbackMorphFrame=requestAnimationFrame(playbackMorphTick);
+  }
   function setPlayState(playing){
     playPause.classList.toggle("is-playing",playing);
     playPause.setAttribute("aria-label",playing?"Pause history":pausedAt?"Resume history":"Play history");
-    const target=playing?1:0;if(target===playbackMorphTarget)return;
-    playbackMorphTarget=target;cancelAnimationFrame(playbackMorphFrame);
-    if(motionReduced.matches){paintPlaybackGlyph(target);return;}
-    const from=playbackMorphProgress,started=performance.now(),duration=Math.max(90,300*Math.abs(target-from));
-    function tick(now){const p=Math.max(0,Math.min(1,(now-started)/duration)),ease=p*p*(3-2*p);paintPlaybackGlyph(from+(target-from)*ease);if(p<1)playbackMorphFrame=requestAnimationFrame(tick);}
-    playbackMorphFrame=requestAnimationFrame(tick);
+    playbackMorphTarget=playing?1:0;
+    if(motionReduced.matches){cancelAnimationFrame(playbackMorphFrame);playbackMorphFrame=0;paintPlaybackGlyph(playbackMorphTarget);return;}
+    if(!playbackMorphFrame&&playbackMorphProgress!==playbackMorphTarget){playbackMorphTime=performance.now();playbackMorphFrame=requestAnimationFrame(playbackMorphTick);}
   }
   const baseDuration=()=>range==="1"?2400:range==="7"?3000:range==="30"?3600:4400;
   function displayMMR(value){const el=document.getElementById("historyCurrent");const target=Math.round(value);if(motionReduced.matches){el.textContent=target;animatedCounter=target;return;}const from=Number(el.textContent.replace(/,/g,""));if(!Number.isFinite(from)){el.textContent=target;animatedCounter=target;return;}cancelAnimationFrame(animatedCounter);const started=performance.now();function tick(t){const p=Math.min(1,(t-started)/230);el.textContent=Math.round(from+(target-from)*(1-Math.pow(1-p,3)));if(p<1)animatedCounter=requestAnimationFrame(tick);}animatedCounter=requestAnimationFrame(tick);}

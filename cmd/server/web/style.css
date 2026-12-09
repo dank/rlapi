@@ -773,3 +773,8 @@ body.katana-reveal.revealed .featured.reveal-item:not(.no-enter) {
 .history-plot.is-selecting{touch-action:none;cursor:crosshair}.history-plot.is-selecting svg{touch-action:none}.history-range-shade{pointer-events:none}
 
 #historyPlayPause .history-morph-icon{width:21px;height:21px;overflow:visible;fill:currentColor;pointer-events:none}
+
+/* Stable icon origin on every device, independent of grid/absolute-position defaults. */
+.history-playback-pill #historyPlayPause{position:relative;display:grid;place-items:center;transform:none}
+.history-playback-pill #historyPlayPause:active{transform:none}
+#historyPlayPause .history-morph-icon{position:absolute;inset:0;margin:auto;width:21px;height:21px;display:block;transform:none;transition:none;overflow:visible;pointer-events:none}
