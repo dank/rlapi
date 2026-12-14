@@ -62,9 +62,9 @@ type CurrencyDrop struct {
 
 // PrestigeReward represents a prestige reward in Rocket Pass
 type PrestigeReward struct {
-	Level       int           `json:"Level"`
-	ProductData []Product     `json:"ProductData"`
-	Currency    []interface{} `json:"Currency"`
+	Tier          int            `json:"Tier"`
+	ProductData   []Product      `json:"ProductData"`
+	CurrencyDrops []CurrencyDrop `json:"CurrencyDrops"`
 }
 
 type GetPlayerInfoRequest struct {
