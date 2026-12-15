@@ -19,9 +19,9 @@ import (
 
 const (
 	baseURL      = "https://api.rlpp.psynet.gg/rpc"
-	gameVersion  = "261031.63733.533021"
-	featureSet   = "PrimeUpdate60_FFE7A62B41040BB67F8829FD67F2EE8A"
-	buildSecret  = "eba094a6fd9abbdf913dcbadf18ab59682671cdcc7cebc4902b81113273f5fa3"
+	gameVersion  = "261208.8323.537086"
+	featureSet   = "PrimeUpdate61_FD47A7FCEE3748DC1C12691FB9E6E99A"
+	buildSecret  = "8eac37d82abc2bc2a2a868bfe96d39adabbd69c3c60865eafddc6f90eaa596d2"
 	psySigKey    = "c338bd36fb8c42b1a431d30add939fc7"
 	pingInterval = 20 * time.Second
 	pongTimeout  = 10 * time.Second
