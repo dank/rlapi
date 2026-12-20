@@ -8,22 +8,43 @@ type ChallengeID int
 
 // Challenge represents an in-game challenge (eg, season challenges, weekly challenges, etc.)
 type Challenge struct {
-	ID                 ChallengeID            `json:"ID"`
-	Title              string                 `json:"Title"`
-	Description        string                 `json:"Description"`
-	Sort               int                    `json:"Sort"`
-	GroupID            int                    `json:"GroupID"`
-	XPUnlockLevel      int                    `json:"XPUnlockLevel"`
-	IsRepeatable       bool                   `json:"bIsRepeatable"`
-	RepeatLimit        int                    `json:"RepeatLimit"`
-	IconURL            string                 `json:"IconURL"`
-	BackgroundURL      *string                `json:"BackgroundURL"`
-	BackgroundColor    int                    `json:"BackgroundColor"`
-	Requirements       []ChallengeRequirement `json:"Requirements"`
-	Rewards            ChallengeRewards       `json:"Rewards"`
-	AutoClaimRewards   bool                   `json:"bAutoClaimRewards"`
-	IsPremium          bool                   `json:"bIsPremium"`
-	UnlockChallengeIDs []ChallengeID          `json:"UnlockChallengeIDs"`
+	ID                        ChallengeID            `json:"ID"`
+	Title                     *string                `json:"Title"`
+	Description               *string                `json:"Description"`
+	Sort                      int                    `json:"Sort"`
+	GroupID                   int                    `json:"GroupID"`
+	XPUnlockLevel             int                    `json:"XPUnlockLevel"`
+	IsRepeatable              bool                   `json:"bIsRepeatable"`
+	RepeatLimit               int                    `json:"RepeatLimit"`
+	IconURL                   *string                `json:"IconURL"`
+	BackgroundURL             *string                `json:"BackgroundURL"`
+	BackgroundColor           int                    `json:"BackgroundColor"`
+	Requirements              []ChallengeRequirement `json:"Requirements"`
+	Rewards                   ChallengeRewards       `json:"Rewards"`
+	AutoClaimRewards          bool                   `json:"bAutoClaimRewards"`
+	IsPremium                 bool                   `json:"bIsPremium"`
+	UnlockChallengeIDs        []ChallengeID          `json:"UnlockChallengeIDs"`
+	NotifyCompleteTitle       *string                `json:"NotifyCompleteTitle,omitempty"`
+	NotifyCompleteDescription *string                `json:"NotifyCompleteDescription,omitempty"`
+	NotifyCompleteImageURL    *string                `json:"NotifyCompleteImageURL,omitempty"`
+}
+
+// ChallengeFolder groups challenges in the challenge menus (eg, a season's weeks, an event's tab).
+type ChallengeFolder struct {
+	CodeName             string            `json:"CodeName"`
+	LinkedFolderCodeName *string           `json:"LinkedFolderCodeName"`
+	DisplayName          string            `json:"DisplayName"`
+	Description          string            `json:"Description"`
+	DefaultActiveIndex   *int              `json:"DefaultActiveIndex"`
+	ChallengeFolderSort  int               `json:"ChallengeFolderSort"`
+	BackgroundColor      *int              `json:"BackgroundColor"`
+	WidgetURL            *string           `json:"WidgetURL"`
+	DashboardURL         *string           `json:"DashboardURL"`
+	StartTime            *int64            `json:"StartTime"`
+	EndTime              *int64            `json:"EndTime"`
+	ChallengeID          *ChallengeID      `json:"ChallengeID"`
+	ChallengeIDs         []ChallengeID     `json:"ChallengeIDs"`
+	SubFolders           []ChallengeFolder `json:"SubFolders"`
 }
 
 type ChallengeRequirement struct {
@@ -78,7 +99,8 @@ type GetActiveChallengesRequest struct {
 }
 
 type GetActiveChallengesResponse struct {
-	Challenges []Challenge `json:"Challenges"`
+	Challenges []Challenge       `json:"Challenges"`
+	Folders    []ChallengeFolder `json:"Folders"`
 }
 
 type PlayerProgressRequest struct {
@@ -106,8 +128,8 @@ type FTEGroupCompleteRequest struct {
 	GroupName string   `json:"GroupName"`
 }
 
-// GetActiveChallenges retrieves the list of currently active challenges.
-func (p *PsyNetRPC) GetActiveChallenges(ctx context.Context) ([]Challenge, error) {
+// GetActiveChallenges retrieves the currently active challenges and the folders that schedule them.
+func (p *PsyNetRPC) GetActiveChallenges(ctx context.Context) (*GetActiveChallengesResponse, error) {
 	request := GetActiveChallengesRequest{
 		Challenges: []interface{}{},
 		Folders:    []interface{}{},
@@ -118,7 +140,7 @@ func (p *PsyNetRPC) GetActiveChallenges(ctx context.Context) ([]Challenge, error
 	if err != nil {
 		return nil, err
 	}
-	return result.Challenges, nil
+	return &result, nil
 }
 
 // GetChallengeProgress retrieves the authenticated player's progression on challenges.

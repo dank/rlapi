@@ -91,14 +91,14 @@ func main() {
 }
 
 func allChallenges(ctx context.Context, rpc *rlapi.PsyNetRPC, playerID rlapi.PlayerID) error {
-	challenges, err := rpc.GetActiveChallenges(ctx)
+	active, err := rpc.GetActiveChallenges(ctx)
 	if err != nil {
 		return fmt.Errorf("GetActiveChallenges err: %w", err)
 	}
-	slog.Debug("GetActiveChallenges", slog.Any("challenges", challenges))
+	slog.Debug("GetActiveChallenges", slog.Any("challenges", active.Challenges), slog.Any("folders", active.Folders))
 
 	var challengeIDs []rlapi.ChallengeID
-	for _, challenge := range challenges {
+	for _, challenge := range active.Challenges {
 		challengeIDs = append(challengeIDs, challenge.ID)
 	}
 

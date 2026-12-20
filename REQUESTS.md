@@ -26,7 +26,7 @@ Collects rewards for a completed challenge.
 #### Challenges/FTECheckpointComplete v1
 #### Challenges/FTEGroupComplete v1
 #### Challenges/GetActiveChallenges v1
-Retrieves all available challenges for the authenticated player.
+Retrieves active challenges and their folders for the authenticated player.
 
 ###### Request
 ```json5
@@ -75,9 +75,48 @@ Retrieves all available challenges for the authenticated player.
         },
         "bAutoClaimRewards": false,
         "bIsPremium": false,
-        "UnlockChallengeIDs": []
+        "UnlockChallengeIDs": [],
+        "NotifyCompleteTitle": "Congratulations!",
+        "NotifyCompleteDescription": "You've completed all of your New Driver Challenges!",
+        "NotifyCompleteImageURL": "https://rl-cdn.psyonix.com/ChallengeBanners/NUX_Popup_Octane.png"
       }
       // ... additional challenges
+    ],
+    "Folders": [
+      {
+        "CodeName": "Event.FrostyFest2026",
+        "LinkedFolderCodeName": null,
+        "DisplayName": "Frosty Fest",
+        "Description": "It's the coziest time of the year, and Frosty Fest is back! ...",
+        "DefaultActiveIndex": 0,
+        "ChallengeFolderSort": 0,
+        "BackgroundColor": null,
+        "WidgetURL": null,
+        "DashboardURL": "https://rl-cdn.psyonix.com/SpecialEvent/Images/FrostyFest/2026/FrostyFest_LTE_EventDashboard_p2NZBNjlqXjZhLg6D1uzNg.png",
+        "StartTime": 1797267600,
+        "EndTime": 1799168400,
+        "ChallengeID": null,
+        "ChallengeIDs": [],
+        "SubFolders": [
+          {
+            "CodeName": "EventTab",
+            "LinkedFolderCodeName": "Event.FrostyFest2026",
+            "DisplayName": "FrostyFest2026",
+            "Description": "FrostyFest2026",
+            "DefaultActiveIndex": null,
+            "ChallengeFolderSort": 0,
+            "BackgroundColor": null,
+            "WidgetURL": null,
+            "DashboardURL": null,
+            "StartTime": 1797267600,
+            "EndTime": 1799168400,
+            "ChallengeID": null,
+            "ChallengeIDs": [6112, 6113, 6114],
+            "SubFolders": []
+          }
+        ]
+      }
+      // ... additional folders
     ]
   }
 }
